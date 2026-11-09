@@ -156,6 +156,33 @@
   font-size: 22px;
 }
 
+.project-card__sum {
+  color: var(--color-text-muted);
+}
+
+.project-card--cancelled .project-card__sum {
+  text-decoration: line-through;
+}
+
+.project-card--cancelled .client-avatar {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.project-swipe-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: none;
+}
+
+.project-swipe-option ion-icon {
+  font-size: 22px;
+}
+
 /* ── Status tabs in the hero ── */
 .project-list-hero {
   padding-left: 0;

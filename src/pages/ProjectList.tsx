@@ -15,7 +15,7 @@ import { Project } from '../types';
 import ActionButton from '../components/ActionButton';
 import ProjectFilterSheet from '../components/ProjectFilterSheet';
 import { StatusPill, useStatusMenu } from '../components/ProjectStatus';
-import { STATUSES, StatusTab, byStatusTab, countByStatus, statusOf } from '../lib/projectStatus';
+import { StatusTab, byStatusTab, countByStatus, statusOf } from '../lib/projectStatus';
 import { DEFAULT_FILTERS, ProjectFilters, activeFilterCount, filterProjects, projectDate } from '../lib/projectFilter';
 import AdvanceSheet from '../components/AdvanceSheet';
 import { advanceOf, remainingAfter } from '../lib/advance';
@@ -140,7 +140,9 @@ const ProjectList: React.FC = () => {
   const counts = useMemo(() => countByStatus(filtered), [filtered]);
   const visible = useMemo(() => byStatusTab(filtered, statusTab), [filtered, statusTab]);
 
-  const filterCount = activeFilterCount(filters);
+  // status lives only in the filter sheet now, so it counts toward the badge
+  const filterCount = activeFilterCount(filters) + (statusTab !== 'all' ? 1 : 0);
+  const resetFilters = () => { setFilters(DEFAULT_FILTERS); setStatusTab('all'); };
   const page = visible.slice(0, shown);
 
   // a new search, filter or tab starts again from the first page
@@ -219,20 +221,7 @@ const ProjectList: React.FC = () => {
           </div>
         ) : (
           <>
-            <div className="blue-hero project-list-hero">
-              <div className="status-tabs">
-                {(['all', ...STATUSES] as StatusTab[]).map(tab => (
-                  <button
-                    key={tab}
-                    className={`status-tab${tab === statusTab ? ' status-tab--on' : ''}`}
-                    onClick={() => setStatusTab(tab)}
-                  >
-                    {t(tab === 'all' ? 'ps.all' : `ps.${tab}`)}
-                    <b>{counts[tab]}</b>
-                  </button>
-                ))}
-              </div>
-            </div>
+            <div className="blue-hero" />
 
             <div className="card-list project-list-cards blue-hero-overlap">
               {visible.length === 0 ? (
@@ -240,7 +229,7 @@ const ProjectList: React.FC = () => {
                   <IonIcon icon={filterCount > 0 ? optionsOutline : searchOutline} />
                   <p>{t('proj.noResults')}</p>
                   {filterCount > 0 && (
-                    <button className="project-list-reset" onClick={() => setFilters(DEFAULT_FILTERS)}>
+                    <button className="project-list-reset" onClick={resetFilters}>
                       {t('pf.reset')}
                     </button>
                   )}

@@ -23,7 +23,7 @@ export const DEFAULT_FILTERS: ProjectFilters = {
   period: 'all', dateFrom: null, dateTo: null, drawing: 'all', advance: 'all', sumMin: null, sumMax: null, sort: 'new',
 };
 
-/** How many filters differ from the defaults; sort doesn't count (nor the status — the tabs show it) */
+/** How many filters differ from the defaults; sort doesn't count (nor the status — the list adds it) */
 export const activeFilterCount = (f: ProjectFilters) =>
   (f.period !== 'all' && (f.period !== 'custom' || f.dateFrom || f.dateTo) ? 1 : 0) +
   (f.drawing !== 'all' ? 1 : 0) +
