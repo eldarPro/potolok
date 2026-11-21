@@ -1,0 +1,83 @@
+.room-sheet-wide { display: contents; }
+.room-sheet-wide__sections {
+  grid-column: 1;
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(max-content, 1fr));
+  gap: 2px;
+  padding: 10px 8px 0;
+  min-height: 0;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+}
+.room-sheet-wide__section {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 72px;
+  flex-shrink: 0;
+  padding: 7px 4px;
+  margin-bottom: 10px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: rgba(255,255,255,0.55);
+  cursor: pointer;
+  text-align: center;
+}
+.room-sheet-wide__section:hover { background: rgba(255,255,255,0.04); }
+.room-sheet-wide__section:focus-visible { outline: 2px solid var(--section-color); outline-offset: -2px; }
+.room-sheet-wide__section--active,
+.room-sheet-wide__section--active:hover {
+  margin-bottom: 0;
+  padding-bottom: 17px;
+  border-radius: 12px 12px 0 0;
+  background: var(--room-panel-bg);
+  color: #fff;
+}
+.room-sheet-wide__icon {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  color: var(--section-color);
+  background: color-mix(in srgb, var(--section-color) 15%, transparent);
+}
+.room-sheet-wide__icon > ion-icon { font-size: 21px; }
+.room-sheet-wide__section--active .room-sheet-wide__icon { background: transparent; color: var(--section-color); }
+.room-sheet-wide__section > b { font-size: 11px; font-weight: 600; white-space: nowrap; }
+.room-sheet-wide__section--active > b { font-weight: 800; }
+.room-sheet-wide__icon .room-sheet-wide__status {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  font-size: 16px;
+  border-radius: 50%;
+  background: #16182a;
+}
+.room-sheet-wide__status--ok { color: #2dd36f; }
+.room-sheet-wide__status--need { color: #ff6b66; }
+.room-sheet-wide__total {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  background: #16182a;
+}
+.room-sheet-wide__total > span { font-size: 12px; color: rgba(255,255,255,0.55); }
+.room-sheet-wide__total strong { font-size: 19px; }
+@media (max-height: 700px) {
+  .room-sheet-wide__sections { padding-top: 6px; }
+  .room-sheet-wide__section { min-height: 67px; padding-block: 6px; gap: 5px; }
+  .room-sheet-wide__section--active { padding-bottom: 16px; }
+}

@@ -15,6 +15,14 @@
   touch-action: manipulation;
 }
 
+@media (min-width: 900px) and (min-height: 560px) {
+  .npad {
+    left: auto;
+    width: clamp(380px, 28vw, 400px);
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+  }
+}
+
 .npad__head {
   display: flex;
   align-items: center;

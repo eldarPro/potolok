@@ -1,6 +1,7 @@
+import AdaptivePage from '../components/AdaptivePage';
 import React, { useRef, useState } from 'react';
 import {
-  IonPage, IonHeader, IonToolbar, IonTitle, IonContent, IonFooter, IonIcon, IonTextarea, IonSpinner,
+  IonHeader, IonToolbar, IonTitle, IonContent, IonFooter, IonIcon, IonTextarea, IonSpinner,
   useIonRouter, useIonToast, useIonViewWillEnter,
 } from '@ionic/react';
 import { cameraOutline, imagesOutline, sparklesOutline, arrowForwardOutline, closeOutline } from 'ionicons/icons';
@@ -111,7 +112,7 @@ const Fittings: React.FC = () => {
   };
 
   return (
-    <IonPage>
+    <AdaptivePage inTabs layout="fittings">
       <IonHeader className="blue-header">
         <IonToolbar>
           <IonTitle>{t('fit.title')}</IonTitle>
@@ -178,7 +179,7 @@ const Fittings: React.FC = () => {
           </button>
         </div>
       </IonFooter>
-    </IonPage>
+    </AdaptivePage>
   );
 };
 

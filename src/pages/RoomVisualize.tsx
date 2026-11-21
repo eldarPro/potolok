@@ -1,6 +1,7 @@
+import AdaptivePage from '../components/AdaptivePage';
 import React, { useState, useEffect } from 'react';
 import {
-  IonPage, IonHeader, IonToolbar, IonButtons, IonBackButton, useIonViewWillEnter,
+  IonHeader, IonToolbar, IonButtons, IonBackButton, useIonViewWillEnter,
 } from '@ionic/react';
 import { chevronBackOutline } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
@@ -41,7 +42,7 @@ const RoomVisualize: React.FC = () => {
   };
 
   return (
-    <IonPage className="dark-page">
+    <AdaptivePage layout="workspace" className="dark-page">
       <IonHeader className="dark-header">
         <IonToolbar>
           <IonButtons slot="start">
@@ -55,7 +56,7 @@ const RoomVisualize: React.FC = () => {
       </IonHeader>
 
       <VisualizeWorkspace visualization={room.visualization} onChange={persist} room={room} fileName={room.name} />
-    </IonPage>
+    </AdaptivePage>
   );
 };
 

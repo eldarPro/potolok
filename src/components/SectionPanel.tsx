@@ -127,7 +127,7 @@ const SectionPanel: React.FC<Props> = props => {
 
   return (
     <div className={`spanel${section === 'diagonals' ? ' spanel--last' : ''}`} style={{ '--accent': meta.color } as React.CSSProperties}>
-      <div className="spanel__head" {...grab}>
+      <div className={`spanel__head${!sub && section !== 'diagonals' ? ' spanel__head--section' : ''}`} {...grab}>
         <div className="spanel__grab" onClick={() => onExpand(!expanded)}><i /></div>
         {sub ? (
           <div className="spanel__title">

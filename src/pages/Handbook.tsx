@@ -1,6 +1,7 @@
+import AdaptivePage from '../components/AdaptivePage';
 import React from 'react';
 import {
-  IonPage, IonHeader, IonToolbar, IonTitle, IonContent,
+  IonHeader, IonToolbar, IonTitle, IonContent,
   IonBackButton, IonButtons, IonItem, IonLabel, IonIcon,
   IonAccordion, IonAccordionGroup,
 } from '@ionic/react';
@@ -23,7 +24,7 @@ const SECTIONS = [
 const Handbook: React.FC = () => {
   const { t } = useT();
   return (
-    <IonPage>
+    <AdaptivePage inTabs layout="overview" className="handbook-page">
       <IonHeader className="blue-header">
         <IonToolbar>
           <IonButtons slot="start">
@@ -51,7 +52,7 @@ const Handbook: React.FC = () => {
         </IonAccordionGroup>
         </div>
       </IonContent>
-    </IonPage>
+    </AdaptivePage>
   );
 };
 

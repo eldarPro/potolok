@@ -321,3 +321,19 @@
   --color: #fff;
   color: #fff;
 }
+
+@media (min-width: 700px) {
+  .project-list-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    max-width: 1236px;
+    margin-inline: auto;
+    padding-inline: 28px;
+  }
+  .project-list-cards ion-item-sliding { min-width: 0; margin: 0; }
+  .project-list-cards .project-card { min-height: 162px; }
+}
+@media (min-width: 1200px) {
+  .project-list-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

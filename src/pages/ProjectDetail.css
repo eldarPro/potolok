@@ -479,3 +479,63 @@
   color: var(--color-success);
   font-weight: 600;
 }
+
+.project-detail-footer { display: none; }
+
+@media (min-width: 700px) {
+  .project-detail-rooms {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .room-tile__preview { height: 160px; }
+  .room-tile__preview > svg { width: 132px; height: 132px; }
+  .room-tile__body { padding: 16px; }
+  .room-tile__name { font-size: 17px; }
+  .room-tile__price { margin-top: 12px; font-size: 18px; }
+  .room-tile__menu { width: 44px; height: 44px; }
+
+  .room-tile--add:nth-child(n) {
+    grid-column: auto;
+    min-height: 260px;
+    flex-direction: column;
+  }
+}
+
+@media (min-width: 900px) and (min-height: 560px) {
+  .project-detail-page { padding-left: 88px; }
+  .project-detail-header__name { max-width: 1180px; }
+  .project-detail-hero {
+    padding: 20px max(28px, calc((100% - 1180px) / 2)) 28px;
+  }
+  .project-detail-content > .project-detail-totals { display: none; }
+  .project-detail-section-header,
+  .project-detail-rooms {
+    width: 100%;
+    max-width: 1236px;
+    margin-inline: auto;
+    padding-left: 28px;
+    padding-right: 28px;
+  }
+  .project-detail-content > .project-detail-workshop {
+    display: flex;
+    width: fit-content;
+    margin: 20px max(28px, calc((100% - 1180px) / 2)) 0 auto;
+  }
+  .project-detail-footer { display: block; background: var(--color-surface); }
+  .project-detail-footer .project-detail-totals {
+    max-width: 1236px;
+    margin: 0 auto;
+    padding: 16px 28px max(16px, env(safe-area-inset-bottom));
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+@media (min-width: 1200px) {
+  .project-detail-rooms { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1400px) {
+  .project-detail-rooms { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

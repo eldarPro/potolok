@@ -35,6 +35,7 @@ import AccessoryList from './pages/price-list/AccessoryList';
 import AccessoryForm from './pages/price-list/AccessoryForm';
 import NicheList from './pages/price-list/NicheList';
 import NicheForm from './pages/price-list/NicheForm';
+import './theme/responsive.css';
 
 setupIonicReact();
 

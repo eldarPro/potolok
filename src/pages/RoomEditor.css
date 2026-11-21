@@ -159,3 +159,60 @@
   font-size: 17px;
   margin-right: 5px;
 }
+
+.room-editor-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+.room-editor-canvas { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+.room-editor-sidebar { display: contents; }
+
+@media (min-width: 900px) and (min-height: 560px) {
+  .room-editor-body { flex-direction: row; }
+  .room-editor-sidebar { display: none; }
+  .room-editor-sidebar--visible {
+    --room-panel-bg: #23263b;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    width: clamp(380px, 28vw, 400px);
+    flex-shrink: 0;
+    min-height: 0;
+    position: relative;
+    background: #101220;
+    border-left: 1px solid rgba(255,255,255,0.08);
+  }
+  .room-editor-panel {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .room-editor-panel .spanel {
+    background: var(--room-panel-bg);
+    margin-top: 0;
+    border-radius: 0;
+    box-shadow: none;
+    border-top: 0;
+  }
+  .room-editor-panel .spanel__grab { display: none; }
+  .room-editor-panel .spanel__head { padding-top: 12px; }
+  .room-editor-panel .spanel__head--section .spanel__icon,
+  .room-editor-panel .spanel__head--section .spanel__name { display: none; }
+  .room-editor-panel .spanel__head--section .spanel__total,
+  .room-editor-panel .spanel__head--section .spanel__add { margin-right: auto; }
+  .room-editor-panel .spanel__close { margin-left: auto; }
+  .room-editor-placement { grid-column: 1; grid-row: 2; align-self: end; }
+  .room-editor-body > .ecard {
+    left: 24px;
+    right: auto;
+    width: min(640px, calc(100% - clamp(380px, 28vw, 400px) - 48px));
+  }
+}

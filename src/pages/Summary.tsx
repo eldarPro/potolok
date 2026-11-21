@@ -1,6 +1,7 @@
+import AdaptivePage from '../components/AdaptivePage';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  IonPage, IonHeader, IonToolbar, IonTitle, IonContent,
+  IonHeader, IonToolbar, IonTitle, IonContent,
   IonButtons, IonBackButton, IonButton, IonIcon,
   useIonRouter, useIonViewWillEnter, useIonViewDidEnter,
 } from '@ionic/react';
@@ -83,7 +84,7 @@ const Summary: React.FC = () => {
   const date = new Date().toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric' });
 
   return (
-    <IonPage>
+    <AdaptivePage layout="summary">
       <IonHeader className={`blue-header${worker ? ' summary-header--worker' : ''}`}>
         <IonToolbar>
           <IonButtons slot="start">
@@ -294,7 +295,7 @@ const Summary: React.FC = () => {
           onSave={prices => editing && savePrices(editing, prices)}
         />
       </IonContent>
-    </IonPage>
+    </AdaptivePage>
   );
 };
 

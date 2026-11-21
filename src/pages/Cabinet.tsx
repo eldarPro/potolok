@@ -1,6 +1,7 @@
+import AdaptivePage from '../components/AdaptivePage';
 import React, { useEffect, useState } from 'react';
 import {
-  IonPage, IonHeader, IonToolbar, IonTitle, IonContent,
+  IonHeader, IonToolbar, IonTitle, IonContent,
   IonList, IonItem, IonLabel, IonIcon,
   useIonViewWillEnter,
 } from '@ionic/react';
@@ -36,7 +37,7 @@ const Cabinet: React.FC = () => {
   const initial = profile.name.trim()[0]?.toUpperCase() ?? '';
 
   return (
-    <IonPage>
+    <AdaptivePage inTabs layout="overview" className="cabinet-page">
       <IonHeader className="blue-header">
         <IonToolbar>
           <IonTitle>{t('cab.title')}</IonTitle>
@@ -80,7 +81,7 @@ const Cabinet: React.FC = () => {
           </IonList>
         </div>
       </IonContent>
-    </IonPage>
+    </AdaptivePage>
   );
 };
 

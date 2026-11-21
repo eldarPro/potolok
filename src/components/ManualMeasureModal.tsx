@@ -96,9 +96,9 @@ const ManualMeasureModal: React.FC<Props> = ({ canvasW, canvasH, onApply, onClos
   );
 
   return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 9100, display: 'flex', alignItems: 'flex-end' }}>
+    <div className="measure-overlay" style={{ position: 'fixed', inset: 0, zIndex: 9100, display: 'flex', alignItems: 'flex-end' }}>
       <div onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.55)' }} />
-      <div className="numpad-reserve" style={{
+      <div className="measure-sheet numpad-reserve" style={{
         position: 'relative', zIndex: 1, width: '100%',
         background: '#16182a',
         borderRadius: '20px 20px 0 0',

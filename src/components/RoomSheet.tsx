@@ -8,6 +8,7 @@ import { ProjectPricing, Room } from '../types';
 import { countRealCorners } from '../lib/geometry';
 import { calcRoomClientPrice } from '../lib/pricing';
 import { useT } from '../lib/i18n';
+import './RoomSheet.css';
 
 export type SheetSection = 'diagonals' | 'fabric' | 'profile' | 'lighting' | 'niche' | 'accessories' | 'services';
 
@@ -33,6 +34,7 @@ const readExpanded = () => {
 };
 
 interface Props {
+  wideLayout?: boolean;
   room: Room;
   /** the project's prices, so the room total matches the estimate */
   pricing?: ProjectPricing;
@@ -48,7 +50,7 @@ const totalButtonStyle: React.CSSProperties = {
   display: 'flex', flexDirection: 'column', alignItems: 'flex-end', lineHeight: 1.2, cursor: 'pointer',
 };
 
-const RoomSheet: React.FC<Props> = ({ room, pricing, onOpenSection, onOpenEstimate, active = null }) => {
+const RoomSheet: React.FC<Props> = ({ room, pricing, onOpenSection, onOpenEstimate, active = null, wideLayout = false }) => {
   const { t } = useT();
   const [expanded, setExpandedState] = useState(readExpanded);
   const touchY = useRef<number | null>(null);
@@ -175,6 +177,35 @@ const RoomSheet: React.FC<Props> = ({ room, pricing, onOpenSection, onOpenEstima
       </div>
     </div>
   );
+
+  if (wideLayout) return <div className="room-sheet-wide">
+    <div className="room-sheet-wide__sections">
+      {rows.map(r => <button
+        key={r.section}
+        className={`room-sheet-wide__section${r.section === active ? ' room-sheet-wide__section--active' : ''}`}
+        onClick={() => onOpenSection(r.section)}
+        aria-pressed={r.section === active}
+        aria-label={r.title}
+        title={`${r.title}: ${r.sub}`}
+        style={{ '--section-color': r.color } as React.CSSProperties}
+      >
+        <span className="room-sheet-wide__icon">
+          <IonIcon icon={r.icon} />
+          {(r.status === 'ok' || r.status === 'need') && <IonIcon
+            icon={r.status === 'ok' ? checkmarkCircle : alertCircle}
+            className={`room-sheet-wide__status room-sheet-wide__status--${r.status}`} />}
+        </span>
+        <b>{r.short}</b>
+      </button>)}
+    </div>
+    <div className="room-sheet-wide__total">
+      <span>{room.areaSqm.toFixed(2)} м² · {room.perimeterM.toFixed(2)} м</span>
+      <button onClick={onOpenEstimate} style={totalButtonStyle}>
+        <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>{t('rs.total')}</span>
+        <strong>{totalText} ›</strong>
+      </button>
+    </div>
+  </div>;
 
   return (
     <>

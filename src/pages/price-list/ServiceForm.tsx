@@ -1,6 +1,7 @@
+import AdaptivePage from '../../components/AdaptivePage';
 import React, { useEffect, useState } from 'react';
 import {
-  IonPage, IonHeader, IonToolbar, IonTitle, IonContent,
+  IonHeader, IonToolbar, IonTitle, IonContent,
   IonButtons, IonBackButton, IonList, IonItem, IonLabel, IonInput, IonTextarea,
   IonText, useIonRouter,
 } from '@ionic/react';
@@ -44,7 +45,7 @@ const ServiceForm: React.FC = () => {
   };
 
   return (
-    <IonPage>
+    <AdaptivePage layout="form">
       <IonHeader className="blue-header">
         <IonToolbar>
           <IonButtons slot="start">
@@ -92,7 +93,7 @@ const ServiceForm: React.FC = () => {
           </ActionButton>
         </div>
       </IonContent>
-    </IonPage>
+    </AdaptivePage>
   );
 };
 

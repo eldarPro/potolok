@@ -1,6 +1,7 @@
+import AdaptivePage from '../components/AdaptivePage';
 import React, { useEffect, useState } from 'react';
 import {
-  IonPage, IonHeader, IonToolbar, IonTitle, IonContent,
+  IonHeader, IonToolbar, IonTitle, IonContent,
   IonButtons, IonBackButton, IonIcon, useIonViewWillEnter,
 } from '@ionic/react';
 import { chevronBackOutline, addOutline, chevronForwardOutline } from 'ionicons/icons';
@@ -118,7 +119,7 @@ const ProjectPrices: React.FC = () => {
   const changedCount = items.filter(i => changedFor(i, side)).length;
 
   return (
-    <IonPage>
+    <AdaptivePage layout="prices">
       <IonHeader className={`blue-header${worker ? ' prices-header--worker' : ''}`}>
         <IonToolbar>
           <IonButtons slot="start">
@@ -199,7 +200,7 @@ const ProjectPrices: React.FC = () => {
       </IonContent>
 
 
-    </IonPage>
+    </AdaptivePage>
   );
 };
 

@@ -1,6 +1,7 @@
+import AdaptivePage from '../components/AdaptivePage';
 import React from 'react';
 import {
-  IonPage, IonHeader, IonToolbar, IonTitle, IonContent,
+  IonHeader, IonToolbar, IonTitle, IonContent,
   IonButtons, IonBackButton,
 } from '@ionic/react';
 import { chevronBackOutline } from 'ionicons/icons';
@@ -82,7 +83,7 @@ const Statistics: React.FC = () => {
   });
 
   return (
-    <IonPage>
+    <AdaptivePage inTabs layout="overview" className="statistics-page">
       <IonHeader className="blue-header">
         <IonToolbar>
           <IonButtons slot="start">
@@ -242,7 +243,7 @@ const Statistics: React.FC = () => {
           </>
         )}
       </IonContent>
-    </IonPage>
+    </AdaptivePage>
   );
 };
 

@@ -1,5 +1,6 @@
+import AdaptivePage from '../components/AdaptivePage';
 import React from 'react';
-import { IonPage, IonHeader, IonToolbar, IonTitle, IonContent, IonIcon, useIonViewWillEnter, useIonRouter } from '@ionic/react';
+import { IonHeader, IonToolbar, IonTitle, IonContent, IonIcon, useIonViewWillEnter, useIonRouter } from '@ionic/react';
 import { layersOutline, reorderThreeOutline, bulbOutline, buildOutline, briefcaseOutline, albumsOutline } from 'ionicons/icons';
 import { loadFabrics, loadProfiles, loadLightings, loadServices, loadAccessories, loadNiches } from '../lib/storage';
 import { useT } from '../lib/i18n';
@@ -31,7 +32,7 @@ const PriceList: React.FC = () => {
   });
 
   return (
-    <IonPage>
+    <AdaptivePage inTabs layout="overview" className="price-list-page">
       <IonHeader className="blue-header">
         <IonToolbar>
           <IonTitle>{t('tab.prices')}</IonTitle>
@@ -54,7 +55,7 @@ const PriceList: React.FC = () => {
           ))}
         </div>
       </IonContent>
-    </IonPage>
+    </AdaptivePage>
   );
 };
 

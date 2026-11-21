@@ -1,6 +1,7 @@
+import AdaptivePage from '../../components/AdaptivePage';
 import React, { useState } from 'react';
 import {
-  IonPage, IonHeader, IonToolbar, IonTitle, IonContent,
+  IonHeader, IonToolbar, IonTitle, IonContent,
   IonButtons, IonBackButton, IonIcon, IonFab, IonFabButton,
   useIonViewWillEnter, useIonRouter,
 } from '@ionic/react';
@@ -47,7 +48,7 @@ const CatalogList: React.FC<Props> = ({ category }) => {
   const meta = CATALOG_META[category];
 
   return (
-    <IonPage>
+    <AdaptivePage layout="catalog">
       <IonHeader className="blue-header">
         <IonToolbar>
           <IonButtons slot="start">
@@ -100,7 +101,7 @@ const CatalogList: React.FC<Props> = ({ category }) => {
           </IonFabButton>
         </IonFab>
       </IonContent>
-    </IonPage>
+    </AdaptivePage>
   );
 };
 

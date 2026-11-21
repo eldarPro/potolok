@@ -283,3 +283,30 @@ ion-modal.modal-sheet {
   bottom: var(--kb-height, 0px);
   transition: bottom 0.25s cubic-bezier(0.2, 0.9, 0.3, 1);
 }
+
+@media (min-width: 900px) and (min-height: 560px) {
+  ion-tabs > ion-tab-bar {
+    position: absolute;
+    inset: 0 auto 0 0;
+    /* Ionic enforces content-box inside its shadow root. */
+    width: calc(88px - 16px - 1px);
+    height: auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 24px 8px;
+    border-top: 0;
+    border-right: 1px solid var(--color-border);
+  }
+  ion-tabs > ion-tab-bar ion-tab-button {
+    flex: 0 0 68px;
+    width: 100%;
+    border-radius: 12px;
+    --padding-start: 2px;
+    --padding-end: 2px;
+  }
+  ion-tabs > ion-tab-bar ion-tab-button.tab-selected { background: var(--color-primary-light); }
+  ion-tabs > ion-tab-bar ion-label { font-size: 11px; }
+  ion-tabs > ion-router-outlet { left: 88px; }
+}

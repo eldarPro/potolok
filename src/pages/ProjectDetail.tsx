@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  IonPage, IonHeader, IonToolbar, IonContent,
+  IonPage, IonHeader, IonToolbar, IonContent, IonFooter,
   IonButtons, IonBackButton, IonButton, IonIcon,
   IonModal, IonItem,
   IonList, IonLabel, IonInput, IonTextarea,
@@ -28,6 +28,7 @@ import AdvanceSheet, { AdvanceChip } from '../components/AdvanceSheet';
 import { advanceOf, remainingAfter } from '../lib/advance';
 import { useT } from '../lib/i18n';
 import './ProjectDetail.css';
+import DesktopNav from '../components/DesktopNav';
 
 const formatRub = (v: number) => `${Math.round(v).toLocaleString('ru')} ₽`;
 
@@ -139,8 +140,36 @@ const ProjectDetail: React.FC = () => {
   const drawnCount = project.rooms.filter(r => r.areaSqm > 0).length;
   const tel = (project.phone ?? '').replace(/[^\d+]/g, '');
 
+  const totals = (
+    <div className="project-detail-totals card">
+      <div className="project-detail-totals__stat project-detail-totals__stat--price">
+        <b className={totalPrice > 0 ? '' : 'project-detail-totals__none'}>{totalPrice > 0 ? formatRub(totalPrice) : '— ₽'}</b>
+        {advance && totalPrice > 0
+          ? <small className="project-detail-totals__left">{t('adv.leftShort', { v: Math.round(remainingAfter(totalPrice, advance)).toLocaleString('ru') })}</small>
+          : <small>{t('pd.approxShort')}</small>}
+      </div>
+      <div className="project-detail-totals__stat">
+        <b className={totalSqm > 0 ? '' : 'project-detail-totals__none'}>{totalSqm.toFixed(1)}</b>
+        <small>м²</small>
+      </div>
+      <div className="project-detail-totals__stat">
+        <b className={totalPerimeterM > 0 ? '' : 'project-detail-totals__none'}>{totalPerimeterM.toFixed(1)}</b>
+        <small>{t('pd.linM')}</small>
+      </div>
+      <button
+        className="project-detail-totals__estimate"
+        disabled={project.rooms.length === 0}
+        onClick={() => router.push(`/project/${id}/summary`, 'forward', 'push')}
+      >
+        <IonIcon icon={documentTextOutline} />
+        {t('pd.estimate')}
+      </button>
+    </div>
+  );
+
   return (
-    <IonPage>
+    <IonPage className="project-detail-page">
+      <DesktopNav />
       <IonHeader className="blue-header">
         <IonToolbar>
           <IonButtons slot="start">
@@ -203,30 +232,7 @@ const ProjectDetail: React.FC = () => {
         </div>
 
         {/* ── Totals ── */}
-        <div className="project-detail-totals card">
-          <div className="project-detail-totals__stat project-detail-totals__stat--price">
-            <b className={totalPrice > 0 ? '' : 'project-detail-totals__none'}>{totalPrice > 0 ? formatRub(totalPrice) : '— ₽'}</b>
-            {advance && totalPrice > 0
-              ? <small className="project-detail-totals__left">{t('adv.leftShort', { v: Math.round(remainingAfter(totalPrice, advance)).toLocaleString('ru') })}</small>
-              : <small>{t('pd.approxShort')}</small>}
-          </div>
-          <div className="project-detail-totals__stat">
-            <b className={totalSqm > 0 ? '' : 'project-detail-totals__none'}>{totalSqm.toFixed(1)}</b>
-            <small>м²</small>
-          </div>
-          <div className="project-detail-totals__stat">
-            <b className={totalPerimeterM > 0 ? '' : 'project-detail-totals__none'}>{totalPerimeterM.toFixed(1)}</b>
-            <small>{t('pd.linM')}</small>
-          </div>
-          <button
-            className="project-detail-totals__estimate"
-            disabled={project.rooms.length === 0}
-            onClick={() => router.push(`/project/${id}/summary`, 'forward', 'push')}
-          >
-            <IonIcon icon={documentTextOutline} />
-            {t('pd.estimate')}
-          </button>
-        </div>
+        {totals}
 
         <AdvanceSheet
           project={project}
@@ -420,6 +426,7 @@ const ProjectDetail: React.FC = () => {
           </div>
         </div>
       </IonModal>
+      <IonFooter className="project-detail-footer">{totals}</IonFooter>
     </IonPage>
   );
 };

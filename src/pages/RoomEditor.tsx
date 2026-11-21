@@ -25,9 +25,11 @@ import { roomDiagonals, diagonalKey } from '../lib/diagonals';
 import { useT } from '../lib/i18n';
 import { useConfirm, usePrompt } from '../components/Dialogs';
 import './RoomEditor.css';
+import { useWideLayout } from '../components/useWideLayout';
 
 const RoomEditor: React.FC = () => {
   const { t } = useT();
+  const wideLayout = useWideLayout();
   const { projectId, roomId } = useParams<{ projectId: string; roomId: string }>();
   const router = useIonRouter();
   const [presentToast] = useIonToast();
@@ -470,10 +472,10 @@ const RoomEditor: React.FC = () => {
         </IonToolbar>
       </IonHeader>
 
-      <div ref={bodyRef} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, position: 'relative' }}>
+      <div ref={bodyRef} className="room-editor-body">
 
           {/* ── Canvas ── */}
-          <div style={{ flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' }}>
+          <div className="room-editor-canvas">
             <div
               ref={canvasContainerRef}
               style={{ position: 'absolute', inset: 0 }}
@@ -522,9 +524,10 @@ const RoomEditor: React.FC = () => {
             </div>
           </div>{/* end canvas */}
 
+          <div className={`room-editor-sidebar${room.areaSqm > 0 || section || placingLighting || placingNiche ? ' room-editor-sidebar--visible' : ''}`}>
           {/* ── Bottom: the open section, the summary bar, or the finish bar while placing ── */}
           {section && !placingLighting && !placingNiche && (
-            <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, ...(panelExpanded ? { flex: '0 0 68%' } : { flex: '0 1 auto', maxHeight: '50%' }) }}>
+            <div className="room-editor-panel" style={wideLayout ? undefined : { display: 'flex', flexDirection: 'column', minHeight: 0, ...(panelExpanded ? { flex: '0 0 68%' } : { flex: '0 1 auto', maxHeight: '50%' }) }}>
               <SectionPanel
                 section={section}
                 room={room}
@@ -556,7 +559,8 @@ const RoomEditor: React.FC = () => {
           {!placingLighting && !placingNiche ? (
             // nothing to fill in until the outline is drawn — the canvas guides that;
             // diagonals are the outline itself, not a tab here, so the bar steps aside for them
-            room.areaSqm > 0 && section !== 'diagonals' && <RoomSheet
+            room.areaSqm > 0 && (wideLayout || section !== 'diagonals') && <RoomSheet
+              wideLayout={wideLayout}
               active={section}
               room={room}
               pricing={project.pricing}
@@ -564,7 +568,7 @@ const RoomEditor: React.FC = () => {
               onOpenEstimate={() => router.push(`/project/${projectId}/summary?room=${roomId}`)}
             />
           ) : (
-          <div style={{
+          <div className="room-editor-placement" style={{
             background: 'rgba(8, 12, 22, 0.94)',
             backdropFilter: 'blur(20px)',
             borderTop: '1px solid rgba(255,255,255,0.06)',
@@ -661,6 +665,8 @@ const RoomEditor: React.FC = () => {
 
           </div>
           )}
+
+          </div>
 
           {liveSelection && (
             <ElementCard

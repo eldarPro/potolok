@@ -1,6 +1,7 @@
+import AdaptivePage from '../components/AdaptivePage';
 import React, { useState, useEffect } from 'react';
 import {
-  IonPage, IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, IonButton,
+  IonHeader, IonToolbar, IonTitle, IonButtons, IonBackButton, IonButton,
   IonModal, IonContent, IonList, IonItem, IonLabel, IonIcon,
   useIonRouter, useIonToast, useIonViewWillEnter,
 } from '@ionic/react';
@@ -100,7 +101,7 @@ const FittingVisualize: React.FC = () => {
   };
 
   return (
-    <IonPage className="dark-page">
+    <AdaptivePage layout="workspace" className="dark-page">
       <IonHeader className="dark-header">
         <IonToolbar>
           <IonButtons slot="start">
@@ -118,7 +119,7 @@ const FittingVisualize: React.FC = () => {
       <VisualizeWorkspace visualization={fitting.visualization} onChange={persist} fileName={t('fit.title')} autoPrompt={state?.prompt} />
 
 
-      <IonModal isOpen={pickerOpen} onDidDismiss={() => setPickerOpen(false)} initialBreakpoint={0.75} breakpoints={[0, 0.75, 1]}>
+      <IonModal className="fitting-picker" isOpen={pickerOpen} onDidDismiss={() => setPickerOpen(false)} initialBreakpoint={0.75} breakpoints={[0, 0.75, 1]}>
         <IonHeader>
           <IonToolbar>
             {pickedProject && (
@@ -163,7 +164,7 @@ const FittingVisualize: React.FC = () => {
           )}
         </IonContent>
       </IonModal>
-    </IonPage>
+    </AdaptivePage>
   );
 };
 

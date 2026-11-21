@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import AdaptivePage from '../components/AdaptivePage';
 import {
-  IonPage, IonHeader, IonToolbar, IonTitle, IonContent,
+  IonHeader, IonToolbar, IonTitle, IonContent,
   IonFab, IonFabButton, IonIcon, IonItem,
   IonItemSliding, IonItemOptions, IonItemOption,
   IonSearchbar, IonButtons, IonButton,
@@ -165,7 +166,7 @@ const ProjectList: React.FC = () => {
   };
 
   return (
-    <IonPage>
+    <AdaptivePage inTabs layout="overview">
       <IonHeader className="blue-header">
         <IonToolbar>
           {searchOpen ? (
@@ -345,7 +346,7 @@ const ProjectList: React.FC = () => {
           </IonFabButton>
         </IonFab>
       </IonContent>
-    </IonPage>
+    </AdaptivePage>
   );
 };
 
