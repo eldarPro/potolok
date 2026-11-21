@@ -355,7 +355,8 @@ const CeilingCanvas: React.FC<Props> = ({
   const fitView = useCallback((pts: Point[], animate = false) => {
     if (pts.length === 0) return;
     const rot = rotationRef.current;
-    const shown = pts.map(p => {
+    // Arced walls bow past their corners, so frame the sampled outline, not just the vertices.
+    const shown = tessellateRoom(pts, true).map(p => {
       const q = rotatePt(p, rot.angle);
       return { x: q.x + rot.x, y: q.y + rot.y };
     });
@@ -1755,33 +1756,24 @@ const CeilingCanvas: React.FC<Props> = ({
             </Group>
           )}
 
-          {/* ── In-progress lighting path ── */}
+          {/* ── In-progress lighting path: drawn as it will look once placed ── */}
           {placingLighting?.placement === 'path' && inProgressLightingPath.length > 0 && (
-            <>
-              <Line
-                points={inProgressLightingPath.flatMap(p => [p.x, p.y])}
-                stroke={lightColor(placingLighting.color)}
-                strokeWidth={5 * px}
-                dash={[10 * px, 5 * px]}
-                lineCap="round"
-                listening={false}
-              />
-              {inProgressLightingPath.map((p, i) => (
-                <Circle key={i} x={p.x} y={p.y} radius={5 * px} fill={lightColor(placingLighting.color)} listening={false} />
+            <Group listening={false}>
+              {inProgressLightingPath.length > 1 && (
+                <PathLightMark type={placingLighting.type} color={placingLighting.color} points={inProgressLightingPath} px={px} cm={cm2px(1)} />
+              )}
+              {/* where the next run starts from, and where the path began */}
+              {[inProgressLightingPath[0], lastPathPt].map((p, i) => (
+                <Circle key={i} x={p.x} y={p.y} radius={4 * px} fill="#fff" stroke={SEL} strokeWidth={2 * px} />
               ))}
-            </>
+            </Group>
           )}
 
-          {/* ── Lighting path preview line (cursor) ── */}
+          {/* ── Lighting path preview run (under the finger), the same look, faded ── */}
           {lightPathPreview && (
-            <Line
-              points={lightPathPreview.flatMap(p => [p.x, p.y])}
-              stroke={lightColor(placingLighting!.color)}
-              strokeWidth={3 * px}
-              dash={[6 * px, 4 * px]}
-              opacity={0.5}
-              listening={false}
-            />
+            <Group listening={false} opacity={0.6}>
+              <PathLightMark type={placingLighting!.type} color={placingLighting!.color} points={lightPathPreview} px={px} cm={cm2px(1)} />
+            </Group>
           )}
 
           {/* ── Walls a niche can go on, while placing one by a tap ── */}
