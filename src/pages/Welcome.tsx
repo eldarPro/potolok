@@ -11,6 +11,7 @@ import {
 } from '../lib/auth';
 import { countryByIso, defaultCountryIso, formatE164, formatIntl, isValidLocal, toE164 } from '../lib/phone';
 import PhoneInput from '../components/PhoneInput';
+import brandMark from '../assets/brand/mark.svg';
 import '../components/ActionButton.css';
 import './Welcome.css';
 
@@ -138,12 +139,7 @@ const Welcome: React.FC<Props> = ({ onSignedIn }) => {
         </section>
 
         <section className="welcome__slide welcome__slide--login">
-          <div className="welcome__logo">
-            <svg viewBox="0 0 48 48" aria-hidden>
-              <path d="M8 8h32v20H28v12H8z" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinejoin="round" />
-              {[[8, 8], [40, 8], [40, 28], [28, 28], [28, 40], [8, 40]].map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="3.5" fill="currentColor" />)}
-            </svg>
-          </div>
+          <img className="welcome__logo" src={brandMark} alt="RoomLine" />
           <h1>{t('auth.startTitle')}</h1>
           <p>{t('auth.trial')}</p>
           <form className="welcome__form" onSubmit={e => { e.preventDefault(); start(); }}>
