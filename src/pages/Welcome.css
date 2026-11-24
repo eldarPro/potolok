@@ -1,0 +1,366 @@
+/* First launch: slides + sign-in. Rendered outside the router, so it lays itself out. */
+.welcome {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-surface);
+  color: var(--color-text);
+  padding-top: env(safe-area-inset-top);
+  overflow: hidden;
+}
+
+.welcome__track {
+  flex: 1;
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.welcome__track::-webkit-scrollbar {
+  display: none;
+}
+
+.welcome__slide {
+  flex: 0 0 100%;
+  scroll-snap-align: center;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 28px 24px 12px;
+  box-sizing: border-box;
+}
+
+.welcome__slide h1 {
+  margin: 36px 0 0;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+}
+
+.welcome__slide p {
+  margin: 10px 0 0;
+  max-width: 340px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+}
+
+/* ── Flow slide: the whole job in four steps ── */
+.welcome__slide--flow {
+  padding-top: 40px;
+}
+
+.welcome__slide--flow h1 {
+  margin: 0;
+  max-width: 320px;
+}
+
+.welcome__flow {
+  position: relative;
+  width: 100%;
+  max-width: 340px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+/* the line that ties the steps into one path */
+.welcome__flow::before {
+  content: '';
+  position: absolute;
+  left: 23px;
+  top: 32px;
+  bottom: 32px;
+  width: 2px;
+  background: var(--color-primary-light);
+}
+
+.welcome__flow li {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 9px 0;
+}
+
+.welcome__flow-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+  background: var(--color-primary);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(var(--color-primary-rgb), 0.3);
+}
+
+.welcome__flow b {
+  display: block;
+  margin-top: 3px;
+  font-size: 16px;
+}
+
+.welcome__flow div > span {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--color-text-secondary);
+}
+
+.welcome__chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.welcome__chips span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 14px;
+  background: var(--color-bg);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+/* ── Sign-in slide ── */
+.welcome__slide--login h1 {
+  margin-top: 18px;
+}
+
+.welcome__logo {
+  width: 96px;
+  height: 96px;
+  margin-top: 40px;
+  border-radius: 28px;
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.welcome__logo svg {
+  width: 54px;
+  height: 54px;
+}
+
+.welcome__form {
+  width: 100%;
+  max-width: 380px;
+  margin-top: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: left;
+}
+
+.welcome__label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.welcome__form .action-btn {
+  height: 50px;
+  font-size: 16px;
+}
+
+.welcome__error {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-danger);
+  text-align: center;
+}
+
+/* ── Bottom: dots + «Далее» or the legal line ── */
+.welcome__bottom {
+  padding: 8px 16px calc(20px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  min-height: 92px;
+  box-sizing: border-box;
+}
+
+.welcome__bottom .action-btn {
+  max-width: 380px;
+  height: 50px;
+  font-size: 16px;
+}
+
+.welcome__dots {
+  display: flex;
+  gap: 6px;
+}
+
+.welcome__dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+  background: #D1D5DB;
+  transition: width 0.2s, background 0.2s;
+  cursor: pointer;
+}
+
+.welcome__dots i.on {
+  width: 22px;
+  background: var(--color-primary);
+}
+
+.welcome__legal {
+  margin: 0;
+  max-width: 340px;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+/* ── Call step ── */
+.welcome--call {
+  background: var(--color-bg);
+}
+
+.welcome__hero {
+  padding-top: 4px;
+}
+
+.welcome__hero p {
+  margin: 2px 0 0 4px;
+  font-size: 15px;
+  opacity: 0.85;
+}
+
+.welcome__back {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 56px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.welcome__back ion-icon {
+  font-size: 24px;
+  flex-shrink: 0;
+}
+
+.welcome__card {
+  margin: 0 16px;
+  padding: 24px 16px 14px;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.welcome__call-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30px;
+  box-shadow: 0 6px 20px rgba(var(--color-primary-rgb), 0.4);
+}
+
+.welcome__call-free {
+  font-size: 15px;
+  color: var(--color-text-secondary);
+}
+
+.welcome__call-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0;
+  padding: 14px 24px;
+  border-radius: 14px;
+  background: var(--color-primary);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-decoration: none;
+  box-shadow: 0 4px 16px rgba(var(--color-primary-rgb), 0.38);
+}
+
+.welcome__call-btn ion-icon {
+  font-size: 22px;
+}
+
+.welcome__waiting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--color-text-secondary);
+}
+
+.welcome__waiting ion-spinner {
+  color: var(--color-primary);
+}
+
+.welcome__hint {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.welcome__link {
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-primary);
+  padding: 8px;
+}
+
+@media (min-width: 700px) {
+  .welcome__track,
+  .welcome__bottom {
+    width: 100%;
+    max-width: 480px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .welcome__card {
+    width: 100%;
+    max-width: 420px;
+    margin: 0 auto;
+    box-sizing: border-box;
+  }
+}

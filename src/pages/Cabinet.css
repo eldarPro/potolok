@@ -128,6 +128,28 @@
   margin-right: 12px;
 }
 
+/* ── Account: phone, trial, sign out ── */
+.cabinet-account {
+  margin-top: 12px;
+}
+
+.cabinet-trial {
+  color: #15803D !important;
+  font-weight: 600;
+}
+
+.cabinet-trial--over {
+  color: var(--color-changed) !important;
+}
+
+.cabinet-logout {
+  --color: var(--color-danger);
+}
+
+.cabinet-logout .cabinet-menu-icon {
+  color: var(--color-danger);
+}
+
 /* ── Profile edit page ── */
 .profile-hero {
   display: flex;

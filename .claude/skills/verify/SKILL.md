@@ -27,6 +27,15 @@ await page.evaluate(p => localStorage.setItem('ceiling_projects', JSON.stringify
 await page.goto(`${BASE}/project/${projectId}/room/${roomId}`);
 ```
 
+Sign-in gate: in dev (no `VITE_AUTH_URL`) the app opens on the welcome slides
+until `ceiling_auth` exists. Seed it together with the data, or go through the
+flow itself: the stub confirms the «call» 5 s after «Продолжить»:
+
+```js
+localStorage.setItem('ceiling_auth', JSON.stringify({ phone: '+79123456789', token: 'stub',
+  trialEndsAt: new Date(Date.now() + 7 * 864e5).toISOString(), signedInAt: new Date().toISOString(), bannerHidden: true }));
+```
+
 Room shape: see `createRoom()` in `src/lib/storage.ts` (empty `points`, `scale: 50`).
 
 ## Canvas gotchas

@@ -337,3 +337,8 @@
 @media (min-width: 1200px) {
   .project-list-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* trial banner above the empty state */
+.project-list-trial {
+  margin: 12px 16px 0;
+}

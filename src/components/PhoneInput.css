@@ -1,0 +1,142 @@
+.phone-input {
+  display: flex;
+  align-items: stretch;
+  height: 54px;
+  border: 2px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface);
+  overflow: hidden;
+  transition: border-color 0.2s;
+}
+
+.phone-input:focus-within {
+  border-color: var(--color-primary);
+}
+
+.phone-input--err,
+.phone-input--err:focus-within {
+  border-color: var(--color-danger);
+}
+
+.phone-input__country {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px 0 14px;
+  border: none;
+  border-right: 1.5px solid var(--color-border);
+  background: none;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--color-text);
+  flex-shrink: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.phone-input__country ion-icon {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.phone-input__field {
+  flex: 1;
+  min-width: 0;
+  padding: 0 12px;
+  border: none;
+  outline: none;
+  background: none;
+  font: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: var(--color-text);
+}
+
+.phone-input__field::placeholder {
+  color: var(--color-text-muted);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+/* ── Country sheet ── */
+.phone-countries {
+  --height: 88%;
+  --border-radius: 20px 20px 0 0;
+  --background: var(--color-surface);
+}
+
+.phone-countries::part(content) {
+  display: flex;
+  flex-direction: column;
+}
+
+.phone-countries__head {
+  padding: 20px 8px 0;
+  flex-shrink: 0;
+}
+
+.phone-countries__title {
+  padding: 0 8px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.phone-countries__search {
+  --border-radius: 12px;
+  --background: var(--color-bg);
+  --box-shadow: none;
+  padding: 8px 0 4px;
+}
+
+.phone-countries__list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 0 calc(12px + env(safe-area-inset-bottom));
+}
+
+.phone-countries__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 16px;
+  border: none;
+  border-bottom: 1px solid #F0F0F0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--color-text);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.phone-countries__item:active {
+  background: var(--color-bg);
+}
+
+.phone-countries__item.on {
+  background: var(--color-primary-light);
+}
+
+.phone-countries__item ion-icon {
+  font-size: 20px;
+  color: var(--color-primary);
+}
+
+.phone-countries__name {
+  flex: 1;
+  font-size: 15px;
+}
+
+.phone-countries__code {
+  font-size: 14px;
+  color: var(--color-text-secondary);
+}
+
+.phone-countries__empty {
+  padding: 24px 16px;
+  text-align: center;
+  color: var(--color-text-muted);
+}

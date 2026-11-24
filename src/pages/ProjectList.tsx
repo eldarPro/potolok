@@ -19,6 +19,7 @@ import { StatusPill, useStatusMenu } from '../components/ProjectStatus';
 import { StatusTab, byStatusTab, countByStatus, statusOf } from '../lib/projectStatus';
 import { DEFAULT_FILTERS, ProjectFilters, activeFilterCount, filterProjects, projectDate } from '../lib/projectFilter';
 import AdvanceSheet from '../components/AdvanceSheet';
+import TrialBanner from '../components/TrialBanner';
 import { advanceOf, remainingAfter } from '../lib/advance';
 import { useT } from '../lib/i18n';
 import './ProjectList.css';
@@ -206,6 +207,8 @@ const ProjectList: React.FC = () => {
 
       <IonContent className="project-list-content">
         {projects.length === 0 ? (
+          <>
+          <TrialBanner className="project-list-trial" />
           <div className="project-list-empty">
             <div className="empty-state">
               <div className="empty-state__icon-wrap">
@@ -220,11 +223,13 @@ const ProjectList: React.FC = () => {
               </ActionButton>
             </div>
           </div>
+          </>
         ) : (
           <>
             <div className="blue-hero" />
 
             <div className="card-list project-list-cards blue-hero-overlap">
+              <TrialBanner />
               {visible.length === 0 ? (
                 <div className="project-list-no-results card">
                   <IonIcon icon={filterCount > 0 ? optionsOutline : searchOutline} />
