@@ -2,6 +2,7 @@ import { Project, ProjectPricing, Room, CatalogItem, LightingCatalogItem, Additi
 import { uuid } from './uuid';
 import { refreshLooks } from './catalogSync';
 import { CM_PER_GRID } from './geometry';
+import { notifyChanged } from './dataEvents';
 
 const KEY = 'ceiling_projects';
 
@@ -48,6 +49,7 @@ export function loadProjects(): Project[] {
 
 export function saveProjects(projects: Project[]): void {
   localStorage.setItem(KEY, JSON.stringify(projects));
+  notifyChanged();
 }
 
 export function getProject(id: string): Project | null {
@@ -112,6 +114,7 @@ function loadList<T>(key: string): T[] {
 
 function saveList<T>(key: string, items: T[]): void {
   localStorage.setItem(key, JSON.stringify(items));
+  notifyChanged();
 }
 
 function upsertListItem<T extends { id: string }>(key: string, item: T): void {
@@ -220,6 +223,7 @@ export function loadMasterProfile(): MasterProfile {
 
 export function saveMasterProfile(profile: MasterProfile): void {
   localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+  notifyChanged();
 }
 
 // ---

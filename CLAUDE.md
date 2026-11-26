@@ -16,7 +16,7 @@ npm run build                    # tsc + vite build (base '/potolok/' в про�
 npx cap sync android             # после build, для APK
 ```
 
-Бэкенда нет: всё хранится в `localStorage` (ключи `ceiling_*`, `app_lang`). `worker/` — Cloudflare Worker для AI-визуализации, деплоится отдельно (`wrangler deploy`).
+Данные живут в `localStorage` (ключи `ceiling_*`, `app_lang`), приложение работает офлайн. Облако — общий бэкенд линейки `~/work/roomline_backend` (Rails 8.1, PostgreSQL 19, план и решения в `docs/backend-plan.md`): вход звонком, синхронизация (`lib/sync.ts`), файлы, AI. Адрес API — `VITE_AUTH_URL` (`…/api/v1`); без него сборка работает без сервера. `worker/` — старый Cloudflare Worker для AI, нужен сборкам без сервера.
 
 ## Стек и структура
 
@@ -26,7 +26,8 @@ Ionic 8 + React 19 + TypeScript + Vite + Capacitor 8; Konva (чертёж), thre
 |---|---|
 | `src/types/index.ts` | все типы данных |
 | `src/lib/` | **вся предметная логика**: чистые функции с тестами рядом (`*.test.ts`) |
-| `src/lib/storage.ts` | CRUD и миграции localStorage. Меняешь формат — добавь миграцию |
+| `src/lib/storage.ts` | CRUD и миграции localStorage. Меняешь формат — добавь миграцию и подними `SCHEMA_VERSION` в `sync.ts` |
+| `src/lib/api.ts`, `auth.ts`, `sync.ts` | клиент бэкенда, вход, облачная синхронизация |
 | `src/lib/pricing.ts` | единый расчёт сметы (клиент / бригада, цены проекта поверх ценника) |
 | `src/lib/*Pdf.ts`, `sharePdf.ts` | PDF и отправка |
 | `src/components/` | переиспользуемые куски UI: шторки, NumPad, карточки |

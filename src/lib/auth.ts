@@ -1,10 +1,12 @@
+import { API_URL, APP_CODE, ApiError, api as apiCall } from './api';
+
 // Sign-in by phone number with a confirmation call (same flow as optochka):
 // the master enters their number, the server gets a number for them to call
 // (GreenSMS «call/receive»), the master calls it — the call is dropped at once,
 // free of charge — and the app polls the server until the call is confirmed.
 //
-// Server at VITE_AUTH_URL, the optochka_backend contract:
-//   POST /auth/request_call { phone, mode: 'sign_in' } → { request_id, phone_to_call }
+// Server at VITE_AUTH_URL (roomline_backend, same contract as optochka_backend):
+//   POST /auth/request_call { phone, mode: 'sign_in', app } → { request_id, phone_to_call }
 //   GET  /auth/call_status?request_id=…  → { status: 'pending' | 'expired' }
 //                                         | { status: 'verified', token, trial_ends_at? }
 // Without VITE_AUTH_URL the dev build uses a local stub (confirms the call after
@@ -16,14 +18,20 @@ export const POLL_MS = 2000;
 export const STUB_CONFIRM_MS = 5000;
 const STUB_NUMBER = '+78005553535';
 
-const AUTH_URL = import.meta.env.VITE_AUTH_URL?.replace(/\/+$/, '');
-export const AUTH_MODE: 'server' | 'stub' | 'off' = AUTH_URL ? 'server' : import.meta.env.DEV ? 'stub' : 'off';
+export const AUTH_MODE: 'server' | 'stub' | 'off' = API_URL ? 'server' : import.meta.env.DEV ? 'stub' : 'off';
 
 export interface AuthSession {
   /** E.164, e.g. +79123456789 */
   phone: string;
   token: string;
   trialEndsAt: string;
+  /** set by the server once the master has paid */
+  paidUntil?: string | null;
+  /** subscription plan code ('month' | 'year'), when paid */
+  plan?: string | null;
+  autoRenew?: boolean;
+  /** «Карта *4242» — what auto-renewal charges */
+  paymentMethod?: string | null;
   signedInAt: string;
   /** the master closed the trial banner on the project list */
   bannerHidden?: boolean;
@@ -75,15 +83,12 @@ export type CallStatus =
   | { status: 'pending' | 'expired' }
   | { status: 'verified'; session: AuthSession };
 
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  let res: Response;
+async function api<T>(path: string, init: { method?: 'POST'; body?: unknown } = {}): Promise<T> {
   try {
-    res = await fetch(AUTH_URL + path, { ...init, headers: { 'Content-Type': 'application/json' } });
-  } catch {
-    throw new AuthError('network');
+    return await apiCall<T>(path, init);
+  } catch (e) {
+    throw new AuthError(e instanceof ApiError && e.code === 'network' ? 'network' : 'server');
   }
-  if (!res.ok) throw new AuthError('server');
-  return res.json() as Promise<T>;
 }
 
 // stub: request id → when the "call" counts as made
@@ -97,7 +102,7 @@ export async function requestCall(phone: string): Promise<CallRequest> {
   }
   const r = await api<{ request_id: string; phone_to_call: string }>('/auth/request_call', {
     method: 'POST',
-    body: JSON.stringify({ phone: phone.replace(/\D/g, ''), mode: 'sign_in' }),
+    body: { phone: phone.replace(/\D/g, ''), mode: 'sign_in', app: APP_CODE },
   });
   return { requestId: r.request_id, phoneToCall: '+' + r.phone_to_call.replace(/\D/g, '') };
 }
@@ -122,4 +127,58 @@ export async function checkCall(requestId: string, phone: string): Promise<CallS
     };
   }
   return { status: r.status === 'expired' ? 'expired' : 'pending' };
+}
+
+// ── Account on the server ──
+
+export interface Access {
+  trialEndsAt: string;
+  paidUntil: string | null;
+  state: 'trial' | 'paid' | 'expired';
+  plan: string | null;
+  autoRenew: boolean;
+  paymentMethod: string | null;
+}
+
+export interface ServerAccess {
+  trial_ends_at: string; paid_until: string | null; state: Access['state'];
+  plan?: string | null; auto_renew?: boolean; payment_method?: string | null;
+}
+
+export const toAccess = (a: ServerAccess): Access => ({
+  trialEndsAt: a.trial_ends_at, paidUntil: a.paid_until, state: a.state,
+  plan: a.plan ?? null, autoRenew: !!a.auto_renew, paymentMethod: a.payment_method ?? null,
+});
+
+/** The part of the session that mirrors the server's access */
+export const accessPatch = (a: Access): Partial<AuthSession> => ({
+  trialEndsAt: a.trialEndsAt, paidUntil: a.paidUntil, plan: a.plan, autoRenew: a.autoRenew, paymentMethod: a.paymentMethod,
+});
+
+/**
+ * Trial and payment as the server sees them (it owns them; the phone only caches).
+ * null = nothing to check (no server) or no network; ApiError('unauthorized') = the
+ * session was revoked or the account deleted on another device.
+ */
+export async function fetchAccess(token: string): Promise<Access | null> {
+  if (AUTH_MODE !== 'server') return null;
+  try {
+    const r = await apiCall<{ access: ServerAccess }>('/me', { token });
+    return toAccess(r.access);
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'unauthorized') throw e;
+    return null;
+  }
+}
+
+/** Best effort: the token is forgotten locally even if the server can't be reached. */
+export async function signOutRemote(token: string): Promise<void> {
+  if (AUTH_MODE !== 'server') return;
+  try { await apiCall('/auth/session', { method: 'DELETE', token }); } catch { /* offline: the session idles out */ }
+}
+
+/** Deletes the account and all its data on the server. Throws when it didn't happen. */
+export async function deleteAccount(token: string): Promise<void> {
+  if (AUTH_MODE !== 'server') return;
+  await apiCall('/me', { method: 'DELETE', token });
 }

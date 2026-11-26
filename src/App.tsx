@@ -6,6 +6,8 @@ import { LanguageProvider } from './lib/i18n';
 import { DialogProvider } from './components/Dialogs';
 import NumPad from './components/NumPad';
 import AuthProvider from './components/AuthProvider';
+import SyncProvider from './components/SyncProvider';
+import BillingProvider from './components/BillingProvider';
 
 import '@ionic/react/css/core.css';
 import '@ionic/react/css/normalize.css';
@@ -45,6 +47,8 @@ const App: React.FC = () => (
   <DialogProvider>
   <IonApp>
     <AuthProvider>
+    <SyncProvider>
+    <BillingProvider>
     <IonReactRouter basename={import.meta.env.BASE_URL}>
       <IonRouterOutlet>
         <Route exact path="/" render={() => <Redirect to="/tabs/projects" />} />
@@ -82,6 +86,8 @@ const App: React.FC = () => (
         <Route exact path="/price-list/niches/:id/edit" component={NicheForm} />
       </IonRouterOutlet>
     </IonReactRouter>
+    </BillingProvider>
+    </SyncProvider>
     </AuthProvider>
     <NumPad />
   </IonApp>

@@ -20,6 +20,7 @@ import AdvanceSheet from '../components/AdvanceSheet';
 import { advanceOf, fmtAdvanceDate, remainingAfter } from '../lib/advance';
 import { useT } from '../lib/i18n';
 import './Summary.css';
+import { useBilling } from '../components/BillingProvider';
 
 const signedRub = (v: number) => `${v < 0 ? '−' : '+'}${fmtRub(Math.abs(v))}`;
 
@@ -77,8 +78,15 @@ const Summary: React.FC = () => {
 
   const pdfFileName = `${worker ? 'naryad' : 'smeta'}_${project.clientName.replace(/\s+/g, '_')}.pdf`;
   const pdfTitle = t(worker ? 'pdf.workerTitle' : 'pd.estimate');
-  const handlePDF = async () => savePdf(await buildEstimatePdf(project, est, side, t), pdfFileName, pdfTitle);
-  const handleShare = async () => sharePdf(await buildEstimatePdf(project, est, side, t), pdfFileName, pdfTitle);
+  const { requirePaid } = useBilling();
+  const handlePDF = async () => {
+    if (!requirePaid('pdf')) return;
+    savePdf(await buildEstimatePdf(project, est, side, t), pdfFileName, pdfTitle);
+  };
+  const handleShare = async () => {
+    if (!requirePaid('pdf')) return;
+    sharePdf(await buildEstimatePdf(project, est, side, t), pdfFileName, pdfTitle);
+  };
 
   const openPrices = () => router.push(`/project/${id}/prices${worker ? '?side=worker' : ''}`, 'forward', 'push');
   const date = new Date().toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric' });

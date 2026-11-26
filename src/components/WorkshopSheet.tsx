@@ -12,6 +12,7 @@ import { sharePdf } from '../lib/sharePdf';
 import { useT } from '../lib/i18n';
 import RoomThumb from './RoomThumb';
 import './WorkshopSheet.css';
+import { useBilling } from './BillingProvider';
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -226,8 +227,10 @@ const WorkshopSheet: React.FC<Props> = ({ project, target, onClose, onChange }) 
   };
   const editingRoom = editing ? project.rooms.find(r => r.id === editing) ?? null : null;
 
+  const { requirePaid } = useBilling();
   const send = async () => {
     if (!rooms.length || busy) return;
+    if (!requirePaid('workshop')) return;
     setBusy(true);
     try {
       saveShrink(order);

@@ -1,0 +1,94 @@
+// Subscription after the trial. Prices and plans come from the server (they are
+// data in its config); the phone decides what is locked and shows the plans.
+// The master pays on ЮKassa's page in the browser; the phone polls the payment.
+
+import { AUTH_MODE, AuthSession, ServerAccess, toAccess, Access, trialDaysLeft } from './auth';
+import { api } from './api';
+
+export interface Plan {
+  code: string;
+  /** rubles for the whole period */
+  price: number;
+  months: number;
+}
+
+/** What needs a subscription once the trial is over (old projects always open). */
+export type PaidAction = 'newProject' | 'pdf' | 'workshop' | 'ai';
+
+export const POLL_MS = 3000;
+
+/** Locked = signed in, trial over and nothing paid. No sign-in (a build without a server) locks nothing. */
+export function isLocked(session: AuthSession | null, now = new Date()): boolean {
+  if (!session || AUTH_MODE === 'off') return false;
+  if (session.paidUntil && new Date(session.paidUntil) > now) return false;
+  return trialDaysLeft(session.trialEndsAt, now) === 0;
+}
+
+export const isPaid = (session: AuthSession | null, now = new Date()) =>
+  !!session?.paidUntil && new Date(session.paidUntil) > now;
+
+export const perMonth = (p: Plan) => Math.round(p.price / Math.max(1, p.months));
+
+/** Saving of a plan against paying monthly, in whole percent (0 for the monthly plan). */
+export function savingPct(p: Plan, plans: Plan[]): number {
+  const monthly = plans.find(x => x.months === 1);
+  if (!monthly || p.months <= 1) return 0;
+  // rounded down: never promise more than the real saving
+  return Math.floor((1 - p.price / (monthly.price * p.months)) * 100);
+}
+
+/** The longest plan is offered first: it is the better deal. */
+export const defaultPlan = (plans: Plan[]) => [...plans].sort((a, b) => b.months - a.months)[0];
+
+// ── server ──
+
+// a build without a server (dev stub): the same flow, paid at once
+const STUB_PLANS: Plan[] = [{ code: 'month', price: 990, months: 1 }, { code: 'year', price: 7900, months: 12 }];
+
+export async function fetchPlans(token: string): Promise<Plan[]> {
+  if (AUTH_MODE !== 'server') return STUB_PLANS;
+  return (await api<{ plans: Plan[] }>('/billing/plans', { token })).plans;
+}
+
+export interface PaymentStart {
+  id: string;
+  /** ЮKassa's page; null when there's nothing to open (stub) */
+  confirmationUrl: string | null;
+}
+
+export async function startPayment(token: string, plan: string): Promise<PaymentStart> {
+  if (AUTH_MODE !== 'server') return { id: `stub-${plan}`, confirmationUrl: null };
+  const r = await api<{ id: string; confirmation_url: string | null }>('/billing/payments', { method: 'POST', body: { plan }, token });
+  return { id: r.id, confirmationUrl: r.confirmation_url };
+}
+
+export interface PaymentState {
+  status: 'pending' | 'succeeded' | 'canceled';
+  access: Access | null;
+}
+
+export async function checkPayment(token: string, id: string, session?: AuthSession): Promise<PaymentState> {
+  if (AUTH_MODE !== 'server') {
+    const plan = STUB_PLANS.find(p => `stub-${p.code}` === id) ?? STUB_PLANS[0];
+    const from = session?.paidUntil && new Date(session.paidUntil) > new Date() ? new Date(session.paidUntil) : new Date();
+    from.setMonth(from.getMonth() + plan.months);
+    return {
+      status: 'succeeded',
+      access: { trialEndsAt: session?.trialEndsAt ?? new Date().toISOString(), paidUntil: from.toISOString(), state: 'paid',
+        plan: plan.code, autoRenew: true, paymentMethod: 'Карта *4242' },
+    };
+  }
+  const r = await api<{ status: PaymentState['status']; access: ServerAccess }>(`/billing/payments/${encodeURIComponent(id)}`, { token });
+  return { status: r.status, access: toAccess(r.access) };
+}
+
+export async function setAutoRenew(token: string, on: boolean): Promise<Access | null> {
+  if (AUTH_MODE !== 'server') return null;
+  const r = await api<{ access: ServerAccess }>('/billing/subscription', { method: 'PATCH', body: { auto_renew: on }, token });
+  return toAccess(r.access);
+}
+
+/** The bank page goes to the system browser: the app stays where it was. */
+export function openPaymentPage(url: string): void {
+  window.open(url, '_blank', 'noopener');
+}

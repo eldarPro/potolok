@@ -1,0 +1,223 @@
+/* ── Plans sheet ── */
+.pay-sheet {
+  --height: auto;
+  --border-radius: 20px 20px 0 0;
+  --box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.12);
+  --background: var(--color-surface);
+}
+
+.pay-sheet__content {
+  padding: 22px 16px calc(16px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pay-sheet__why {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #FEF3C7;
+  color: #92400E;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pay-sheet__why ion-icon {
+  font-size: 20px;
+  flex-shrink: 0;
+}
+
+.pay-sheet__title {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--color-text);
+}
+
+.pay-sheet__sub {
+  font-size: 13.5px;
+  color: var(--color-text-secondary);
+  line-height: 1.35;
+  margin-top: -6px;
+}
+
+.pay-sheet__plans {
+  display: flex;
+  gap: 10px;
+}
+
+.pay-plan {
+  flex: 1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 12px 12px 11px;
+  border: 2px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+  font: inherit;
+  text-align: left;
+  color: var(--color-text);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pay-plan.on {
+  border-color: var(--color-primary);
+  background: var(--color-primary-light);
+}
+
+.pay-plan__name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+}
+
+.pay-plan.on .pay-plan__name {
+  color: var(--color-primary-dark);
+}
+
+.pay-plan__price {
+  font-size: 22px;
+  font-weight: 800;
+  margin-top: 2px;
+}
+
+.pay-plan__per {
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+  margin-top: 1px;
+}
+
+.pay-plan__badge {
+  position: absolute;
+  top: -10px;
+  right: 10px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--color-success);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 20px;
+}
+
+.pay-plan__dot {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid #C4C7CC;
+  box-sizing: border-box;
+}
+
+.pay-plan.on .pay-plan__dot {
+  border: 6px solid var(--color-primary);
+}
+
+.pay-sheet__inc,
+.pay-sheet__chk {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pay-sheet__inc div,
+.pay-sheet__chk div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--color-text);
+}
+
+.pay-sheet__inc ion-icon {
+  font-size: 20px;
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.pay-sheet__chk ion-icon {
+  font-size: 20px;
+  color: var(--color-success);
+  flex-shrink: 0;
+}
+
+.pay-sheet__error {
+  font-size: 13.5px;
+  color: var(--color-danger);
+}
+
+.pay-sheet__fine {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--color-text-muted);
+  text-align: center;
+  margin-top: -4px;
+}
+
+.pay-sheet__center {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+}
+
+.pay-sheet__center .pay-sheet__sub {
+  margin-top: -4px;
+}
+
+.pay-sheet__spin {
+  align-self: center;
+  width: 44px;
+  height: 44px;
+  color: var(--color-primary);
+}
+
+.pay-sheet__text-btn {
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  padding: 6px;
+}
+
+.pay-sheet__hero {
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  background: #DCFCE7;
+  color: #15803D;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30px;
+}
+
+/* ── «7 days are over» banner on the project list (in place of the trial one) ── */
+.trial-banner--over .trial-banner__icon {
+  background: #FEF3C7;
+  color: #B45309;
+}
+
+.trial-banner__go {
+  height: 36px;
+  padding: 0 14px;
+  margin-right: 6px;
+  border: none;
+  border-radius: 12px;
+  background: var(--color-primary);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  flex-shrink: 0;
+}

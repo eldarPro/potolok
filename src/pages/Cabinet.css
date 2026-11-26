@@ -150,6 +150,47 @@
   color: var(--color-danger);
 }
 
+/* «Оформить» on the subscription row */
+.cabinet-subscribe {
+  height: 34px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 11px;
+  background: var(--color-primary);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.cabinet-subscribe--light {
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+}
+
+/* cloud sync state under the phone number; tap = sync now */
+.cabinet-sync {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.cabinet-sync--offline,
+.cabinet-sync--error,
+.cabinet-sync--upgrade {
+  color: var(--color-changed);
+}
+
+/* account deletion: required to exist, kept quiet next to the red "sign out" */
+.cabinet-delete {
+  --color: var(--color-text-secondary);
+  font-size: 14px;
+}
+
+.cabinet-delete .cabinet-menu-icon {
+  color: var(--color-text-muted);
+}
+
 /* ── Profile edit page ── */
 .profile-hero {
   display: flex;

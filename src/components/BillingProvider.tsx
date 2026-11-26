@@ -1,0 +1,199 @@
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { IonIcon, IonModal, IonSpinner } from '@ionic/react';
+import {
+  addOutline, checkmarkCircle, cloudDoneOutline, documentTextOutline, folderOpenOutline,
+  lockClosedOutline, refreshOutline, sparklesOutline,
+} from 'ionicons/icons';
+import { accessPatch } from '../lib/auth';
+import {
+  PaidAction, Plan, POLL_MS, checkPayment, defaultPlan, fetchPlans, isLocked, openPaymentPage, perMonth, savingPct, startPayment,
+} from '../lib/billing';
+import { fmtRub } from '../lib/estimateFormat';
+import { useT } from '../lib/i18n';
+import { useAuth } from './AuthProvider';
+import ActionButton from './ActionButton';
+import './BillingProvider.css';
+
+interface BillingCtx {
+  /** trial over and nothing paid */
+  locked: boolean;
+  /** opens the plans; onContinue runs from «Готово» once paid */
+  open: (reason?: PaidAction, onContinue?: () => void) => void;
+  /** true = go ahead; false = locked, the plans are open instead */
+  requirePaid: (reason: PaidAction, onContinue?: () => void) => boolean;
+}
+
+const Ctx = createContext<BillingCtx>({ locked: false, open: () => {}, requirePaid: () => true });
+export const useBilling = () => useContext(Ctx);
+
+export const fullDate = (iso: string, lang: string) =>
+  new Date(iso).toLocaleDateString(lang, { day: 'numeric', month: 'long', year: 'numeric' });
+
+type Step = 'plans' | 'waiting' | 'done';
+const GIVE_UP_MS = 10 * 60_000;
+
+const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { t, lang } = useT();
+  const { session, update } = useAuth();
+  const locked = isLocked(session);
+
+  const [isOpen, setOpen] = useState(false);
+  const [reason, setReason] = useState<PaidAction | undefined>();
+  const onContinue = useRef<(() => void) | undefined>(undefined);
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [selected, setSelected] = useState('');
+  const [step, setStep] = useState<Step>('plans');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const payment = useRef<{ id: string; since: number } | null>(null);
+
+  const open = useCallback((why?: PaidAction, then?: () => void) => {
+    setReason(why);
+    onContinue.current = then;
+    setStep('plans');
+    setError('');
+    setOpen(true);
+  }, []);
+
+  const requirePaid = useCallback((why: PaidAction, then?: () => void) => {
+    if (!locked) return true;
+    open(why, then);
+    return false;
+  }, [locked, open]);
+
+  // plans are data on the server: load when the sheet opens
+  useEffect(() => {
+    if (!isOpen || !session || plans.length) return;
+    fetchPlans(session.token)
+      .then(p => { setPlans(p); setSelected(defaultPlan(p)?.code ?? ''); })
+      .catch(() => setError(t('pay.error')));
+  }, [isOpen, session, plans.length, t]);
+
+  const check = useCallback(async () => {
+    const p = payment.current;
+    if (!p || !session) return;
+    try {
+      const r = await checkPayment(session.token, p.id, session);
+      if (r.status === 'succeeded') {
+        payment.current = null;
+        if (r.access) update(accessPatch(r.access));
+        setStep('done');
+      } else if (r.status === 'canceled') {
+        payment.current = null;
+        setError(t('pay.canceled'));
+        setStep('plans');
+      } else if (Date.now() - p.since > GIVE_UP_MS) {
+        payment.current = null;
+      }
+    } catch { /* offline: next tick or «Проверить ещё раз» */ }
+  }, [session, update, t]);
+
+  // waiting for the bank: poll, and check at once when the master comes back to the app
+  useEffect(() => {
+    if (step !== 'waiting') return;
+    const every = setInterval(() => { void check(); }, POLL_MS);
+    const onVisible = () => { if (document.visibilityState === 'visible') void check(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { clearInterval(every); document.removeEventListener('visibilitychange', onVisible); };
+  }, [step, check]);
+
+  const pay = async () => {
+    if (!session || !selected || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const p = await startPayment(session.token, selected);
+      payment.current = { id: p.id, since: Date.now() };
+      if (p.confirmationUrl) openPaymentPage(p.confirmationUrl);
+      setStep('waiting');
+      if (!p.confirmationUrl) await check();
+    } catch {
+      setError(t('pay.error'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const close = () => setOpen(false);
+  const finish = () => {
+    const then = onContinue.current;
+    close();
+    then?.();
+  };
+
+  const plan = plans.find(p => p.code === selected);
+
+  return (
+    <Ctx.Provider value={{ locked, open, requirePaid }}>
+      {children}
+      <IonModal isOpen={isOpen} onDidDismiss={close} breakpoints={[0, 1]} initialBreakpoint={1} className="pay-sheet">
+        <div className="pay-sheet__content">
+          {step === 'plans' && (
+            <>
+              {reason && (
+                <div className="pay-sheet__why"><IonIcon icon={lockClosedOutline} />{t(`pay.why.${reason}`)}</div>
+              )}
+              <div className="pay-sheet__title">{t('pay.title')}</div>
+              <div className="pay-sheet__plans" role="radiogroup">
+                {plans.map(p => {
+                  const saving = savingPct(p, plans);
+                  return (
+                    <button key={p.code} role="radio" aria-checked={selected === p.code}
+                      className={`pay-plan${selected === p.code ? ' on' : ''}`} onClick={() => setSelected(p.code)}>
+                      {saving > 0 && <span className="pay-plan__badge">−{saving}%</span>}
+                      <span className="pay-plan__dot" />
+                      <span className="pay-plan__name">{t(`pay.plan.${p.code}`)}</span>
+                      <span className="pay-plan__price">{fmtRub(p.price)}</span>
+                      <span className="pay-plan__per">{p.months > 1 ? t('pay.perMonth', { price: fmtRub(perMonth(p)) }) : t('pay.monthly')}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="pay-sheet__inc">
+                <div><IonIcon icon={folderOpenOutline} />{t('pay.incProjects')}</div>
+                <div><IonIcon icon={documentTextOutline} />{t('pay.incPdf')}</div>
+                <div><IonIcon icon={sparklesOutline} />{t('pay.incAi')}</div>
+                <div><IonIcon icon={cloudDoneOutline} />{t('pay.incCloud')}</div>
+              </div>
+              {error && <div className="pay-sheet__error">{error}</div>}
+              <ActionButton solid disabled={!plan || busy} onClick={pay}>
+                {plan ? t('pay.pay', { price: fmtRub(plan.price) }) : '…'}
+              </ActionButton>
+              <div className="pay-sheet__fine">{t('pay.fine')}<br />{t('pay.fineRenew')}</div>
+            </>
+          )}
+
+          {step === 'waiting' && (
+            <div className="pay-sheet__center">
+              <IonSpinner name="crescent" className="pay-sheet__spin" />
+              <div className="pay-sheet__title">{t('pay.waitTitle')}</div>
+              <div className="pay-sheet__sub">{t('pay.waitSub')}</div>
+              <ActionButton icon={refreshOutline} onClick={() => { void check(); }}>{t('pay.checkAgain')}</ActionButton>
+              <button className="pay-sheet__text-btn" onClick={close}>{t('pay.close')}</button>
+            </div>
+          )}
+
+          {step === 'done' && session?.paidUntil && (
+            <>
+              <div className="pay-sheet__hero"><IonIcon icon={checkmarkCircle} /></div>
+              <div className="pay-sheet__title">{t('pay.doneTitle')}</div>
+              <div className="pay-sheet__sub">
+                {t('pay.doneUntil', { date: fullDate(session.paidUntil, lang) })}{session.autoRenew ? t('pay.renews') : ''}
+              </div>
+              <div className="pay-sheet__chk">
+                <div><IonIcon icon={checkmarkCircle} />{t('pay.incProjects')}</div>
+                <div><IonIcon icon={checkmarkCircle} />{t('pay.incPdf')}</div>
+                <div><IonIcon icon={checkmarkCircle} />{t('pay.incAi')}</div>
+              </div>
+              <ActionButton solid icon={reason === 'newProject' ? addOutline : undefined} onClick={finish}>
+                {reason === 'newProject' ? t('pay.createProject') : t('pay.continue')}
+              </ActionButton>
+            </>
+          )}
+        </div>
+      </IonModal>
+    </Ctx.Provider>
+  );
+};
+
+export default BillingProvider;

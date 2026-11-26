@@ -3,6 +3,7 @@ import {
   Point, cornerIndices, edgeLen, pxToCm, tessellateRoom, pointLabel, pointOnArc, pointInPolygon, polygonArea, sampleArc,
 } from './geometry';
 import { roomDiagonals } from './diagonals';
+import { notifyChanged } from './dataEvents';
 
 // The workshop cuts PVC film smaller than the room: heated on the job it
 // stretches onto the profile and pulls tight as it cools. The workshop gets
@@ -38,6 +39,7 @@ export function loadShrink(): Shrink {
 
 export function saveShrink(s: Shrink): void {
   try { localStorage.setItem(SHRINK_KEY, JSON.stringify(clampAll(s))); } catch { /* private mode */ }
+  notifyChanged();
 }
 
 /** Percent along the drawing's length (x) and width (y) */

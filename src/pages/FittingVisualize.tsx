@@ -13,6 +13,7 @@ import VisualizeWorkspace from '../components/VisualizeWorkspace';
 import { useT } from '../lib/i18n';
 import { useMenu, usePrompt } from '../components/Dialogs';
 import './FittingVisualize.css';
+import { useBilling } from '../components/BillingProvider';
 
 const FittingVisualize: React.FC = () => {
   const { t } = useT();
@@ -72,7 +73,9 @@ const FittingVisualize: React.FC = () => {
     moveTo(project, createRoom(roomName.trim() || t('fit.defaultRoom')), true);
   };
 
+  const { requirePaid } = useBilling();
   const askNewProject = async () => {
+    if (!requirePaid('newProject')) return;
     const v = await prompt({
       title: t('fit.saveNew'), confirmText: t('common.save'), dark: true,
       fields: [

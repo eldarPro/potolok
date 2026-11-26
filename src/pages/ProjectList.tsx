@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import AdaptivePage from '../components/AdaptivePage';
 import {
   IonHeader, IonToolbar, IonTitle, IonContent,
-  IonFab, IonFabButton, IonIcon, IonItem,
+  IonFab, IonFabButton, IonIcon, IonItem, useIonRouter,
   IonItemSliding, IonItemOptions, IonItemOption,
   IonSearchbar, IonButtons, IonButton,
   IonInfiniteScroll, IonInfiniteScrollContent,
@@ -23,6 +23,8 @@ import TrialBanner from '../components/TrialBanner';
 import { advanceOf, remainingAfter } from '../lib/advance';
 import { useT } from '../lib/i18n';
 import './ProjectList.css';
+import { APPLIED_EVENT } from '../lib/dataEvents';
+import { useBilling } from '../components/BillingProvider';
 
 const projectArea = (p: Project) => p.rooms.reduce((s, r) => s + r.areaSqm, 0);
 const projectPrice = (p: Project) => projectEstimate(p).clientTotal;
@@ -98,7 +100,19 @@ const ProjectList: React.FC = () => {
   };
 
   const refresh = () => setProjects(loadProjects());
+  const router = useIonRouter();
+  const { requirePaid } = useBilling();
+  // after the trial a new project needs a subscription; old ones stay open
+  const newProject = () => {
+    const go = () => router.push('/new-project');
+    if (requirePaid('newProject', go)) go();
+  };
   useIonViewWillEnter(() => { refresh(); });
+  // projects arriving from the master's other devices
+  useEffect(() => {
+    window.addEventListener(APPLIED_EVENT, refresh);
+    return () => window.removeEventListener(APPLIED_EVENT, refresh);
+  }, []);
 
   const confirm = useConfirm();
   const handleDelete = async (id: string, name: string, slider: HTMLIonItemSlidingElement | null) => {
@@ -218,7 +232,7 @@ const ProjectList: React.FC = () => {
               <p className="empty-state__subtitle">
                 {t('proj.emptySubtitle')}
               </p>
-              <ActionButton solid routerLink="/new-project">
+              <ActionButton solid onClick={newProject}>
                 {t('proj.create')}
               </ActionButton>
             </div>
@@ -346,7 +360,7 @@ const ProjectList: React.FC = () => {
         />
 
         <IonFab vertical="bottom" horizontal="end" slot="fixed">
-          <IonFabButton routerLink="/new-project">
+          <IonFabButton onClick={newProject}>
             <IonIcon icon={add} />
           </IonFabButton>
         </IonFab>

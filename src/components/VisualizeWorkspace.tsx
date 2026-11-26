@@ -16,6 +16,7 @@ import ActionButton from './ActionButton';
 import { useT } from '../lib/i18n';
 import { useConfirm } from './Dialogs';
 import './VisualizeWorkspace.css';
+import { useBilling } from './BillingProvider';
 
 /** The model sometimes adds or drops a fixture — a few variants per run let the user pick a faithful one. */
 const VARIANTS = 3;
@@ -85,6 +86,7 @@ const VisualizeWorkspace: React.FC<Props> = ({ visualization, onChange, room, fi
    * Generates variants of an edit of the last version in `base`; on failure the prompt stays in the box to retry.
    * `text` is what the user sees and can retry; `request` is what the model gets.
    */
+  const billing = useBilling();
   const generateFrom = async (base: VisualizationVersion[], text: string, request = text, layout?: LayoutBox[]) => {
     try {
       const raw = await generateCeilingImages(base[base.length - 1].image, request, VARIANTS, layout);
@@ -94,13 +96,17 @@ const VisualizeWorkspace: React.FC<Props> = ({ visualization, onChange, room, fi
     } catch (e) {
       setPrompt(text);
       const code = e instanceof ImageEditError ? e.code : 'network';
-      const key = code === 'blocked' ? 'viz.errorBlocked' : 'viz.error';
+      // the server says the trial is over: show the plans, not an error
+      if (code === 'expired') { billing.open('ai'); return; }
+      const key = code === 'blocked' ? 'viz.errorBlocked'
+        : code === 'limit' ? 'viz.errorLimit' : 'viz.error';
       presentToast({ message: t(key), duration: 3000, color: 'danger', position: 'bottom' });
     }
   };
 
   const handleGenerate = async (description = prompt) => {
     if (!current || busy) return;
+    if (!billing.requirePaid('ai')) return;
     const text = description.trim();
     if (!text) return;
     setPrompt(text);
@@ -126,6 +132,7 @@ const VisualizeWorkspace: React.FC<Props> = ({ visualization, onChange, room, fi
   // The 3D sketch becomes the "original" (versions[0]); the AI pass on top of it is versions[1].
   const handleFromDrawing = async () => {
     if (busy || !room || !hasDrawing) return;
+    if (!billing.requirePaid('ai')) return;
     setBusy(true);
     try {
       let sketch: VisualizationVersion;
