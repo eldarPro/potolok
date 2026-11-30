@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="BalconLine">
+  <rect width="128" height="128" rx="28" fill="#FFF9EF"/>
+  <path fill="#EF451C" d="M54 68H99V64H108V70H105V91H98V74H82V98H76V74H54Z"/>
+  <path fill="#171614" d="M22 22H66V24C59 27 56 32 56 39V95H79C89 95 95 91 99 84H105L102 106H22V104C30 101 33 96 33 88V40C33 32 30 27 22 24Z"/>
+</svg>
