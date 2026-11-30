@@ -3,6 +3,7 @@ import { MasterProfile, Project, Room, Shrink } from '../types';
 import { loadPdfFonts } from './estimatePdf';
 import { ShrunkRoom, diagonalLabelSpots, fitBox, fmtPct, roomShrink, sameShrink, shrinkRoom, uprightDeg } from './shrink';
 import { Point } from './geometry';
+import { fmtItemQty, workshopItems } from './workshopItems';
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 type RGB = [number, number, number];
@@ -89,6 +90,46 @@ export async function buildWorkshopPdf(project: Project, rooms: Room[], order: S
       items.map(({ room, sr }, i) => [String(i + 1), room.name, room.fabric?.title ?? '—', shrinkText(sr.pct, t), num(sr.areaSqm)]),
       [0.06, 0.2, 0.25, 0.33, 0.16], ['l', 'l', 'l', 'l', 'r'], font, [false, false, false, true, true]);
     y += 8;
+  }
+
+  // what else to prepare: fixtures and services, per room and in all; the master's note
+  const extras = workshopItems(items.map(x => x.room));
+  if (extras.length) {
+    font(11, true);
+    doc.text(t('ws.extrasPdf'), M, y);
+    y += 3;
+    const names = items.map(x => x.room.name);
+    const qty = (v: number, unit: string) => (v ? fmtItemQty(v, unit, t) : '—');
+    if (names.length >= 2 && names.length <= 4) {
+      const per = 0.5 / (names.length + 1);
+      y = table(doc, M, y, W - 2 * M, [t('ws.item'), ...names, t('ws.total')],
+        extras.map(it => [it.title, ...it.perRoom.map(v => qty(v, it.unit)), qty(it.total, it.unit)]),
+        [0.5, ...names.map(() => per), per], ['l', ...names.map(() => 'r' as const), 'r'], font,
+        [false, ...names.map(() => false), true]);
+    } else if (names.length > 4) {
+      y = table(doc, M, y, W - 2 * M, [t('ws.item'), t('ws.where'), t('ws.total')],
+        extras.map(it => [it.title, names.map((n, i) => it.perRoom[i] ? `${n} ${String(it.perRoom[i]).replace('.', ',')}` : '').filter(Boolean).join(', '), qty(it.total, it.unit)]),
+        [0.38, 0.47, 0.15], ['l', 'l', 'r'], font, [false, false, true]);
+    } else {
+      y = table(doc, M, y, W - 2 * M, [t('ws.item'), t('ws.total')],
+        extras.map(it => [it.title, qty(it.total, it.unit)]), [0.8, 0.2], ['l', 'r'], font, [false, true]);
+    }
+    y += 8;
+  }
+  const note = project.workshopNote?.trim();
+  if (note) {
+    font(10, false);
+    const lines = doc.splitTextToSize(note, W - 2 * M - 8) as string[];
+    const h = lines.length * 4.6 + 5;
+    if (y + 6 + h > BOTTOM) { doc.addPage(); y = 20; }
+    font(11, true);
+    doc.text(t('ws.note'), M, y);
+    y += 3;
+    doc.setDrawColor(209, 213, 219); doc.setLineWidth(0.3);
+    doc.roundedRect(M, y, W - 2 * M, h, 1.5, 1.5, 'S');
+    font(10, false);
+    doc.text(lines, M + 4, y + 5.6);
+    y += h + 8;
   }
 
   items.forEach(({ room, sr }, idx) => {

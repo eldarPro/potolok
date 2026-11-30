@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { IonIcon, IonModal, IonSpinner, useIonToast } from '@ionic/react';
-import { checkmarkOutline, chevronDown, shareOutline } from 'ionicons/icons';
+import { bulbOutline, checkmarkOutline, chevronDown, constructOutline, shareOutline } from 'ionicons/icons';
 import { Project, Room, Shrink } from '../types';
 import { loadMasterProfile } from '../lib/storage';
 import {
@@ -8,6 +8,7 @@ import {
   loadShrink, placeLabels, saveShrink, shrinkRoom, uprightDeg,
 } from '../lib/shrink';
 import { buildWorkshopPdf } from '../lib/workshopPdf';
+import { fmtItemQty, workshopItems } from '../lib/workshopItems';
 import { sharePdf } from '../lib/sharePdf';
 import { useT } from '../lib/i18n';
 import RoomThumb from './RoomThumb';
@@ -192,12 +193,14 @@ const WorkshopSheet: React.FC<Props> = ({ project, target, onClose, onChange }) 
   const [editing, setEditing] = useState<string | null>(null);
   const [editOwn, setEditOwn] = useState<Shrink | undefined>(undefined);
   const [presentToast] = useIonToast();
+  const [note, setNote] = useState('');
 
   const drawn = useMemo(() => project.rooms.filter(isDrawn), [project]);
 
   useEffect(() => {
     if (!target) return;
     setOrder(loadShrink());
+    setNote(project.workshopNote ?? '');
     setPicked(new Set(target === 'all' ? drawn.map(r => r.id) : [target]));
   }, [target]);
 
@@ -213,6 +216,15 @@ const WorkshopSheet: React.FC<Props> = ({ project, target, onClose, onChange }) 
   });
 
   const rooms = drawn.filter(r => picked.has(r.id));
+  const extras = useMemo(() => workshopItems(rooms), [project, picked]);
+  const saveNote = (p: Project = project): Project => {
+    const text = note.trim();
+    if (text === (p.workshopNote ?? '')) return p;
+    const next: Project = { ...p, workshopNote: text, updatedAt: new Date().toISOString() };
+    if (!text) delete next.workshopNote;
+    onChange(next);
+    return next;
+  };
   const toggle = (id: string) => setPicked(s => {
     const n = new Set(s);
     if (n.has(id)) n.delete(id); else n.add(id);
@@ -231,7 +243,8 @@ const WorkshopSheet: React.FC<Props> = ({ project, target, onClose, onChange }) 
     setBusy(true);
     try {
       saveShrink(order);
-      const doc = await buildWorkshopPdf(project, rooms, order, loadMasterProfile(), t);
+      const p = saveNote();
+      const doc = await buildWorkshopPdf(p, rooms, order, loadMasterProfile(), t);
       const who = project.clientName.trim().replace(/\s+/g, '_') || 'zakaz';
       const one = rooms.length === 1 && drawn.length > 1 ? '_' + rooms[0].name.replace(/\s+/g, '_') : '';
       const name = `ceh_${who}${one}.pdf`;
@@ -246,7 +259,7 @@ const WorkshopSheet: React.FC<Props> = ({ project, target, onClose, onChange }) 
   };
 
   return (
-    <IonModal isOpen={!!target} onDidDismiss={onClose} breakpoints={[0, 1]} initialBreakpoint={1} className="new-room-modal ws-modal">
+    <IonModal isOpen={!!target} onDidDismiss={() => { saveNote(); onClose(); }} breakpoints={[0, 1]} initialBreakpoint={1} className="new-room-modal ws-modal">
       <div className="new-room-modal__content">
         <div className="new-room-modal__handle" />
         <div className="ws-title">{t('ws.title')}</div>
@@ -281,6 +294,29 @@ const WorkshopSheet: React.FC<Props> = ({ project, target, onClose, onChange }) 
             );
           })}
         </div>
+
+        {extras.length > 0 && (
+          <>
+            <div className="ws-label ws-label--gap">{t('ws.extras')}</div>
+            <div className="ws-extras">
+              {extras.map(it => {
+                const where = rooms.filter((_, i) => it.perRoom[i] > 0).map(r => r.name).join(', ');
+                return (
+                  <div key={it.key} className="ws-extra">
+                    <IonIcon icon={it.key.startsWith('l:') ? bulbOutline : constructOutline} />
+                    <span><b>{it.title}</b><small>{where}</small></span>
+                    <em>{fmtItemQty(it.total, it.unit, t)}</em>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+        <textarea
+          className="ws-note" rows={2} value={note} maxLength={600}
+          placeholder={t('ws.notePh')} aria-label={t('ws.note')}
+          onChange={e => setNote(e.target.value)} onBlur={() => saveNote()}
+        />
 
         <button className="ws-send" disabled={!rooms.length || busy} onClick={send}>
           {busy ? <IonSpinner name="crescent" /> : <IonIcon icon={shareOutline} />}
