@@ -345,3 +345,57 @@
 .project-detail-workshop ion-icon { font-size: 21px; }
 .project-detail-workshop small { font-weight: 500; color: var(--color-text-muted); font-size: 13px; }
 .project-detail-workshop:disabled { opacity: 0.5; }
+
+/* ── «Для цеха»: fixtures and services from the estimate, and a note ── */
+.ws-label--gap { margin-top: 16px; }
+
+.ws-extras {
+  background: var(--color-bg);
+  border-radius: 14px;
+  padding: 2px 12px;
+  margin-bottom: 10px;
+}
+
+.ws-extra {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+}
+
+.ws-extra:last-child { border-bottom: 0; }
+.ws-extra ion-icon { font-size: 19px; color: var(--color-primary); flex-shrink: 0; }
+.ws-extra span { flex: 1; min-width: 0; }
+.ws-extra b { display: block; font-size: 14.5px; font-weight: 600; }
+.ws-extra small {
+  display: block;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ws-extra em { font-style: normal; font-size: 15px; font-weight: 700; white-space: nowrap; }
+
+.ws-note {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 12px;
+  min-height: 64px;
+  border: 1.5px solid var(--color-border);
+  border-radius: 14px;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--color-text);
+  background: var(--color-surface);
+  resize: none;
+  outline: none;
+}
+
+.ws-note:focus { border-color: var(--color-primary); }
+.ws-note::placeholder { color: var(--color-text-muted); }

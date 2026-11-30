@@ -308,6 +308,8 @@ export interface Project {
   /** missing on projects saved before statuses existed = approval */
   status?: ProjectStatus;
   advance?: ProjectAdvance;
+  /** The master's note at the bottom of the workshop order; missing = none */
+  workshopNote?: string;
 }
 
 export interface MasterProfile {
