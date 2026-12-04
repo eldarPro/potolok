@@ -1,4 +1,4 @@
-# ceiling-app
+# mobile-app (RoomLine: натяжные потолки)
 
 Мобильное приложение для замерщиков и монтажников натяжных потолков: чертёж комнаты → смета клиенту и бригаде → заказ в цех.
 Это первое приложение из линейки «замер → смета → производство». Следующие ниши описаны в `docs/*-plan.md` (мягкие окна, шторы и рольставни, балконы), и всё, что ниже, относится и к ним.
@@ -17,7 +17,7 @@ npm run build:android            # сборка для APK: base '/', серве
 cd android && ./gradlew assembleDebug   # APK (нужны JDK 21 и ~/android-sdk)
 ```
 
-Данные живут в `localStorage` (ключи `ceiling_*`, `app_lang`), приложение работает офлайн. Облако — общий бэкенд линейки `~/work/roomline_backend` (Rails 8.1, PostgreSQL 19, план и решения в `docs/backend-plan.md`): вход звонком, синхронизация (`lib/sync.ts`), файлы, AI. Адрес API — `VITE_AUTH_URL` (`…/api/v1`); без него сборка работает без сервера. `worker/` — старый Cloudflare Worker для AI, нужен сборкам без сервера.
+Данные живут в `localStorage` (ключи `ceiling_*`, `app_lang`), приложение работает офлайн. Облако — общий бэкенд линейки `~/work/roomline/backend` (Rails 8.1, PostgreSQL 19, план и решения в `docs/backend-plan.md`): вход звонком, синхронизация (`lib/sync.ts`), файлы, AI. Адрес API — `VITE_AUTH_URL` (`…/api/v1`); без него сборка работает без сервера. `worker/` — старый Cloudflare Worker для AI, нужен сборкам без сервера.
 
 ## Стек и структура
 

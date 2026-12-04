@@ -2,7 +2,7 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "ceiling-app",
+      "name": "mobile-app",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev", "--", "--port", "5199", "--strictPort"],
       "port": 5199
@@ -10,11 +10,11 @@
     {
       "name": "roomline-backend",
       "runtimeExecutable": "bash",
-      "runtimeArgs": ["-c", "cd ../roomline_backend && STUB_CONFIRM_SECONDS=3 exec bin/rails server -p 3100 -b 127.0.0.1"],
+      "runtimeArgs": ["-c", "cd ../backend && STUB_CONFIRM_SECONDS=3 exec bin/rails server -p 3100 -b 127.0.0.1"],
       "port": 3100
     },
     {
-      "name": "ceiling-app+backend",
+      "name": "mobile-app+backend",
       "runtimeExecutable": "bash",
       "runtimeArgs": ["-c", "VITE_AUTH_URL=http://127.0.0.1:3100/api/v1 exec npm run dev -- --port 5198 --strictPort"],
       "port": 5198
