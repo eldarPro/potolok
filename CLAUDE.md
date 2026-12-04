@@ -13,7 +13,8 @@ npx tsc --noEmit                 # типы
 npx vitest run                   # юнит-тесты (src/lib/*.test.ts)
 npx vitest run src/lib/shrink    # один файл
 npm run build                    # tsc + vite build (base '/potolok/' в проде)
-npx cap sync android             # после build, для APK
+npm run build:android            # сборка для APK: base '/', сервер из .env.android, cap sync
+cd android && ./gradlew assembleDebug   # APK (нужны JDK 21 и ~/android-sdk)
 ```
 
 Данные живут в `localStorage` (ключи `ceiling_*`, `app_lang`), приложение работает офлайн. Облако — общий бэкенд линейки `~/work/roomline_backend` (Rails 8.1, PostgreSQL 19, план и решения в `docs/backend-plan.md`): вход звонком, синхронизация (`lib/sync.ts`), файлы, AI. Адрес API — `VITE_AUTH_URL` (`…/api/v1`); без него сборка работает без сервера. `worker/` — старый Cloudflare Worker для AI, нужен сборкам без сервера.

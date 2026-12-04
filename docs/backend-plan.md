@@ -11,7 +11,7 @@
 | 2. Облачная копия | ✅ документы, push/pull с конфликтами и историей, файлы (картинки), AI через Rails; в приложении `sync.ts` + `SyncProvider`, строка состояния в Кабинете |
 | 3. Оплата | ✅ ЮKassa (заглушка вне прода), тарифы в `config/apps.yml`, автопродление, вебхук; в приложении плашка «7 дней прошли» (вариант A из `screenshots/payment/`), шторка тарифов, подписка в Кабинете. После пробного периода закрыты новые проекты, PDF, заказ в цех и AI; старые проекты и облако открыты |
 | Команда и кабинет цеха | ⏸ отложено (решение 25.11.2026) |
-| Деплой | ⏳ `config/deploy.yml` готов, домен `roomline.pro` (API на `api.roomline.pro`), S3 reg.ru (бакет `roomline`) и GreenSMS в `.env`; нужны сервер, покупка домена, ключи proxyapi и ЮKassa |
+| Деплой | ✅ `https://api.roomline.pro` на VPS Beget `roomline-api` 31.128.39.106 (2 ядра / 4 ГБ, Ubuntu 26.04, 38 ₽/день), Kamal + PostgreSQL 19, Let's Encrypt; S3 reg.ru (бакет `roomline`), GreenSMS. AI через proxyapi (FLUX 3) работает. Нет ЮKassa (оплата). APK собирается `npm run build:android` с `VITE_AUTH_URL` из `.env.android`; веб-сборка на GitHub Pages — без сервера |
 
 Отличия реализации от плана ниже:
 - Справочник ниш — `config/apps.yml`, а не таблица `apps`.
