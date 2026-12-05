@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { Project } from '../types';
+import { accessLine, coordsText, findByPhone, phoneKey, projectTitle } from './clientContact';
+
+const proj = (id: string, phone: string, updatedAt: string, clientName = ''): Project =>
+  ({ id, clientName, address: '', phone, notes: '', createdAt: updatedAt, updatedAt, rooms: [] });
+
+describe('phoneKey', () => {
+  it('treats the usual Russian spellings as one number', () => {
+    const k = '+79123456789';
+    expect(phoneKey('+7 (912)345-67-89')).toBe(k);
+    expect(phoneKey('8 912 345 67 89')).toBe(k);
+    expect(phoneKey('+7 912 345-67-89')).toBe(k);
+    expect(phoneKey('79123456789')).toBe(k);
+  });
+  it('ignores blanks and numbers still being typed', () => {
+    expect(phoneKey('')).toBe('');
+    expect(phoneKey(undefined)).toBe('');
+    expect(phoneKey('+7 (912')).toBe('');
+  });
+  it('keeps other countries apart', () => {
+    expect(phoneKey('+49 30 12345678')).not.toBe(phoneKey('+7 301 234-56-78'));
+  });
+});
+
+describe('findByPhone', () => {
+  const list = [
+    proj('old', '89123456789', '2026-11-01T10:00:00Z', 'Анна'),
+    proj('new', '+7 912 345-67-89', '2026-12-01T10:00:00Z', 'Анна Смирнова'),
+    proj('other', '+7 922 118-40-02', '2026-12-04T10:00:00Z'),
+  ];
+  it('finds the latest project of that client', () => {
+    expect(findByPhone(list, '+7 (912)345-67-89')?.id).toBe('new');
+  });
+  it('finds nothing for a partial or unknown number', () => {
+    expect(findByPhone(list, '+7 (912)34')).toBeNull();
+    expect(findByPhone(list, '+7 (900)000-00-00')).toBeNull();
+  });
+});
+
+describe('projectTitle', () => {
+  it('falls back to the address, then the phone', () => {
+    expect(projectTitle({ clientName: ' Ольга ', address: 'ул. Садовая, 3', phone: '+7' })).toBe('Ольга');
+    expect(projectTitle({ clientName: '', address: 'ул. Садовая, 3', phone: '+7 912' })).toBe('ул. Садовая, 3');
+    expect(projectTitle({ clientName: '', address: '', phone: '+7 912 345-67-89' })).toBe('+7 912 345-67-89');
+    expect(projectTitle({ clientName: '', address: '', phone: '' })).toBe('');
+  });
+});
+
+describe('accessLine', () => {
+  const label = (f: string) => ({ entrance: 'подъезд', floor: 'этаж', intercom: 'домофон' }[f]!);
+  it('lists only what is filled, in a fixed order', () => {
+    expect(accessLine({ intercom: '41К', entrance: '2', floor: ' 9 ' }, label)).toBe('подъезд 2, этаж 9, домофон 41К');
+    expect(accessLine({ floor: '9' }, label)).toBe('этаж 9');
+    expect(accessLine({}, label)).toBe('');
+  });
+});
+
+it('coordsText rounds to about a metre', () => {
+  expect(coordsText(55.7510123, 37.6180987)).toBe('55.75101, 37.61810');
+});

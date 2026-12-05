@@ -3,13 +3,14 @@ import React, { useEffect, useState } from 'react';
 import {
   IonHeader, IonToolbar, IonTitle, IonContent,
   IonButtons, IonBackButton, IonList, IonItem, IonLabel, IonInput, IonTextarea,
-  IonToggle, IonText, IonSelect, IonSelectOption, useIonRouter,
+  IonToggle, IonText, IonSelect, IonSelectOption, IonFooter, useIonRouter,
 } from '@ionic/react';
 import { useParams } from 'react-router-dom';
 import { chevronBackOutline } from 'ionicons/icons';
 import { CatalogItem, FabricFinish, ProfileKind } from '../../types';
 import { fabricFinish, profileKind } from '../../lib/fabric';
 import ActionButton from '../../components/ActionButton';
+import PriceInput from '../../components/PriceInput';
 import { loadFabrics, upsertFabric, loadProfiles, upsertProfile } from '../../lib/storage';
 import { uuid } from '../../lib/uuid';
 import { useT } from '../../lib/i18n';
@@ -65,6 +66,10 @@ const CatalogForm: React.FC<Props> = ({ category }) => {
     router.goBack();
   };
 
+  const fabric = category === 'fabrics';
+  const unit = t(fabric ? 'unit.sqm' : 'unit.m');
+  const corner = fabric ? t('prf.extraCorner') : t('unit.corner');
+
   return (
     <AdaptivePage layout="form">
       <IonHeader className="blue-header">
@@ -72,7 +77,7 @@ const CatalogForm: React.FC<Props> = ({ category }) => {
           <IonButtons slot="start">
             <IonBackButton text="" icon={chevronBackOutline} defaultHref={`/price-list/${category}`} />
           </IonButtons>
-          <IonTitle>{isNew ? t('cf.newTitle') : t('cf.editTitle')}</IonTitle>
+          <IonTitle>{t(`prf.${isNew ? 'new' : 'edit'}.${fabric ? 'fabric' : 'profile'}`)}</IonTitle>
         </IonToolbar>
       </IonHeader>
 
@@ -83,64 +88,27 @@ const CatalogForm: React.FC<Props> = ({ category }) => {
             <IonLabel position="stacked">{t('cf.name')}</IonLabel>
             <IonInput
               value={form.title}
-              onIonInput={e => set('title', e.detail.value ?? '')}
+              onIonInput={e => { set('title', e.detail.value ?? ''); setError(''); }}
               clearInput
             />
           </IonItem>
           <IonItem>
-            <IonLabel position="stacked">{t('mf.clientPrice')}</IonLabel>
-            <IonInput
-              type="number"
-              value={form.price}
-              onIonInput={e => set('price', Number(e.detail.value) || 0)}
-            />
+            <IonLabel position="stacked">{t('prf.client', { unit })}</IonLabel>
+            <PriceInput value={form.price} onChange={v => set('price', v)} />
           </IonItem>
           <IonItem>
-            <IonLabel position="stacked">
-              {t(category === 'fabrics' ? 'mf.clientPriceCornerExtra' : 'mf.clientPriceCorner')}
-            </IonLabel>
-            <IonInput
-              type="number"
-              value={form.priceCorner}
-              onIonInput={e => set('priceCorner', Number(e.detail.value) || 0)}
-            />
+            <IonLabel position="stacked">{t('prf.client', { unit: corner })}</IonLabel>
+            <PriceInput value={form.priceCorner} onChange={v => set('priceCorner', v)} />
           </IonItem>
           <IonItem>
-            <IonLabel position="stacked">{t('mf.installPrice')}</IonLabel>
-            <IonInput
-              type="number"
-              value={form.priceInstall}
-              onIonInput={e => set('priceInstall', Number(e.detail.value) || 0)}
-            />
+            <IonLabel position="stacked">{t('prf.crew', { unit })}</IonLabel>
+            <PriceInput value={form.priceInstall} onChange={v => set('priceInstall', v)} />
           </IonItem>
           <IonItem>
-            <IonLabel position="stacked">
-              {t(category === 'fabrics' ? 'mf.installPriceCornerExtra' : 'mf.installPriceCorner')}
-            </IonLabel>
-            <IonInput
-              type="number"
-              value={form.priceInstallCorner}
-              onIonInput={e => set('priceInstallCorner', Number(e.detail.value) || 0)}
-            />
+            <IonLabel position="stacked">{t('prf.crew', { unit: corner })}</IonLabel>
+            <PriceInput value={form.priceInstallCorner} onChange={v => set('priceInstallCorner', v)} />
           </IonItem>
-          <IonItem>
-            <IonLabel position="stacked">{t('sf.description')}</IonLabel>
-            <IonTextarea
-              value={form.description}
-              onIonInput={e => set('description', e.detail.value ?? '')}
-              rows={3}
-              placeholder={t('sf.optional')}
-            />
-          </IonItem>
-          <IonItem>
-            <IonLabel>{t('cf.isDefault')}</IonLabel>
-            <IonToggle
-              slot="end"
-              checked={form.isDefault}
-              onIonChange={e => set('isDefault', e.detail.checked)}
-            />
-          </IonItem>
-          {category === 'fabrics' ? (
+          {fabric ? (
             <IonItem>
               <IonLabel position="stacked">{t('cf.finish')}</IonLabel>
               <IonSelect
@@ -163,15 +131,31 @@ const CatalogForm: React.FC<Props> = ({ category }) => {
           )}
           <IonItem>
             <IonLabel>{t('cf.color')}</IonLabel>
-            <div slot="end" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 13, color: 'var(--ion-color-medium)' }}>{form.color}</span>
-              <input
-                type="color"
-                value={form.color}
-                onChange={e => set('color', e.target.value)}
-                style={{ width: 36, height: 28, border: 'none', background: 'none', cursor: 'pointer', padding: 0 }}
-              />
-            </div>
+            <input
+              slot="end"
+              type="color"
+              aria-label={t('cf.color')}
+              value={form.color}
+              onChange={e => set('color', e.target.value)}
+              style={{ width: 40, height: 30, border: 'none', background: 'none', cursor: 'pointer', padding: 0 }}
+            />
+          </IonItem>
+          <IonItem>
+            <IonLabel>{t('cf.isDefault')}</IonLabel>
+            <IonToggle
+              slot="end"
+              checked={form.isDefault}
+              onIonChange={e => set('isDefault', e.detail.checked)}
+            />
+          </IonItem>
+          <IonItem lines="none">
+            <IonLabel position="stacked">{t('sf.description')}</IonLabel>
+            <IonTextarea
+              value={form.description}
+              onIonInput={e => set('description', e.detail.value ?? '')}
+              rows={3}
+              placeholder={t('sf.optional')}
+            />
           </IonItem>
         </IonList>
 
@@ -180,13 +164,13 @@ const CatalogForm: React.FC<Props> = ({ category }) => {
             <IonText color="danger"><small>{error}</small></IonText>
           </div>
         )}
-
-        <div style={{ padding: 16 }}>
-          <ActionButton solid onClick={handleSave}>
-            {isNew ? t('common.add') : t('common.save')}
-          </ActionButton>
-        </div>
       </IonContent>
+
+      <IonFooter className="price-form-footer">
+        <ActionButton solid onClick={handleSave}>
+          {isNew ? t('common.add') : t('common.save')}
+        </ActionButton>
+      </IonFooter>
     </AdaptivePage>
   );
 };

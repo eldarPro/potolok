@@ -2,13 +2,14 @@ import AdaptivePage from '../../components/AdaptivePage';
 import React, { useEffect, useState } from 'react';
 import {
   IonHeader, IonToolbar, IonTitle, IonContent,
-  IonButtons, IonBackButton, IonList, IonItem, IonLabel, IonInput, IonTextarea,
+  IonButtons, IonBackButton, IonFooter, IonList, IonItem, IonLabel, IonInput, IonTextarea,
   IonText, IonSelect, IonSelectOption, useIonRouter,
 } from '@ionic/react';
 import { useParams } from 'react-router-dom';
 import { chevronBackOutline } from 'ionicons/icons';
 import { Accessory } from '../../types';
 import ActionButton from '../../components/ActionButton';
+import PriceInput from '../../components/PriceInput';
 import { loadAccessories, upsertAccessory } from '../../lib/storage';
 import { uuid } from '../../lib/uuid';
 import { useT } from '../../lib/i18n';
@@ -53,7 +54,7 @@ const AccessoryForm: React.FC = () => {
           <IonButtons slot="start">
             <IonBackButton text="" icon={chevronBackOutline} defaultHref="/price-list/accessories" />
           </IonButtons>
-          <IonTitle>{isNew ? t('cf.newTitle') : t('cf.editTitle')}</IonTitle>
+          <IonTitle>{t(`prf.${isNew ? 'new' : 'edit'}.accessory`)}</IonTitle>
         </IonToolbar>
       </IonHeader>
 
@@ -62,7 +63,7 @@ const AccessoryForm: React.FC = () => {
         <IonList inset className="blue-hero-overlap">
           <IonItem>
             <IonLabel position="stacked">{t('cf.name')}</IonLabel>
-            <IonInput value={form.title} onIonInput={e => set('title', e.detail.value ?? '')} clearInput />
+            <IonInput value={form.title} onIonInput={e => { set('title', e.detail.value ?? ''); setError(''); }} clearInput />
           </IonItem>
           <IonItem>
             <IonLabel position="stacked">{t('af.unit')}</IonLabel>
@@ -71,12 +72,12 @@ const AccessoryForm: React.FC = () => {
             </IonSelect>
           </IonItem>
           <IonItem>
-            <IonLabel position="stacked">{t('af.clientPrice', { unit: form.unit })}</IonLabel>
-            <IonInput type="number" value={form.price} onIonInput={e => set('price', Number(e.detail.value) || 0)} />
+            <IonLabel position="stacked">{t('prf.client', { unit: form.unit })}</IonLabel>
+            <PriceInput value={form.price} onChange={v => set('price', v)} />
           </IonItem>
           <IonItem>
-            <IonLabel position="stacked">{t('af.installPrice', { unit: form.unit })}</IonLabel>
-            <IonInput type="number" value={form.priceInstall} onIonInput={e => set('priceInstall', Number(e.detail.value) || 0)} />
+            <IonLabel position="stacked">{t('prf.crew', { unit: form.unit })}</IonLabel>
+            <PriceInput value={form.priceInstall} onChange={v => set('priceInstall', v)} />
           </IonItem>
           <IonItem>
             <IonLabel position="stacked">{t('sf.description')}</IonLabel>
@@ -95,12 +96,13 @@ const AccessoryForm: React.FC = () => {
           </div>
         )}
 
-        <div style={{ padding: 16 }}>
-          <ActionButton solid onClick={handleSave}>
-            {isNew ? t('common.add') : t('common.save')}
-          </ActionButton>
-        </div>
       </IonContent>
+
+      <IonFooter className="price-form-footer">
+        <ActionButton solid onClick={handleSave}>
+          {isNew ? t('common.add') : t('common.save')}
+        </ActionButton>
+      </IonFooter>
     </AdaptivePage>
   );
 };

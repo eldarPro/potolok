@@ -310,3 +310,10 @@ ion-modal.modal-sheet {
   ion-tabs > ion-tab-bar ion-label { font-size: 11px; }
   ion-tabs > ion-router-outlet { left: 88px; }
 }
+
+/* Price-list forms: the save button stays on screen however long the form is */
+.price-form-footer {
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-border);
+}

@@ -79,15 +79,30 @@ const s: Record<string, string> = {
 
   // New project
   'np.title': 'Новый проект',
-  'np.client': 'Клиент *',
+  'np.editTitle': 'Клиент и объект',
+  'np.phoneOnly': 'Обязателен только телефон',
+  'np.phoneRequired': 'Укажите телефон клиента',
+  'np.phoneInvalid': 'Номер неполный — проверьте цифры',
   'np.phone': 'Телефон',
-  'np.address': 'Адрес объекта',
-  'np.notes': 'Заметки',
-  'np.clientPH': 'Иванов Иван',
+  'np.contacts': 'Контакты',
+  'np.twin': 'Уже есть: {name}',
+  'np.open': 'Открыть',
+  'np.name': 'Имя',
+  'np.namePH': 'как записать клиента',
+  'np.address': 'Адрес',
+  'np.addressPH': 'улица, дом, квартира',
+  'np.here': 'Я здесь',
+  'np.geoDenied': 'Нет доступа к геолокации — разрешите в настройках телефона',
+  'np.geoFail': 'Не удалось определить место — введите адрес вручную',
+  'np.geoCoords': 'Без интернета адрес не найти — сохраним координаты',
+  'np.forCrew': 'Для бригады',
+  'np.entrance': 'Подъезд',
+  'np.floor': 'Этаж',
+  'np.intercom': 'Домофон',
+  'np.notesPH': 'Заметка: например, звонить после 18:00',
+  'np.more': 'Подъезд, этаж, заметка',
+  'np.create': 'Создать и начать замер',
   'np.phonePH': '+7 (999) 000-00-00',
-  'np.addressPH': 'ул. Ленина 1, кв. 5',
-  'np.notesPH': 'Дополнительная информация...',
-  'np.errorClient': 'Укажите имя клиента',
 
   // Project detail
   'pd.rooms': 'Помещения',
@@ -225,6 +240,7 @@ const s: Record<string, string> = {
   'pdf.client': 'Клиент',
   'pdf.phone': 'Телефон',
   'pdf.address': 'Адрес',
+  'pdf.access': 'Как попасть',
   'pdf.date': 'Дата',
   'pdf.area': 'Площадь',
   'pdf.perimeter': 'Периметр',
@@ -305,10 +321,6 @@ const s: Record<string, string> = {
 
   // Catalog/item form
   'cf.name': 'Название *',
-  'cf.clientPrice': 'Цена клиенту (₽)',
-  'cf.clientPriceCorner': 'Цена клиенту за угол (₽)',
-  'cf.installPrice': 'Зарплата за установку (₽)',
-  'cf.installPriceCorner': 'Зарплата за угол (₽)',
   'cf.isDefault': 'По умолчанию',
   'cf.color': 'Цвет',
   'cf.finish': 'Фактура',
@@ -323,13 +335,12 @@ const s: Record<string, string> = {
   'cf.errorName': 'Укажите название',
 
   // Lighting form
-  'lf.type': 'Тип',
-  'lf.placement': 'Размещение',
   'lf.placementPoint': 'Точка на чертеже',
+  'lf.chartColor': 'Цвет на чертеже',
+  'lf.placement': 'Размещение',
+  'lf.type': 'Тип',
   'lf.placementPath': 'Линия на чертеже',
   'lf.unit': 'Единица измерения',
-  'lf.clientPrice': 'Цена клиенту (₽ / {unit})',
-  'lf.installPrice': 'Зарплата за установку (₽ / {unit})',
   'lf.color': 'Цвет на чертеже',
   'lf.symbol': 'Символ на чертеже',
 
@@ -349,12 +360,8 @@ const s: Record<string, string> = {
 
   // Accessory form
   'af.unit': 'Единица измерения',
-  'af.clientPrice': 'Цена клиенту (₽ / {unit})',
-  'af.installPrice': 'Зарплата за установку (₽ / {unit})',
 
   // Service form
-  'sf.clientPrice': 'Цена клиенту (₽)',
-  'sf.installPrice': 'Зарплата за установку (₽)',
   'sf.description': 'Описание',
   'sf.descriptionPH': 'Необязательно',
 
@@ -508,15 +515,24 @@ const s: Record<string, string> = {
   'pl.deleteMsg': 'Это действие нельзя отменить.',
 
   // CatalogForm extras
-  'cf.newTitle': 'Новый',
-  'cf.editTitle': 'Редактирование',
+  'prf.new.fabric': 'Новое полотно',
+  'prf.new.profile': 'Новый профиль',
+  'prf.new.lighting': 'Новый светильник',
+  'prf.new.accessory': 'Новая комплектующая',
+  'prf.new.service': 'Новая услуга',
+  'prf.new.niche': 'Новая ниша',
+  'prf.edit.fabric': 'Полотно',
+  'prf.edit.profile': 'Профиль',
+  'prf.edit.lighting': 'Светильник',
+  'prf.edit.accessory': 'Комплектующая',
+  'prf.edit.service': 'Услуга',
+  'prf.edit.niche': 'Ниша',
+  'prf.client': 'Клиенту, ₽ за {unit}',
+  'prf.crew': 'Бригаде, ₽ за {unit}',
+  'prf.clientPlain': 'Клиенту, ₽',
+  'prf.crewPlain': 'Бригаде, ₽',
+  'prf.extraCorner': 'доп. угол (свыше 4)',
   'cf.errorTitle': 'Укажите название',
-  'mf.clientPrice': 'Цена клиенту (₽)',
-  'mf.clientPriceCorner': 'Цена клиенту за угол (₽)',
-  'mf.clientPriceCornerExtra': 'Цена клиенту за доп. угол (свыше 4) (₽)',
-  'mf.installPrice': 'Зарплата за установку (₽)',
-  'mf.installPriceCorner': 'Зарплата за угол (₽)',
-  'mf.installPriceCornerExtra': 'Зарплата за доп. угол (свыше 4) (₽)',
 
   // LightingList extras
   'lf.subtitle': 'Добавьте осветительные приборы, чтобы включать их в проекты',
@@ -526,7 +542,6 @@ const s: Record<string, string> = {
   'ml.installPer': 'монтаж / ',
 
   // LightingForm extras
-  'lf.chartColor': 'Цвет на чертеже',
   'lf.chartSymbol': 'Символ на чертеже',
 
   // AccessoryList extras
@@ -608,7 +623,7 @@ const s: Record<string, string> = {
   'fit.saveHint': 'Клиенту понравилось — привяжите к проекту',
   'fit.saveNew': 'Новый проект',
   'fit.saveExisting': 'В существующий проект',
-  'fit.clientPH': 'Имя клиента',
+  'fit.saveHere': 'Сохранить сюда',
   'fit.roomPH': 'Помещение',
   'fit.defaultRoom': 'Комната',
   'fit.pickProject': 'Выберите проект',
@@ -765,10 +780,10 @@ const s: Record<string, string> = {
   'nf.typeCornice': 'Ниша под отдельный карниз (брус, Sigma, ГКЛ)',
   'nf.capGroup': 'Заглушка торцевая',
   'nf.capHint': 'Закрывает конец ниши, который не доходит до стены. Количество считается по чертежу.',
-  'nf.cornerGroup': 'Угол ниши',
   'nf.cornerHint': 'За каждый поворот ниши на чертеже — обход угла, эркер.',
-  'nf.corniceGroup': 'Карниз',
   'nf.corniceHint': 'Карниз, который вешают в нишу. Считается по длине ниши, в карточке ниши можно отключить.',
+  'nf.cornerGroup': 'Угол ниши',
+  'nf.corniceGroup': 'Карниз',
   're.nicheTapWall': 'Нажмите на стену, вдоль которой будет ниша',
   'nc.curvedWall': 'На дуговой стене нишу поставить нельзя',
   'nc.snapCorner': 'угол',

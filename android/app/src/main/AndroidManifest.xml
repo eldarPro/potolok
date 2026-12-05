@@ -48,6 +48,9 @@
         android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"
         android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"
-        android:maxSdkVersion="30" />
+    <!-- Location: «Я здесь» on the new-project sheet (and Bluetooth scanning on API < 31) -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Contacts: the client's phone from the address book -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
 </manifest>

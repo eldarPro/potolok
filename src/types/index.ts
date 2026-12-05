@@ -310,6 +310,10 @@ export interface Project {
   advance?: ProjectAdvance;
   /** The master's note at the bottom of the workshop order; missing = none */
   workshopNote?: string;
+  /** How the crew gets in; missing on older projects = not filled */
+  entrance?: string;
+  floor?: string;
+  intercom?: string;
 }
 
 export interface MasterProfile {

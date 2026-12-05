@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import AdaptivePage from '../components/AdaptivePage';
 import {
   IonHeader, IonToolbar, IonTitle, IonContent,
-  IonFab, IonFabButton, IonIcon, IonItem, useIonRouter,
+  IonFab, IonFabButton, IonIcon, IonItem,
   IonItemSliding, IonItemOptions, IonItemOption,
   IonSearchbar, IonButtons, IonButton,
   IonInfiniteScroll, IonInfiniteScrollContent,
@@ -19,6 +19,7 @@ import { StatusPill, useStatusMenu } from '../components/ProjectStatus';
 import { StatusTab, byStatusTab, countByStatus, statusOf } from '../lib/projectStatus';
 import { DEFAULT_FILTERS, ProjectFilters, activeFilterCount, filterProjects, projectDate } from '../lib/projectFilter';
 import AdvanceSheet from '../components/AdvanceSheet';
+import ClientSheet from '../components/ClientSheet';
 import TrialBanner from '../components/TrialBanner';
 import { advanceOf, remainingAfter } from '../lib/advance';
 import { useT } from '../lib/i18n';
@@ -100,11 +101,11 @@ const ProjectList: React.FC = () => {
   };
 
   const refresh = () => setProjects(loadProjects());
-  const router = useIonRouter();
   const { requirePaid } = useBilling();
+  const [creating, setCreating] = useState(false);
   // after the trial a new project needs a subscription; old ones stay open
   const newProject = () => {
-    const go = () => router.push('/new-project');
+    const go = () => setCreating(true);
     if (requirePaid('newProject', go)) go();
   };
   useIonViewWillEnter(() => { refresh(); });
@@ -358,6 +359,8 @@ const ProjectList: React.FC = () => {
           onChange={setFilters}
           onClose={() => setFiltersOpen(false)}
         />
+
+        <ClientSheet isOpen={creating} onClose={() => setCreating(false)} />
 
         <IonFab vertical="bottom" horizontal="end" slot="fixed">
           <IonFabButton onClick={newProject}>

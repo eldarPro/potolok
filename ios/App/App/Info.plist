@@ -47,6 +47,10 @@
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Чтобы подставить адрес объекта, когда вы на месте</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Чтобы взять телефон клиента из контактов</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Приложение использует Bluetooth для подключения к лазерному дальномеру (Leica DISTO, Bosch GLM) и получения замеров помещения.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>

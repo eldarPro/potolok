@@ -7,11 +7,13 @@ import {
 } from '@ionic/react';
 import { chevronBackOutline, addOutline, addCircleOutline, folderOpenOutline } from 'ionicons/icons';
 import { useLocation, useParams } from 'react-router-dom';
-import { getFitting, upsertFitting, deleteFitting, loadProjects, upsertProject, createProject, createRoom } from '../lib/storage';
+import { getFitting, upsertFitting, deleteFitting, loadProjects, upsertProject, createRoom } from '../lib/storage';
 import { Fitting, Project, Room, RoomVisualization } from '../types';
 import VisualizeWorkspace from '../components/VisualizeWorkspace';
 import { useT } from '../lib/i18n';
-import { useMenu, usePrompt } from '../components/Dialogs';
+import { useMenu } from '../components/Dialogs';
+import ClientSheet from '../components/ClientSheet';
+import { projectTitle } from '../lib/clientContact';
 import './FittingVisualize.css';
 import { useBilling } from '../components/BillingProvider';
 
@@ -25,10 +27,12 @@ const FittingVisualize: React.FC = () => {
 
   const [fitting, setFitting] = useState<Fitting | null>(null);
   const menu = useMenu();
-  const prompt = usePrompt();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [projects, setProjects] = useState<Project[]>([]);
   const [pickedProject, setPickedProject] = useState<Project | null>(null);
+  const [clientOpen, setClientOpen] = useState(false);
+  const [roomName, setRoomName] = useState('');
+  const { requirePaid } = useBilling();
 
   const load = () => setFitting(getFitting(id));
 
@@ -68,23 +72,24 @@ const FittingVisualize: React.FC = () => {
     router.push(`/project/${updated.id}`, 'forward', 'replace');
   };
 
-  const saveToNewProject = (clientName: string, roomName: string) => {
-    const project = createProject({ clientName: clientName.trim(), address: '', phone: '', notes: '' });
+  // a new project comes from the same client sheet as on the Projects tab: the phone is required
+  const saveToNewProject = (project: Project) => {
+    setClientOpen(false);
     moveTo(project, createRoom(roomName.trim() || t('fit.defaultRoom')), true);
   };
 
-  const { requirePaid } = useBilling();
-  const askNewProject = async () => {
+  // the client already has a project: put the fitting into one of its rooms instead of a duplicate
+  const saveToTwin = (twin: Project) => {
+    setClientOpen(false);
+    setProjects(loadProjects());
+    setPickedProject(twin);
+    setPickerOpen(true);
+  };
+
+  const askNewProject = () => {
     if (!requirePaid('newProject')) return;
-    const v = await prompt({
-      title: t('fit.saveNew'), confirmText: t('common.save'), dark: true,
-      fields: [
-        // a project needs a client name, as on the new-project form
-        { name: 'client', placeholder: t('fit.clientPH'), required: true },
-        { name: 'room', placeholder: t('fit.roomPH'), value: t('fit.defaultRoom') },
-      ],
-    });
-    if (v) saveToNewProject(v.client, v.room ?? '');
+    setRoomName(t('fit.defaultRoom'));
+    setClientOpen(true);
   };
 
   const openSave = () => menu({
@@ -98,6 +103,7 @@ const FittingVisualize: React.FC = () => {
   });
 
   const openPicker = () => {
+    setRoomName('');
     setProjects(loadProjects());
     setPickedProject(null);
     setPickerOpen(true);
@@ -122,6 +128,21 @@ const FittingVisualize: React.FC = () => {
       <VisualizeWorkspace visualization={fitting.visualization} onChange={persist} fileName={t('fit.title')} autoPrompt={state?.prompt} />
 
 
+      <ClientSheet
+        isOpen={clientOpen}
+        onClose={() => setClientOpen(false)}
+        onCreate={saveToNewProject}
+        twinAction={{ label: t('fit.saveHere'), onClick: saveToTwin }}
+        submitLabel={t('common.save')}
+      >
+        <label className="client-field">
+          <span className="client-field__body">
+            <span className="client-field__label">{t('fit.roomPH')}</span>
+            <input className="client-field__input" autoComplete="off" value={roomName} onChange={e => setRoomName(e.target.value)} />
+          </span>
+        </label>
+      </ClientSheet>
+
       <IonModal className="fitting-picker" isOpen={pickerOpen} onDidDismiss={() => setPickerOpen(false)} initialBreakpoint={0.75} breakpoints={[0, 0.75, 1]}>
         <IonHeader>
           <IonToolbar>
@@ -142,7 +163,7 @@ const FittingVisualize: React.FC = () => {
                 {projects.map(p => (
                   <IonItem key={p.id} button detail onClick={() => setPickedProject(p)}>
                     <IonLabel>
-                      <h2>{p.clientName || t('proj.noName')}</h2>
+                      <h2>{projectTitle(p) || t('proj.noName')}</h2>
                       {p.address && <p>{p.address}</p>}
                     </IonLabel>
                   </IonItem>
@@ -159,7 +180,7 @@ const FittingVisualize: React.FC = () => {
                   </IonLabel>
                 </IonItem>
               ))}
-              <IonItem button onClick={() => moveTo(pickedProject, createRoom(t('fit.defaultRoom')), true)}>
+              <IonItem button onClick={() => moveTo(pickedProject, createRoom(roomName.trim() || t('fit.defaultRoom')), true)}>
                 <IonIcon slot="start" icon={addOutline} color="primary" />
                 <IonLabel color="primary">{t('pd.newRoom')}</IonLabel>
               </IonItem>

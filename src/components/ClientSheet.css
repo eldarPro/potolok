@@ -1,0 +1,118 @@
+.client-sheet {
+  --height: auto;
+  --border-radius: 20px 20px 0 0;
+  --box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.12);
+  --background: var(--color-surface);
+}
+
+.client-sheet__content {
+  padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  /* all fields + the keyboard may not fit a small phone: scroll inside the sheet */
+  max-height: calc(100dvh - var(--kb-height, 0px) - 48px);
+  overflow-y: auto;
+}
+
+.client-sheet__title {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.client-sheet__sub {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  margin-top: -8px;
+}
+
+.client-sheet__error {
+  margin-top: -4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-danger);
+}
+
+/* a placeholder must not pass for a filled value */
+/* ── Same phone already in a project ── */
+.client-sheet__twin {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px 10px 12px;
+  border-radius: 12px;
+  background: var(--color-primary-light);
+  color: var(--color-primary-dark);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.client-sheet__twin > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.client-sheet__twin b { font-weight: 700; }
+
+.client-sheet__twin button {
+  flex: none;
+  height: 34px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.client-sheet__hint {
+  margin-top: -4px;
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+}
+
+.client-sheet__more {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 2px;
+  border: none;
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.client-sheet__more ion-icon { font-size: 18px; }
+
+.client-sheet__section {
+  margin: 2px 2px -4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.client-sheet__access {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.client-sheet__notes {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1.5px solid var(--color-border);
+  border-radius: 12px;
+  outline: none;
+  resize: none;
+  font: inherit;
+  font-size: 15px;
+  color: var(--color-text);
+  background: var(--color-surface);
+}
+
+.client-sheet__notes:focus { border-color: var(--color-primary); }
+.client-sheet__notes::placeholder { color: var(--color-text-muted); }

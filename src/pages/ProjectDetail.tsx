@@ -2,8 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   IonPage, IonHeader, IonToolbar, IonContent, IonFooter,
   IonButtons, IonBackButton, IonButton, IonIcon,
-  IonModal, IonItem,
-  IonList, IonLabel, IonInput, IonTextarea,
+  IonModal,
   useIonRouter, useIonViewWillEnter,
 } from '@ionic/react';
 import {
@@ -20,6 +19,8 @@ import { calcRoomClientPrice, projectEstimate, projectPricing } from '../lib/pri
 import ActionButton from '../components/ActionButton';
 import RoomThumb from '../components/RoomThumb';
 import WorkshopSheet from '../components/WorkshopSheet';
+import ClientSheet from '../components/ClientSheet';
+import { accessLine, projectTitle } from '../lib/clientContact';
 import { workshopIcon } from '../lib/icons';
 import { isDrawn } from '../lib/shrink';
 import { StatusPill, useStatusMenu } from '../components/ProjectStatus';
@@ -54,12 +55,7 @@ const ProjectDetail: React.FC = () => {
   const menu = useMenu();
   const statusMenu = useStatusMenu();
   const confirm = useConfirm();
-  const [showEditModal, setShowEditModal] = useState(false);
-  const [editName, setEditName] = useState('');
-  const [editPhone, setEditPhone] = useState('');
-  const [editAddress, setEditAddress] = useState('');
-  const [editNotes, setEditNotes] = useState('');
-  const [editError, setEditError] = useState('');
+  const [showEdit, setShowEdit] = useState(false);
   const [workshop, setWorkshop] = useState<'all' | string | null>(null);
   const [showAdvance, setShowAdvance] = useState(false);
 
@@ -102,23 +98,6 @@ const ProjectDetail: React.FC = () => {
     const updated = { ...project, rooms: project.rooms.filter(r => r.id !== roomId), updatedAt: new Date().toISOString() };
     upsertProject(updated);
     setProject(updated);
-  };
-
-  const handleOpenEdit = () => {
-    setEditName(project.clientName);
-    setEditPhone(project.phone ?? '');
-    setEditAddress(project.address ?? '');
-    setEditNotes(project.notes ?? '');
-    setEditError('');
-    setShowEditModal(true);
-  };
-
-  const handleSaveEdit = () => {
-    if (!editName.trim()) { setEditError(t('np.errorClient')); return; }
-    const updated = { ...project, clientName: editName.trim(), phone: editPhone, address: editAddress, notes: editNotes, updatedAt: new Date().toISOString() };
-    upsertProject(updated);
-    setProject(updated);
-    setShowEditModal(false);
   };
 
   const handleDeleteProject = async () => {
@@ -167,6 +146,8 @@ const ProjectDetail: React.FC = () => {
     </div>
   );
 
+  const access = accessLine(project, f => t(`np.${f}`).toLowerCase());
+
   return (
     <IonPage className="project-detail-page">
       <DesktopNav />
@@ -175,9 +156,9 @@ const ProjectDetail: React.FC = () => {
           <IonButtons slot="start">
             <IonBackButton text="" icon={chevronBackOutline} defaultHref="/" />
           </IonButtons>
-          <div className="project-detail-header__name">{project.clientName || t('pd.project')}</div>
+          <div className="project-detail-header__name">{projectTitle(project) || t('pd.project')}</div>
           <IonButtons slot="end">
-            <IonButton fill="clear" onClick={handleOpenEdit} aria-label={t('common.edit')}>
+            <IonButton fill="clear" onClick={() => setShowEdit(true)} aria-label={t('common.edit')}>
               <IonIcon slot="icon-only" icon={createOutline} />
             </IonButton>
             <IonButton fill="clear" onClick={handleDeleteProject} aria-label={t('common.delete')}>
@@ -198,10 +179,12 @@ const ProjectDetail: React.FC = () => {
             />
             <AdvanceChip project={project} onClick={() => setShowAdvance(true)} />
           </div>
-          {(project.phone || project.address) && (
+          {(project.phone || project.address || access) && (
             <div className="project-detail-hero__info">
               {project.phone && <span><IonIcon icon={callOutline} />{project.phone}</span>}
-              {project.address && <span><IonIcon icon={locationOutline} />{project.address}</span>}
+              {(project.address || access) && (
+                <span><IonIcon icon={locationOutline} />{[project.address, access].filter(Boolean).join(' · ')}</span>
+              )}
             </div>
           )}
           {project.notes && (
@@ -383,49 +366,7 @@ const ProjectDetail: React.FC = () => {
 
       <WorkshopSheet project={project} target={workshop} onClose={() => setWorkshop(null)} onChange={p => { upsertProject(p); setProject(p); }} />
 
-      <IonModal
-        isOpen={showEditModal}
-        onDidDismiss={() => setShowEditModal(false)}
-        breakpoints={[0, 1]}
-        initialBreakpoint={1}
-        className="new-room-modal"
-      >
-        <div className="new-room-modal__content">
-          <div className="new-room-modal__handle" />
-          <div className="new-room-modal__header">
-            <div className="new-room-modal__title">{t('pd.editProject')}</div>
-          </div>
-          <div className="new-room-modal__body" style={{ paddingBottom: 8 }}>
-            <IonList inset style={{ margin: '0 0 12px' }}>
-              <IonItem>
-                <IonLabel position="stacked">{t('np.client')}</IonLabel>
-                <IonInput value={editName} onIonInput={e => { setEditName(e.detail.value ?? ''); setEditError(''); }} placeholder={t('np.clientPH')} clearInput />
-              </IonItem>
-              <IonItem>
-                <IonLabel position="stacked">{t('np.phone')}</IonLabel>
-                <IonInput value={editPhone} onIonInput={e => setEditPhone(e.detail.value ?? '')} type="tel" placeholder={t('np.phonePH')} />
-              </IonItem>
-              <IonItem>
-                <IonLabel position="stacked">{t('np.address')}</IonLabel>
-                <IonInput value={editAddress} onIonInput={e => setEditAddress(e.detail.value ?? '')} placeholder={t('np.addressPH')} />
-              </IonItem>
-              <IonItem lines="none">
-                <IonLabel position="stacked">{t('np.notes')}</IonLabel>
-                <IonTextarea value={editNotes} onIonInput={e => setEditNotes(e.detail.value ?? '')} placeholder={t('np.notesPH')} rows={3} />
-              </IonItem>
-            </IonList>
-            {editError && <div className="new-room-modal__error">{editError}</div>}
-          </div>
-          <div className="new-room-modal__footer">
-            <button className="new-room-modal__btn new-room-modal__btn--cancel" onClick={() => setShowEditModal(false)}>
-              {t('common.cancel')}
-            </button>
-            <ActionButton expand={false} solid onClick={handleSaveEdit} className="new-room-modal__action-btn">
-              {t('common.save')}
-            </ActionButton>
-          </div>
-        </div>
-      </IonModal>
+      <ClientSheet isOpen={showEdit} onClose={() => setShowEdit(false)} project={project} onSaved={setProject} />
       <IonFooter className="project-detail-footer">{totals}</IonFooter>
     </IonPage>
   );

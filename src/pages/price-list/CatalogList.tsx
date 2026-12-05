@@ -27,6 +27,8 @@ const CatalogList: React.FC<Props> = ({ category }) => {
   const { t } = useT();
   const router = useIonRouter();
   const [items, setItems] = useState<CatalogItem[]>([]);
+  // a fabric is priced per m², a profile per metre of wall (see pricing.ts)
+  const perUnit = category === 'fabrics' ? 'unit.sqm' : 'unit.m';
   const confirm = useConfirm();
 
   const load = () => setItems(category === 'fabrics' ? loadFabrics() : loadProfiles());
@@ -80,11 +82,11 @@ const CatalogList: React.FC<Props> = ({ category }) => {
                 swatch={<div className="price-item-card__dot" style={{ background: item.color }} />}
                 tags={item.isDefault && <span className="price-item-card__badge">{t('cf.default')}</span>}
                 client={[
-                  { value: item.price, unit: t('unit.sqm') },
+                  { value: item.price, unit: t(perUnit) },
                   { value: item.priceCorner, unit: t('unit.corner') },
                 ]}
                 worker={[
-                  { value: item.priceInstall, unit: t('unit.sqm') },
+                  { value: item.priceInstall, unit: t(perUnit) },
                   { value: item.priceInstallCorner, unit: t('unit.corner') },
                 ]}
                 description={item.description}

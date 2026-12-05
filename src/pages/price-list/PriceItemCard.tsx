@@ -20,12 +20,15 @@ interface Props {
   onDelete: () => void;
 }
 
+// «1 250,5» — prices may carry kopecks since the forms accept a decimal comma
+const fmtPrice = (v: number) => v.toLocaleString('ru', { maximumFractionDigits: 2 });
+
 const PriceColumn: React.FC<{ kind: 'client' | 'worker'; label: string; lines: PriceLine[] }> = ({ kind, label, lines }) => (
   <div className={`price-item-card__col price-item-card__col--${kind}`}>
     <span className="price-item-card__col-label">{label}</span>
     {lines.map((l, i) => (
       <div className="price-item-card__line-row" key={i}>
-        <span className="price-item-card__price-val">{l.value} ₽</span>
+        <span className="price-item-card__price-val">{fmtPrice(l.value)} ₽</span>
         {l.unit && <span className="price-item-card__price-unit">{l.unit}</span>}
       </div>
     ))}

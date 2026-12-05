@@ -19,6 +19,7 @@ import PriceEditSheet from '../components/PriceEditSheet';
 import AdvanceSheet from '../components/AdvanceSheet';
 import { advanceOf, fmtAdvanceDate, remainingAfter } from '../lib/advance';
 import { useT } from '../lib/i18n';
+import { projectTitle } from '../lib/clientContact';
 import './Summary.css';
 import { useBilling } from '../components/BillingProvider';
 
@@ -76,7 +77,7 @@ const Summary: React.FC = () => {
     setEditing(null);
   };
 
-  const pdfFileName = `${worker ? 'naryad' : 'smeta'}_${project.clientName.replace(/\s+/g, '_')}.pdf`;
+  const pdfFileName = `${worker ? 'naryad' : 'smeta'}_${projectTitle(project).replace(/[\s/\\,.]+/g, '_') || 'project'}.pdf`;
   const pdfTitle = t(worker ? 'pdf.workerTitle' : 'pd.estimate');
   const { requirePaid } = useBilling();
   const handlePDF = async () => {
@@ -113,7 +114,7 @@ const Summary: React.FC = () => {
       <IonContent ref={contentRef} className={`summary-content${worker ? ' summary-content--worker' : ''}`}>
         {/* ── Client + tab switch ── */}
         <div className={`summary-hero${worker ? ' summary-hero--worker' : ''}`}>
-          <div className="summary-hero__name">{project.clientName}</div>
+          <div className="summary-hero__name">{projectTitle(project) || t('pd.project')}</div>
           <div className="summary-hero__sub">{[project.address, date].filter(Boolean).join(' · ')}</div>
           <div className="summary-tabs" role="tablist">
             {(['client', 'worker'] as EstimateSide[]).map(s => (

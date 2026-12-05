@@ -20,7 +20,6 @@ import './theme/variables.css';
 import './theme/global.css';
 
 import Tabs from './pages/Tabs';
-import NewProject from './pages/NewProject';
 import ProjectDetail from './pages/ProjectDetail';
 import RoomEditor from './pages/RoomEditor';
 import RoomVisualize from './pages/RoomVisualize';
@@ -52,7 +51,7 @@ const App: React.FC = () => (
       <IonRouterOutlet>
         <Route exact path="/" render={() => <Redirect to="/tabs/projects" />} />
         <Route path="/tabs" component={Tabs} />
-        <Route exact path="/new-project" component={NewProject} />
+        <Redirect exact from="/new-project" to="/" />
         <Route exact path="/project/:projectId/room/:roomId" component={RoomEditor} />
         <Route exact path="/project/:projectId/room/:roomId/visualize" component={RoomVisualize} />
         <Route exact path="/fitting/:id" component={FittingVisualize} />

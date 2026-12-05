@@ -2,13 +2,14 @@ import AdaptivePage from '../../components/AdaptivePage';
 import React, { useEffect, useState } from 'react';
 import {
   IonHeader, IonToolbar, IonTitle, IonContent,
-  IonButtons, IonBackButton, IonList, IonItem, IonLabel, IonInput, IonTextarea,
+  IonButtons, IonBackButton, IonFooter, IonList, IonItem, IonLabel, IonInput, IonTextarea,
   IonText, IonSelect, IonSelectOption, useIonRouter,
 } from '@ionic/react';
 import { useParams } from 'react-router-dom';
 import { chevronBackOutline } from 'ionicons/icons';
 import { NicheItem, NicheType, NicheUnit } from '../../types';
 import ActionButton from '../../components/ActionButton';
+import PriceInput from '../../components/PriceInput';
 import { loadNiches, upsertNiche } from '../../lib/storage';
 import { uuid } from '../../lib/uuid';
 import { useT } from '../../lib/i18n';
@@ -64,12 +65,12 @@ const NicheForm: React.FC = () => {
       </div>
       <IonList inset>
         <IonItem>
-          <IonLabel position="stacked">{t('af.clientPrice', { unit })}</IonLabel>
-          <IonInput type="number" value={form[client] ?? 0} onIonInput={e => set(client, Number(e.detail.value) || 0)} />
+          <IonLabel position="stacked">{t('prf.client', { unit })}</IonLabel>
+          <PriceInput value={form[client]} onChange={v => set(client, v)} />
         </IonItem>
         <IonItem>
-          <IonLabel position="stacked">{t('af.installPrice', { unit })}</IonLabel>
-          <IonInput type="number" value={form[install] ?? 0} onIonInput={e => set(install, Number(e.detail.value) || 0)} />
+          <IonLabel position="stacked">{t('prf.crew', { unit })}</IonLabel>
+          <PriceInput value={form[install]} onChange={v => set(install, v)} />
         </IonItem>
       </IonList>
     </>
@@ -82,7 +83,7 @@ const NicheForm: React.FC = () => {
           <IonButtons slot="start">
             <IonBackButton text="" icon={chevronBackOutline} defaultHref="/price-list/niches" />
           </IonButtons>
-          <IonTitle>{isNew ? t('cf.newTitle') : t('cf.editTitle')}</IonTitle>
+          <IonTitle>{t(`prf.${isNew ? 'new' : 'edit'}.niche`)}</IonTitle>
         </IonToolbar>
       </IonHeader>
 
@@ -91,7 +92,7 @@ const NicheForm: React.FC = () => {
         <IonList inset className="blue-hero-overlap">
           <IonItem>
             <IonLabel position="stacked">{t('cf.name')}</IonLabel>
-            <IonInput value={form.title} onIonInput={e => set('title', e.detail.value ?? '')} clearInput />
+            <IonInput value={form.title} onIonInput={e => { set('title', e.detail.value ?? ''); setError(''); }} clearInput />
           </IonItem>
           <IonItem>
             <IonLabel position="stacked">{t('af.unit')}</IonLabel>
@@ -104,12 +105,12 @@ const NicheForm: React.FC = () => {
             </IonSelect>
           </IonItem>
           <IonItem>
-            <IonLabel position="stacked">{t('af.clientPrice', { unit: t(form.unit === 'pcs' ? 'unit.pcs' : 'unit.m') })}</IonLabel>
-            <IonInput type="number" value={form.price} onIonInput={e => set('price', Number(e.detail.value) || 0)} />
+            <IonLabel position="stacked">{t('prf.client', { unit: t(form.unit === 'pcs' ? 'unit.pcs' : 'unit.m') })}</IonLabel>
+            <PriceInput value={form.price} onChange={v => set('price', v)} />
           </IonItem>
           <IonItem>
-            <IonLabel position="stacked">{t('af.installPrice', { unit: t(form.unit === 'pcs' ? 'unit.pcs' : 'unit.m') })}</IonLabel>
-            <IonInput type="number" value={form.priceInstall} onIonInput={e => set('priceInstall', Number(e.detail.value) || 0)} />
+            <IonLabel position="stacked">{t('prf.crew', { unit: t(form.unit === 'pcs' ? 'unit.pcs' : 'unit.m') })}</IonLabel>
+            <PriceInput value={form.priceInstall} onChange={v => set('priceInstall', v)} />
           </IonItem>
           {form.unit === 'perimeter' && (
             <IonItem>
@@ -146,12 +147,13 @@ const NicheForm: React.FC = () => {
           </div>
         )}
 
-        <div style={{ padding: 16 }}>
-          <ActionButton solid onClick={handleSave}>
-            {isNew ? t('common.add') : t('common.save')}
-          </ActionButton>
-        </div>
       </IonContent>
+
+      <IonFooter className="price-form-footer">
+        <ActionButton solid onClick={handleSave}>
+          {isNew ? t('common.add') : t('common.save')}
+        </ActionButton>
+      </IonFooter>
     </AdaptivePage>
   );
 };

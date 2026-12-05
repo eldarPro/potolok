@@ -1,4 +1,5 @@
 import jsPDF from 'jspdf';
+import { accessLine } from './clientContact';
 import { Project } from '../types';
 import { advanceOf, fmtAdvanceDate, remainingAfter } from './advance';
 import { EstimateSide, ProjectEstimate, lineTotal, roomCorners } from './pricing';
@@ -68,9 +69,12 @@ export async function buildEstimatePdf(project: Project, est: ProjectEstimate, s
   font(18, true);
   doc.text(t(side === 'client' ? 'pdf.title' : 'pdf.workerTitle'), MARGIN, y); y += 10;
   font(11);
-  doc.text(`${t('pdf.client')}: ${project.clientName}`, MARGIN, y); y += 6;
+  if (project.clientName) { doc.text(`${t('pdf.client')}: ${project.clientName}`, MARGIN, y); y += 6; }
   if (project.phone) { doc.text(`${t('pdf.phone')}: ${project.phone}`, MARGIN, y); y += 6; }
   if (project.address) { doc.text(`${t('pdf.address')}: ${project.address}`, MARGIN, y); y += 6; }
+  // entrance, floor, intercom — only the crew goes there
+  const access = side === 'worker' ? accessLine(project, f => t(`np.${f}`).toLowerCase()) : '';
+  if (access) { doc.text(`${t('pdf.access')}: ${access}`, MARGIN, y); y += 6; }
   doc.text(`${t('pdf.date')}: ${new Date().toLocaleDateString('ru')}`, MARGIN, y); y += 6;
   rule(); y += 8;
 
