@@ -74,7 +74,8 @@ const ClientSheet: React.FC<Props> = ({ isOpen, onClose, project, onSaved, onCre
   }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const phone = local ? formatIntl(country, local) : '';
-  const twin = useMemo(() => findByPhone(others, phone), [others, phone]);
+  // only while creating: an edited project already belongs to its client, and «Открыть» would drop the edits
+  const twin = useMemo(() => (project ? null : findByPhone(others, phone)), [project, others, phone]);
 
   const fromContacts = async () => {
     try {
