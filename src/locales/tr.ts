@@ -349,6 +349,7 @@ const s: Record<string, string> = {
   'cv.redo': 'İleri',
   'cv.fit': 'Ortala',
   'cv.glow': 'Işık',
+  'cv.fromCorner': 'Köşeden',
   'cv.visualFail': 'Tavan gösterilemedi',
   'cv.noFabric': 'Tavan seçilmedi',
   'sec.diagonals': 'Köşegenler',

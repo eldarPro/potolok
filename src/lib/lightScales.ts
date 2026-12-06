@@ -211,6 +211,20 @@ export function chainLabels(chain: ScaleChain, active = -1): ChainLabel[] {
   return out;
 }
 
+/**
+ * The numbers of a chain read from its corner, as off a tape hooked there:
+ * each tick's distance from the corner, standing at the tick (`from` = `to`).
+ * The light in hand's number is lit — green when it stands in line with
+ * another light or on the middle of the room (`centre`, cm).
+ */
+export function chainOrdinates(chain: ScaleChain, active = -1, centre?: number): ChainLabel[] {
+  return chain.stops.map((st, i) => {
+    const mine = active >= 0 && st.lights.includes(active);
+    const snap = st.lights.length > 1 || (centre != null && Math.abs(st.cm - centre) < 0.5);
+    return { from: i, to: i, text: `${st.cm}`, tone: !mine ? 'plain' : snap ? 'snap' : 'active' };
+  });
+}
+
 /** The middle of the room along each scale: half its reach from the frame's walls (cm) */
 export function frameCentre(f: ScaleFrame, walls: Point[]): { u: number; v: number } {
   let u = 0, v = 0;

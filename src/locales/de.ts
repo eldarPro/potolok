@@ -349,6 +349,7 @@ const s: Record<string, string> = {
   'cv.redo': 'Vor',
   'cv.fit': 'Zentrieren',
   'cv.glow': 'Licht',
+  'cv.fromCorner': 'Ab Ecke',
   'cv.visualFail': 'Decke konnte nicht angezeigt werden',
   'cv.noFabric': 'Keine Folie gewählt',
   'sec.diagonals': 'Diagonalen',

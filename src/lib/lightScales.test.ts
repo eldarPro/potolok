@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { pickFrame, lightScales, lightChains, chainLabels, snapLight, frameCoords } from './lightScales';
+import { pickFrame, lightScales, lightChains, chainLabels, chainOrdinates, snapLight, frameCoords } from './lightScales';
 import { pxToCm } from './geometry';
 
 const cm = (v: number) => v / pxToCm(1);
@@ -115,6 +115,25 @@ describe('set-out chains', () => {
     const one = [P(100, 60)];
     const u = lightChains(pickFrame(box, one)!, one).find(c => c.wall === 'u')!;
     expect(chainLabels(u, 0).map(l => [l.text, l.tone])).toEqual([['100', 'snap'], ['100', 'snap']]);
+  });
+});
+
+describe('set-out numbers from the corner', () => {
+  const box = [P(0, 0), P(200, 0), P(200, 150), P(0, 150)];
+  const lights = [P(40, 35), P(85, 35), P(135, 35), P(165, 75)];
+  const chain = (w: 'u' | 'v') => lightChains(pickFrame(box, lights)!, lights).find(c => c.wall === w)!;
+
+  it('reads each tick off a tape hooked in the corner', () => {
+    expect(chainOrdinates(chain('u')).map(l => l.text)).toEqual(['0', '40', '85', '135', '165', '200']);
+    expect(chainOrdinates(chain('u')).every(l => l.from === l.to)).toBe(true);
+  });
+
+  it('lights the number of the light in hand', () => {
+    expect(chainOrdinates(chain('u'), 3).map(l => l.tone)).toEqual(['plain', 'plain', 'plain', 'plain', 'active', 'plain']);
+    // in line with the row
+    expect(chainOrdinates(chain('v'), 0).map(l => l.tone)).toEqual(['plain', 'snap', 'plain', 'plain']);
+    // on the middle of the room
+    expect(chainOrdinates(chain('v'), 3, 75).map(l => l.tone)).toEqual(['plain', 'plain', 'snap', 'plain']);
   });
 });
 

@@ -349,6 +349,7 @@ const s: Record<string, string> = {
   'cv.redo': 'Вперед',
   'cv.fit': 'Центр',
   'cv.glow': 'Світіння',
+  'cv.fromCorner': 'Від кута',
   'cv.visualFail': 'Не вдалося показати стелю',
   'cv.noFabric': 'Полотно не вибрано',
   'sec.diagonals': 'Діагоналі',

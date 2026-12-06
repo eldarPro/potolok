@@ -353,6 +353,7 @@ const s: Record<string, string> = {
   'cv.redo': 'Redo',
   'cv.fit': 'Fit',
   'cv.glow': 'Glow',
+  'cv.fromCorner': 'From corner',
   'cv.visualFail': 'Could not show the ceiling',
   'cv.noFabric': 'No fabric chosen',
   'sec.diagonals': 'Diagonals',

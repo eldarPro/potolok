@@ -385,6 +385,7 @@ const s: Record<string, string> = {
   'cv.redo': 'Вперёд',
   'cv.fit': 'Центр',
   'cv.glow': 'Свечение',
+  'cv.fromCorner': 'От угла',
   'cv.visualFail': 'Не удалось показать потолок',
   'cv.noFabric': 'Полотно не выбрано',
   'sec.diagonals': 'Диагонали',

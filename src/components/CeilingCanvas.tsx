@@ -1,6 +1,6 @@
 import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { IonIcon } from '@ionic/react';
-import { arrowUndoOutline, arrowRedoOutline, resizeOutline, scanOutline, createOutline, shapesOutline, bluetoothOutline, chevronForwardOutline, sunnyOutline } from 'ionicons/icons';
+import { arrowUndoOutline, arrowRedoOutline, resizeOutline, scanOutline, createOutline, shapesOutline, bluetoothOutline, chevronForwardOutline, sunnyOutline, locateOutline } from 'ionicons/icons';
 import { Stage, Layer, Line, Circle, Text, Group, Rect, Wedge, Arc, Image as KImage } from 'react-konva';
 import Konva from 'konva';
 import {
@@ -26,7 +26,7 @@ import { snapNicheEnd } from '../lib/nicheEdit';
 import { hasCornice } from '../lib/pricing';
 import { useT } from '../lib/i18n';
 import { pointLightGuides, lightWallGuides, pathLabelAnchor } from '../lib/lightGuides';
-import { pickFrame, lightChains, chainLabels, snapLight, frameCentre, ScaleFrame, SnapKind, GapTone } from '../lib/lightScales';
+import { pickFrame, lightChains, chainLabels, chainOrdinates, snapLight, frameCentre, ScaleFrame, SnapKind, GapTone } from '../lib/lightScales';
 import { GLOW, BARE_TRACK, trackSpotAim, bareTracks, CHANDELIER_ARMS } from '../lib/lightGlow';
 import { lightColor } from '../lib/lighting';
 import { hexRgb } from '../lib/fabric';
@@ -164,6 +164,8 @@ type Tool = 'draw' | 'move';
 
 /** Colours of a set-out number: on the scale, of the light in hand, lined up */
 const TONE = { plain: SCALE, active: SEL, snap: SCALE_SNAP } as const;
+/** Where the master's choice of set-out numbers (gaps or from the corner) is kept */
+const SCALE_MODE_KEY = 'ceiling_scale_mode';
 /** Strokes of the set-out chains: the line, the dashes from the lights, the ticks */
 const CHAIN = { plain: '#aab2d8', ext: 'rgba(170,178,216,0.5)', tick: '#eef0fa', active: SEL, snap: SCALE_SNAP } as const;
 
@@ -317,6 +319,12 @@ const CeilingCanvas: React.FC<Props> = ({
   const scaleCentre = useMemo(() => scaleFrame ? frameCentre(scaleFrame, points) : undefined, [scaleFrame, points]);
   // A point light under the finger: a new one being placed (id null) or a
   // placed one being moved — where it would land, and what it lined up with
+  // Set-out numbers as gaps between ticks, or read off a tape hooked in the corner — the master's pick, kept on the device
+  const [fromCorner, setFromCorner] = useState(() => { try { return localStorage.getItem(SCALE_MODE_KEY) === 'corner'; } catch { return false; } });
+  const toggleFromCorner = () => setFromCorner(on => {
+    try { localStorage.setItem(SCALE_MODE_KEY, on ? 'chain' : 'corner'); } catch { /* storage unavailable */ }
+    return !on;
+  });
   const [lightDrag, setLightDrag] = useState<{ id: string | null; at: Point; u: SnapKind; v: SnapKind } | null>(null);
 
   // Current viewport for the fit animation, which starts from wherever the user left it
@@ -1264,9 +1272,12 @@ const CeilingCanvas: React.FC<Props> = ({
       const nx = uy * side, ny = -ux * side;
       const off = (p: Point, d: number) => ({ x: p.x + nx * d, y: p.y + ny * d });
       const lit = active < 0 ? -1 : chain.stops.findIndex(st => st.lights.includes(active));
-      const labels = chainLabels(chain, active);
+      const labels = fromCorner ? chainOrdinates(chain, active, scaleCentre?.[chain.wall]) : chainLabels(chain, active);
       lines.push({ pts: [off(a, OFF), off(b, OFF)], tone: 'plain', w: 1 });
-      for (const l of labels) if (l.tone !== 'plain') lines.push({ pts: [off(ss[l.from], OFF), off(ss[l.to], OFF)], tone: l.tone, w: 2.2 });
+      // lit: the gaps beside the light in hand, or the tape from the corner to it
+      for (const l of labels) {
+        if (l.tone !== 'plain') lines.push({ pts: [off(ss[fromCorner ? 0 : l.from], OFF), off(ss[l.to], OFF)], tone: l.tone, w: 2.2 });
+      }
       chain.stops.forEach((st, i) => {
         const p = ss[i];
         const tone = i !== lit ? null : st.lights.length > 1 ? 'snap' : 'active';
@@ -1276,13 +1287,17 @@ const CeilingCanvas: React.FC<Props> = ({
         const c = off(p, OFF), tx = (ux + nx) * 3.5, ty = (uy + ny) * 3.5;
         lines.push({ pts: [{ x: c.x - tx, y: c.y - ty }, { x: c.x + tx, y: c.y + ty }], tone: tone ?? 'tick', w: 1.6 });
       });
-      // a number too wide for its gap steps out a tier, on a short leader
-      let prevTier = 0;
+      // a number too wide for its gap (or running into the one before, read
+      // from the corner) steps out a tier, on a short leader
+      let prevTier = 0, prevEnd = -Infinity;
       for (const l of labels) {
         const p = ss[l.from], q = ss[l.to];
         const w = l.text.length * 7 + 12;
         const along = Math.abs(ux) * w + Math.abs(uy) * H, across = Math.abs(nx) * w + Math.abs(ny) * H;
-        const tier = along + 4 <= Math.hypot(q.x - p.x, q.y - p.y) ? 0 : prevTier === 1 ? 2 : 1;
+        const t = ((p.x + q.x) / 2 - a.x) * ux + ((p.y + q.y) / 2 - a.y) * uy;
+        const fits = fromCorner ? t - along / 2 >= prevEnd + 3 : along + 4 <= Math.hypot(q.x - p.x, q.y - p.y);
+        const tier = fits ? 0 : prevTier === 1 ? 2 : 1;
+        if (!tier) prevEnd = t + along / 2;
         prevTier = tier;
         const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
         const d = OFF + 4 + across / 2 + tier * (across + 4);
@@ -2015,6 +2030,10 @@ const CeilingCanvas: React.FC<Props> = ({
             <>
               <ToolBtn icon={arrowUndoOutline} label={t('cv.undo')} onClick={onUndoLightingPoint} disabled={!canUndoLighting} />
               <ToolBtn icon={arrowRedoOutline} label={t('cv.redo')} onClick={onRedoLightingPoint} disabled={!canRedoLighting} />
+              {scaleView.walls.length > 0 && <>
+                <div className="cv-tools__sep" />
+                <ToolBtn icon={locateOutline} label={t('cv.fromCorner')} accent active={fromCorner} onClick={toggleFromCorner} />
+              </>}
             </>
           ) : (
             <>
@@ -2036,6 +2055,9 @@ const CeilingCanvas: React.FC<Props> = ({
                       icon={sunnyOutline} label={t('cv.glow')} accent active={visualOn}
                       onClick={() => { if (!visualOn) { onSelect?.(null); setVisual(true); } else setVisual(false); }}
                     />
+                  )}
+                  {scaleView.walls.length > 0 && (
+                    <ToolBtn icon={locateOutline} label={t('cv.fromCorner')} accent active={fromCorner} onClick={toggleFromCorner} />
                   )}
                 </>
               )}

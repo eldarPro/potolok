@@ -349,6 +349,7 @@ const s: Record<string, string> = {
   'cv.redo': 'Rehacer',
   'cv.fit': 'Centrar',
   'cv.glow': 'Luz',
+  'cv.fromCorner': 'Desde esquina',
   'cv.visualFail': 'No se pudo mostrar el techo',
   'cv.noFabric': 'Sin lona elegida',
   'sec.diagonals': 'Diagonales',

@@ -349,6 +349,7 @@ const s: Record<string, string> = {
   'cv.redo': 'Ponów',
   'cv.fit': 'Środek',
   'cv.glow': 'Światło',
+  'cv.fromCorner': 'Od rogu',
   'cv.visualFail': 'Nie udało się pokazać sufitu',
   'cv.noFabric': 'Nie wybrano płótna',
   'sec.diagonals': 'Przekątne',
