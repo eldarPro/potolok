@@ -138,6 +138,79 @@ export function lightScales(f: ScaleFrame, lights: Point[]): ScaleMark[] {
   return out;
 }
 
+/** A tick on a set-out chain: a wall end or a row of lights */
+export interface ChainStop {
+  /** distance from the other wall, whole cm */
+  cm: number;
+  /** the tick's foot on the wall */
+  at: Point;
+  /** the light of the row farthest from the wall; null at a wall end */
+  from: Point | null;
+  /** indices of the lights on this tick */
+  lights: number[];
+}
+
+/** The ticks along one wall of a frame, wall end to wall end */
+export interface ScaleChain { wall: 'u' | 'v'; stops: ChainStop[] }
+
+/**
+ * Set-out chains: along each wall of the frame, from its corner to its far
+ * end, a tick for every row of lights — so the numbers between ticks read
+ * wall → light → light → wall and add up to the wall. A light past the far
+ * end of the wall ends the chain itself.
+ */
+export function lightChains(f: ScaleFrame, lights: Point[]): ScaleChain[] {
+  const marks = lightScales(f, lights);
+  return (['u', 'v'] as const).map(wall => {
+    const len = wall === 'u' ? f.lenU : f.lenV, dir = wall === 'u' ? f.eu : f.ev;
+    const far = { x: f.o.x + dir.x * len, y: f.o.y + dir.y * len };
+    const endCm = Math.round(frameCoords(f, far)[wall]);
+    const start: ChainStop = { cm: 0, at: f.o, from: null, lights: [] };
+    const stops: ChainStop[] = [start];
+    for (const m of marks.filter(k => k.wall === wall).sort((a, b) => a.cm - b.cm)) {
+      // a light on the wall itself shares the wall's tick
+      if (m.cm <= 0) start.lights.push(...m.lights);
+      else stops.push({ cm: m.cm, at: m.at, from: m.from, lights: m.lights });
+    }
+    const last = stops[stops.length - 1];
+    if (endCm > last.cm) stops.push({ cm: endCm, at: far, from: null, lights: [] });
+    return { wall, stops };
+  });
+}
+
+export type GapTone = 'plain' | 'active' | 'snap';
+
+/** A number on a chain: the gap (or run of equal gaps) between two of its ticks */
+export interface ChainLabel { from: number; to: number; text: string; tone: GapTone }
+
+/**
+ * The numbers of a chain. The gaps beside the light in hand are lit — green
+ * when the light stands in the middle of them or keeps its neighbours' step.
+ * A run of equal gaps between lights, none of them lit, reads as one «3 × 60».
+ */
+export function chainLabels(chain: ScaleChain, active = -1): ChainLabel[] {
+  const s = chain.stops;
+  const gaps = s.slice(1).map((st, i) => st.cm - s[i].cm);
+  const a = active < 0 ? -1 : s.findIndex(st => st.lights.includes(active));
+  const tone = (i: number): GapTone => {
+    if (a < 0 || (i !== a - 1 && i !== a)) return 'plain';
+    const other = i === a - 1 ? a : a - 1, beyond = i === a - 1 ? i - 1 : i + 1;
+    return gaps[i] === gaps[other] || gaps[i] === gaps[beyond] ? 'snap' : 'active';
+  };
+  const out: ChainLabel[] = [];
+  for (let i = 0; i < gaps.length; i++) {
+    let j = i;
+    // only gaps between lights merge: the ones off the walls are what gets measured first
+    if (i > 0 && tone(i) === 'plain') {
+      while (j + 1 < gaps.length - 1 && gaps[j + 1] === gaps[i] && tone(j + 1) === 'plain') j++;
+    }
+    const n = j - i + 1;
+    out.push({ from: i, to: j + 1, text: n > 1 ? `${n} × ${gaps[i]}` : `${gaps[i]}`, tone: tone(i) });
+    i = j;
+  }
+  return out;
+}
+
 /** The middle of the room along each scale: half its reach from the frame's walls (cm) */
 export function frameCentre(f: ScaleFrame, walls: Point[]): { u: number; v: number } {
   let u = 0, v = 0;

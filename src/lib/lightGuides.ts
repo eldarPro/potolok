@@ -27,13 +27,12 @@ const segmentsCross = (p1: Point, p2: Point, q1: Point, q2: Point) => {
  * line to it stays inside the room, and arcs are skipped — there is no
  * single square distance to a curve.
  */
-export function pointLightGuides(
-  walls: (Point & { bulge?: number })[],
-  at: Point,
-  others: Point[] = [],
-): LightGuide[] {
+interface Foot { foot: Point; d: number; dir: Point }
+
+/** Square feet of a point on the straight walls, nearest first — only where the square line stays inside the room */
+function squareFeet(walls: (Point & { bulge?: number })[], at: Point): Foot[] {
   const n = walls.length;
-  const feet: { i: number; foot: Point; d: number; dir: Point }[] = [];
+  const feet: Foot[] = [];
   for (let i = 0; i < n; i++) {
     const a = walls[i], b = walls[(i + 1) % n];
     if (a.bulge) continue;
@@ -46,19 +45,36 @@ export function pointLightGuides(
     const blocked = walls.some((c, j) => j !== i && segmentsCross(at, foot, c, walls[(j + 1) % n]));
     if (blocked) continue;
     const len = Math.sqrt(len2);
-    feet.push({ i, foot, d: Math.hypot(at.x - foot.x, at.y - foot.y), dir: { x: ab.x / len, y: ab.y / len } });
+    feet.push({ foot, d: Math.hypot(at.x - foot.x, at.y - foot.y), dir: { x: ab.x / len, y: ab.y / len } });
   }
-  feet.sort((p, q) => p.d - q.d);
-  const out: LightGuide[] = [];
+  return feet.sort((p, q) => p.d - q.d);
+}
+
+/** The nearest wall, and the nearest one running across it — two numbers that fix a point */
+function twoWalls(feet: Foot[]): Foot[] {
   const first = feet[0];
-  if (first) {
-    out.push({ from: at, to: first.foot, cm: pxToCm(first.d), kind: 'wall' });
-    // the second wall must run across the first, or the two numbers say the same thing
-    const second = feet.find(f => Math.abs(cross(f.dir, first.dir)) > 0.5);
-    if (second) out.push({ from: at, to: second.foot, cm: pxToCm(second.d), kind: 'wall' });
-  }
+  if (!first) return [];
+  // the second wall must run across the first, or the two numbers say the same thing
+  const second = feet.find(f => Math.abs(cross(f.dir, first.dir)) > 0.5);
+  return second ? [first, second] : [first];
+}
+
+/**
+ * Where a marker sets out a point light: square distances to the two nearest
+ * walls running different ways (so the light is fixed by two numbers), and
+ * to the nearest other point light. A wall only counts when the square
+ * line to it stays inside the room, and arcs are skipped — there is no
+ * single square distance to a curve.
+ */
+export function pointLightGuides(
+  walls: (Point & { bulge?: number })[],
+  at: Point,
+  others: Point[] = [],
+): LightGuide[] {
+  const picked = twoWalls(squareFeet(walls, at));
+  const out: LightGuide[] = picked.map(f => ({ from: at, to: f.foot, cm: pxToCm(f.d), kind: 'wall' }));
   // the nearest light in the same row or column — along one of the walls just measured to
-  const axes = out.map(g => feet.find(f => f.foot === g.to)!.dir);
+  const axes = picked.map(f => f.dir);
   const inLine = (o: Point, d: number) => axes.some(ax => Math.abs(cross({ x: (o.x - at.x) / d, y: (o.y - at.y) / d }, ax)) < ROW_TOLERANCE);
   let best: Point | null = null, bestD = Infinity;
   for (const o of others) {
@@ -66,6 +82,26 @@ export function pointLightGuides(
     if (d > 1e-6 && d < bestD && inLine(o, d)) { best = o; bestD = d; }
   }
   if (best) out.push({ from: at, to: best, cm: pxToCm(bestD), kind: 'light' });
+  return out;
+}
+
+/**
+ * A picked light's distances to the two nearest walls running different
+ * ways. Where it stands midway between a wall and the one facing it, both
+ * halves come back, marked as the middle.
+ */
+export function lightWallGuides(walls: (Point & { bulge?: number })[], at: Point): (LightGuide & { centre: boolean })[] {
+  const feet = squareFeet(walls, at);
+  const out: (LightGuide & { centre: boolean })[] = [];
+  for (const f of twoWalls(feet)) {
+    const cm = pxToCm(f.d);
+    const away = { x: f.foot.x - at.x, y: f.foot.y - at.y };
+    // the facing wall: parallel, on the other side of the light
+    const facing = feet.find(o => Math.abs(cross(o.dir, f.dir)) < 0.02 && (o.foot.x - at.x) * away.x + (o.foot.y - at.y) * away.y < 0);
+    const centre = !!facing && Math.abs(pxToCm(facing.d) - cm) < 0.5;
+    out.push({ from: at, to: f.foot, cm, kind: 'wall', centre });
+    if (centre) out.push({ from: at, to: facing!.foot, cm: pxToCm(facing!.d), kind: 'wall', centre });
+  }
   return out;
 }
 

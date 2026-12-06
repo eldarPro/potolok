@@ -1,8 +1,25 @@
 import { describe, it, expect } from 'vitest';
-import { pointLightGuides, nearestSegmentAngle, pathLabelAnchor } from './lightGuides';
+import { pointLightGuides, lightWallGuides, nearestSegmentAngle, pathLabelAnchor } from './lightGuides';
 
 // L-shaped room, 1 px = 1.25 cm: 600×450 cm with the 250×200 cm corner cut out at the bottom right
 const L = [{ x: 0, y: 0 }, { x: 480, y: 0 }, { x: 480, y: 200 }, { x: 280, y: 200 }, { x: 280, y: 360 }, { x: 0, y: 360 }];
+
+describe('a picked light to the walls', () => {
+  // 200×150 cm
+  const box = [{ x: 0, y: 0 }, { x: 160, y: 0 }, { x: 160, y: 120 }, { x: 0, y: 120 }];
+
+  it('measures to the two nearest walls', () => {
+    const g = lightWallGuides(box, { x: 32, y: 28 });
+    expect(g.map(x => [Math.round(x.cm), x.centre])).toEqual([[35, false], [40, false]]);
+    expect(g[0].to).toEqual({ x: 32, y: 0 });
+  });
+
+  it('shows both halves when the light stands midway', () => {
+    const g = lightWallGuides(box, { x: 132, y: 60 });
+    expect(g.map(x => [Math.round(x.cm), x.centre])).toEqual([[35, false], [75, true], [75, true]]);
+    expect(g.slice(1).map(x => x.to.y).sort()).toEqual([0, 120]);
+  });
+});
 
 describe('point light guides', () => {
   it('gives the two nearest walls running different ways', () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { pickFrame, lightScales, snapLight, frameCoords } from './lightScales';
+import { pickFrame, lightScales, lightChains, chainLabels, snapLight, frameCoords } from './lightScales';
 import { pxToCm } from './geometry';
 
 const cm = (v: number) => v / pxToCm(1);
@@ -66,6 +66,55 @@ describe('light scales', () => {
     // every corner within a fraction of a degree of 90°: count from a
     const box = [P(0, 0), P(420, 0.3), P(420, 420.3), P(0, 420)];
     expect(pickFrame(box, [P(100, 100)])!.corner).toBe(0);
+  });
+});
+
+describe('set-out chains', () => {
+  const box = [P(0, 0), P(200, 0), P(200, 150), P(0, 150)];
+  // the lights of the screenshot: a row of three and one off it
+  const lights = [P(40, 35), P(85, 35), P(135, 35), P(165, 75)];
+  const chainOf = (w: 'u' | 'v', ls = lights, f = pickFrame(box, ls)!) => lightChains(f, ls).find(c => c.wall === w)!;
+  const cms = (w: 'u' | 'v', ls = lights) => chainOf(w, ls).stops.map(s => s.cm);
+
+  it('runs wall to wall through every row of lights', () => {
+    const f = pickFrame(box, lights)!;
+    expect(f.corner).toBe(0);
+    // u along a–b: distances from the left wall; v along a–d: from the top wall
+    expect(cms('u')).toEqual([0, 40, 85, 135, 165, 200]);
+    expect(cms('v')).toEqual([0, 35, 75, 150]);
+    expect(chainOf('v').stops[1].lights).toHaveLength(3);
+  });
+
+  it('reads the gaps between ticks, adding up to the wall', () => {
+    const labels = chainLabels(chainOf('u'));
+    expect(labels.map(l => l.text)).toEqual(['40', '45', '50', '30', '35']);
+    expect(labels.every(l => l.tone === 'plain')).toBe(true);
+  });
+
+  it('folds an even step between lights into one number', () => {
+    const row = [40, 100, 160, 220].map(x => P(x, 45));
+    const f = pickFrame([P(0, 0), P(260, 0), P(260, 140), P(0, 140)], row)!;
+    const u = lightChains(f, row).find(c => c.wall === 'u')!;
+    expect(chainLabels(u).map(l => l.text)).toEqual(['40', '3 × 60', '40']);
+  });
+
+  it('lights the gaps beside the light in hand, green when it keeps the step', () => {
+    expect(chainLabels(chainOf('u'), 3).map(l => [l.text, l.tone])).toEqual([
+      ['40', 'plain'], ['45', 'plain'], ['50', 'plain'], ['30', 'active'], ['35', 'active'],
+    ]);
+    // a fourth light in the row at the same 50 step as the two before it
+    const row = [P(40, 35), P(90, 35), P(140, 35), P(190, 35)];
+    const f = pickFrame([P(0, 0), P(230, 0), P(230, 150), P(0, 150)], row)!;
+    const u = lightChains(f, row).find(c => c.wall === 'u')!;
+    expect(chainLabels(u, 3).map(l => [l.text, l.tone])).toEqual([
+      ['40', 'plain'], ['2 × 50', 'plain'], ['50', 'snap'], ['40', 'active'],
+    ]);
+  });
+
+  it('a light in the middle lights both halves green', () => {
+    const one = [P(100, 60)];
+    const u = lightChains(pickFrame(box, one)!, one).find(c => c.wall === 'u')!;
+    expect(chainLabels(u, 0).map(l => [l.text, l.tone])).toEqual([['100', 'snap'], ['100', 'snap']]);
   });
 });
 

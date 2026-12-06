@@ -25,8 +25,8 @@ import {
 import { snapNicheEnd } from '../lib/nicheEdit';
 import { hasCornice } from '../lib/pricing';
 import { useT } from '../lib/i18n';
-import { pointLightGuides, pathLabelAnchor } from '../lib/lightGuides';
-import { pickFrame, lightScales, snapLight, frameCentre, ScaleFrame, SnapKind } from '../lib/lightScales';
+import { pointLightGuides, lightWallGuides, pathLabelAnchor } from '../lib/lightGuides';
+import { pickFrame, lightChains, chainLabels, snapLight, frameCentre, ScaleFrame, SnapKind, GapTone } from '../lib/lightScales';
 import { GLOW, BARE_TRACK, trackSpotAim, bareTracks, CHANDELIER_ARMS } from '../lib/lightGlow';
 import { lightColor } from '../lib/lighting';
 import { hexRgb } from '../lib/fabric';
@@ -164,6 +164,8 @@ type Tool = 'draw' | 'move';
 
 /** Colours of a set-out number: on the scale, of the light in hand, lined up */
 const TONE = { plain: SCALE, active: SEL, snap: SCALE_SNAP } as const;
+/** Strokes of the set-out chains: the line, the dashes from the lights, the ticks */
+const CHAIN = { plain: '#aab2d8', ext: 'rgba(170,178,216,0.5)', tick: '#eef0fa', active: SEL, snap: SCALE_SNAP } as const;
 
 /** A number on the drawing — set-out scales, a light's distances, a run's length */
 const ValuePill: React.FC<{
@@ -1175,19 +1177,32 @@ const CeilingCanvas: React.FC<Props> = ({
     const c = hexRgb(room.fabric?.color);
     return Math.min(...c) >= 215 ? [255, 255, 255] : c;
   }, [room.fabric?.color]);
+  // The light in hand — picked, or under the finger — measured from the
+  // nearest walls; a track spot also to its neighbour on the track
   const lightGuides = (() => {
-    if (!isClosed || showDiagonals || placingLighting || placingNiche) return [];
-    const el = (room.lighting ?? []).find(e => e.id === selectedLighting);
-    // a light on the scales shows its numbers there; a track spot goes by the nearest walls
-    if (el?.kind !== 'point' || el.catalogItem.type !== 'track_spot' || lightDrag) return [];
-    const others = (room.lighting ?? []).flatMap(e => e.kind === 'point' && e.id !== el.id ? [{ x: e.x, y: e.y }] : []);
-    return pointLightGuides(points, el, others);
+    if (!isClosed || showDiagonals || placingNiche) return [];
+    const els = room.lighting ?? [];
+    let at: Point, type: string | undefined, self: string | null;
+    if (lightDrag) {
+      at = lightDrag.at; self = lightDrag.id;
+      type = self === null ? placingLighting?.type : els.find(e => e.id === self)?.catalogItem.type;
+    } else {
+      const el = placingLighting ? null : els.find(e => e.id === selectedLighting);
+      if (el?.kind !== 'point') return [];
+      at = el; self = el.id; type = el.catalogItem.type;
+    }
+    if (type === 'track_spot') {
+      const others = els.flatMap(e => e.kind === 'point' && e.id !== self ? [{ x: e.x, y: e.y }] : []);
+      return pointLightGuides(points, at, others).map(g => ({ ...g, centre: false }));
+    }
+    return lightWallGuides(points, at);
   })();
   // Labels in screen space: set-out numbers of the selected light, and each light run's length
-  const lightPills: { at: Point; text: string; color: string; bold?: boolean; bg?: string }[] = (() => {
+  const lightPills: { at: Point; text: string; color: string; bold?: boolean; tone?: GapTone }[] = (() => {
     if (showDiagonals || !isClosed) return [];
-    const out: { at: Point; text: string; color: string; bold?: boolean; bg?: string }[] = lightGuides.map(g => ({
+    const out: { at: Point; text: string; color: string; bold?: boolean; tone?: GapTone }[] = lightGuides.map(g => ({
       at: { x: (g.from.x + g.to.x) / 2, y: (g.from.y + g.to.y) / 2 }, text: `${Math.round(g.cm)}`, color: SEL, bold: true,
+      tone: g.centre ? 'snap' : 'active',
     }));
     for (const e of room.lighting ?? []) {
       // a run's length only while it is picked — the «Свет» panel has the totals
@@ -1208,14 +1223,14 @@ const CeilingCanvas: React.FC<Props> = ({
     return out;
   })();
 
-  // Set-out scales: each distinct distance of the point lights from one wall
-  // stands as a number just inside the other wall, a dashed line running to
-  // it from the row. The light in hand — being placed, moved or picked —
-  // has its own numbers lit: orange, or green when lined up with another
-  // light or the middle of the room.
-  type ScaleTone = 'plain' | 'active' | 'snap';
+  // Set-out chains: along two walls, just outside the room, a tick where each
+  // row of point lights meets the wall and the gap between ticks as a number,
+  // so they read wall → light → light → wall and add up to the wall. The
+  // light in hand — being placed, moved or picked — has its gaps lit:
+  // orange, or green when it keeps the step or stands midway.
+  type ScaleLine = { pts: Point[]; tone: GapTone | 'ext' | 'tick'; dash?: boolean; w: number };
   const scaleView = (() => {
-    const none = { marks: [] as { line: Point[]; at: Point; angle: number; text: string; w: number; tone: ScaleTone }[], origin: null as Point | null };
+    const none = { lines: [] as ScaleLine[], pills: [] as { at: Point; text: string; w: number; tone: GapTone }[], walls: [] as number[] };
     const picked = scaleEls.find(e => e.id === selectedLighting);
     if (!scaleFrame || showDiagonals || visualOn || !isClosed) return none;
     const group = selectedGroup && !placingLighting && !lightDrag ? selectedGroup : null;
@@ -1234,45 +1249,51 @@ const CeilingCanvas: React.FC<Props> = ({
       const last = (room.lighting ?? []).at(-1);
       active = last ? els.findIndex(e => e.id === last.id) : -1;
     }
-    if (!lights.length) return { ...none, origin: worldToScreen(f.o) };
-    const INSET = 14, H = 18;
-    const out: typeof none.marks = [];
-    for (const wall of ['u', 'v'] as const) {
-      const along = wall === 'u' ? f.eu : f.ev, into = wall === 'u' ? f.ev : f.eu;
-      // screen directions of the wall and of «into the room» off it
-      const s0 = worldToScreen(f.o), s1 = worldToScreen({ x: f.o.x + along.x, y: f.o.y + along.y });
-      const dir = { x: s1.x - s0.x, y: s1.y - s0.y }, dl = Math.hypot(dir.x, dir.y) || 1;
-      const ux = dir.x / dl, uy = dir.y / dl;
-      const si = worldToScreen({ x: f.o.x + into.x, y: f.o.y + into.y });
+    if (!lights.length) return none;
+    // the line clears the corner letters; a number clears the line
+    const OFF = 18, H = 18, n = points.length;
+    const lines: ScaleLine[] = [], pills: typeof none.pills = [], walls: number[] = [];
+    for (const chain of lightChains(f, lights)) {
+      const ss = chain.stops.map(st => worldToScreen(st.at));
+      const a = ss[0], b = ss[ss.length - 1];
+      const dl = Math.hypot(b.x - a.x, b.y - a.y) || 1, ux = (b.x - a.x) / dl, uy = (b.y - a.y) / dl;
+      // out of the room: away from the chain's other wall
+      const into = chain.wall === 'u' ? f.ev : f.eu;
+      const s0 = worldToScreen(f.o), si = worldToScreen({ x: f.o.x + into.x * 50, y: f.o.y + into.y * 50 });
       const side = Math.sign((si.x - s0.x) * -uy + (si.y - s0.y) * ux) || 1;
-      const nx = -uy * side, ny = ux * side;
-      let angle = Math.atan2(uy, ux) * 180 / Math.PI;
-      if (angle > 90) angle -= 180; else if (angle <= -90) angle += 180;
-      const marks = lightScales(f, lights).filter(m => m.wall === wall)
-        .map(m => { const at = worldToScreen(m.at); return { m, at, t: (at.x - s0.x) * ux + (at.y - s0.y) * uy }; })
-        .sort((a, b) => a.t - b.t);
-      // a number that would run into the one before steps along the wall —
-      // stepping into the room would put it over the lights
-      let prevEnd = -Infinity;
-      for (const { m, at, t: pos } of marks) {
-        const mine = m.lights.includes(active);
-        const centre = scaleCentre != null && Math.abs(m.cm - scaleCentre[wall]) < 0.5;
-        const text = mine && centre ? `${m.cm} · ${t('scale.centre')}` : `${m.cm}`;
-        const w = text.length * 7 + 12;
-        const shift = Math.max(0, prevEnd + 3 - (pos - w / 2));
-        prevEnd = pos + shift + w / 2;
-        const off = INSET + H / 2;
-        const pill = { x: at.x + nx * off + ux * shift, y: at.y + ny * off + uy * shift };
-        const end = { x: at.x + nx * (off + H / 2), y: at.y + ny * (off + H / 2) };
-        const tone: ScaleTone = !mine ? 'plain' : m.lights.length > 1 || centre ? 'snap' : 'active';
-        out.push({ line: [worldToScreen(mine ? lights[active] : m.from), end], at: pill, angle, text, w, tone });
+      const nx = uy * side, ny = -ux * side;
+      const off = (p: Point, d: number) => ({ x: p.x + nx * d, y: p.y + ny * d });
+      const lit = active < 0 ? -1 : chain.stops.findIndex(st => st.lights.includes(active));
+      const labels = chainLabels(chain, active);
+      lines.push({ pts: [off(a, OFF), off(b, OFF)], tone: 'plain', w: 1 });
+      for (const l of labels) if (l.tone !== 'plain') lines.push({ pts: [off(ss[l.from], OFF), off(ss[l.to], OFF)], tone: l.tone, w: 2.2 });
+      chain.stops.forEach((st, i) => {
+        const p = ss[i];
+        const tone = i !== lit ? null : st.lights.length > 1 ? 'snap' : 'active';
+        // from the row's far light to the wall, through every light of the row
+        if (st.from) lines.push({ pts: [worldToScreen(st.from), p], tone: tone ?? 'ext', dash: true, w: tone ? 1.3 : 1 });
+        lines.push({ pts: [p, off(p, OFF + 5)], tone: tone ?? 'plain', w: 1 });
+        const c = off(p, OFF), tx = (ux + nx) * 3.5, ty = (uy + ny) * 3.5;
+        lines.push({ pts: [{ x: c.x - tx, y: c.y - ty }, { x: c.x + tx, y: c.y + ty }], tone: tone ?? 'tick', w: 1.6 });
+      });
+      // a number too wide for its gap steps out a tier, on a short leader
+      let prevTier = 0;
+      for (const l of labels) {
+        const p = ss[l.from], q = ss[l.to];
+        const w = l.text.length * 7 + 12;
+        const along = Math.abs(ux) * w + Math.abs(uy) * H, across = Math.abs(nx) * w + Math.abs(ny) * H;
+        const tier = along + 4 <= Math.hypot(q.x - p.x, q.y - p.y) ? 0 : prevTier === 1 ? 2 : 1;
+        prevTier = tier;
+        const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+        const d = OFF + 4 + across / 2 + tier * (across + 4);
+        if (tier) lines.push({ pts: [off(mid, OFF), off(mid, d - across / 2)], tone: 'plain', w: 1 });
+        pills.push({ at: off(mid, d), text: l.text, w, tone: l.tone });
       }
+      // the chain adds up to the wall — its length label would sit under the chain
+      walls.push(chain.wall === 'u' ? f.corner : (f.corner - 1 + n) % n);
     }
-    // the light in hand on top
-    out.sort((a, b) => (a.tone === 'plain' ? 0 : 1) - (b.tone === 'plain' ? 0 : 1));
-    return { marks: out, origin: worldToScreen(f.o) };
+    return { lines, pills, walls };
   })();
-  const scaleMarks = scaleView.marks;
 
   // Screen point the selection is about — kept clear of the element card
   const selectionAnchor = (): Point | null => {
@@ -1687,14 +1708,23 @@ const CeilingCanvas: React.FC<Props> = ({
             );
           })}
 
-          {/* Set-out lines from the selected point light to the walls and its nearest neighbour */}
-          {lightGuides.map((g, i) => (
-            <Line
-              key={`lg${i}`} points={flat([g.from, g.to])}
-              stroke={SEL} strokeWidth={1.3 * px} dash={[5 * px, 4 * px]} opacity={g.kind === 'light' ? 0.7 : 1}
-              listening={false}
-            />
-          ))}
+          {/* Set-out lines of the light in hand: from a tick on the wall to the light; dashed to a neighbour */}
+          {lightGuides.map((g, i) => {
+            const color = g.centre ? SCALE_SNAP : SEL;
+            if (g.kind === 'light') {
+              return <Line key={`lg${i}`} points={flat([g.from, g.to])} stroke={color} strokeWidth={1.3 * px} dash={[5 * px, 4 * px]} opacity={0.7} listening={false} />;
+            }
+            const len = Math.hypot(g.from.x - g.to.x, g.from.y - g.to.y) || 1;
+            const ux = (g.from.x - g.to.x) / len, uy = (g.from.y - g.to.y) / len, k = 6 * px;
+            // stop short of the mark so the line meets its edge, not its middle
+            const end = { x: g.from.x - ux * Math.min(len, 11 * px), y: g.from.y - uy * Math.min(len, 11 * px) };
+            return (
+              <Group key={`lg${i}`} listening={false}>
+                <Line points={flat([g.to, end])} stroke={color} strokeWidth={1.5 * px} />
+                <Line points={[g.to.x - uy * k, g.to.y + ux * k, g.to.x + uy * k, g.to.y - ux * k]} stroke={color} strokeWidth={2.4 * px} lineCap="round" />
+              </Group>
+            );
+          })}
 
           {!showDiagonals && !visualOn && (room.lighting ?? []).filter(e => e.kind === 'point').map(e => {
             const placed = e as RoomLightingPoint;
@@ -1903,7 +1933,7 @@ const CeilingCanvas: React.FC<Props> = ({
               drawing and the text always reads upright. */}
           <Group>
             {!visualOn && labelLayout.walls.map((l, i) => {
-              if (!l) return null;
+              if (!l || scaleView.walls.includes(i)) return null;
               const text = wallsIn[i]!.text;
               const sel = i === selectedWall;
               const onPick = (e: Konva.KonvaEventObject<Event>) => pick(e, { kind: 'wall', index: i });
@@ -1948,18 +1978,17 @@ const CeilingCanvas: React.FC<Props> = ({
               );
             })}
             {!visualOn && lightPills.map((p, i) => (
-              <ValuePill key={`lp${i}`} at={toStage(worldToScreen(p.at))} angle={0} px={px} text={p.text} w={p.text.length * 7 + 12} tone={p.bold ? 'active' : 'plain'} color={p.color} />
+              <ValuePill key={`lp${i}`} at={toStage(worldToScreen(p.at))} angle={0} px={px} text={p.text} w={p.text.length * 7 + 12} tone={p.tone ?? (p.bold ? 'active' : 'plain')} color={p.color} />
             ))}
-            {scaleView.origin && (() => {
-              const o = toStage(scaleView.origin);
-              return <Circle x={o.x} y={o.y} radius={11 * px} stroke={SCALE} strokeWidth={1.5 * px} dash={[3 * px, 2 * px]} listening={false} />;
-            })()}
-            {scaleMarks.map((m, i) => {
-              const a = toStage(m.line[0]), b = toStage(m.line[1]);
-              return <Line key={`sl${i}`} points={[a.x, a.y, b.x, b.y]} stroke={TONE[m.tone]} opacity={m.tone === 'plain' ? 0.4 : 0.95} strokeWidth={(m.tone === 'plain' ? 1 : 1.5) * px} dash={[3 * px, 4 * px]} listening={false} />;
-            })}
-            {scaleMarks.map((m, i) => (
-              <ValuePill key={`sp${i}`} at={toStage(m.at)} angle={m.angle} px={px} text={m.text} w={m.w} tone={m.tone} />
+            {scaleView.lines.map((l, i) => (
+              <Line
+                key={`sl${i}`} points={l.pts.flatMap(p => { const s = toStage(p); return [s.x, s.y]; })}
+                stroke={CHAIN[l.tone]} strokeWidth={l.w * px} lineCap="round"
+                dash={l.dash ? [3 * px, 3 * px] : undefined} listening={false}
+              />
+            ))}
+            {scaleView.pills.map((m, i) => (
+              <ValuePill key={`sp${i}`} at={toStage(m.at)} angle={0} px={px} text={m.text} w={m.w} tone={m.tone} color={CHAIN.tick} />
             ))}
             {!visualOn && labelLayout.letters.map((l, i) => {
               const at = toStage(l);
