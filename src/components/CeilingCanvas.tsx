@@ -17,7 +17,8 @@ import { layoutLabels, calloutJoin, LABEL } from '../lib/canvasLabels';
 // edgeWouldCrossRoom check below can't be fooled by a reflex arc looping
 // around a shared corner without technically crossing a wall segment.
 const MAX_WALL_BULGE = 1;
-import { Room, LightingCatalogItem, RoomLightingPoint, RoomLightingPath, NicheItem, RoomNicheWall, RoomNicheCross, WallPoint } from '../types';
+import { Room, LightingCatalogItem, RoomLightingPoint, RoomLightingPath, NicheItem, RoomNicheWall, RoomNicheCross, RoomNicheInside, InsideShape, WallPoint } from '../types';
+import { insideContour, newInsideNiche, moveInside, gapWalls, fitInside, insideFits } from '../lib/nicheInside';
 import {
   nicheShape, nicheSpan, chainCmAt, pointAlongChain, inwardNormal, isStraightWall, chainLengthCm,
   crossLine, crossBand, wallPointXY, wallLengthCm, snapWallCm, squareCmOn,
@@ -141,6 +142,10 @@ interface Props {
   /** the first end of a niche across the room, once tapped */
   crossStart?: WallPoint | null;
   onNicheCrossTap?: (wp: WallPoint) => void;
+  /** placing a niche inside the room: its shape, the points of a contour being drawn, and the tap */
+  nicheInside?: InsideShape | null;
+  insidePts?: Point[];
+  onNicheInsideTap?: (pt: Point, closing: boolean) => void;
   onUndo?: () => void;
   onRedo?: () => void;
   canUndo?: boolean;
@@ -217,6 +222,9 @@ const CeilingCanvas: React.FC<Props> = ({
   nicheCross = false,
   crossStart = null,
   onNicheCrossTap,
+  nicheInside = null,
+  insidePts = [],
+  onNicheInsideTap,
   onUndo,
   onRedo,
   canUndo = false,
@@ -265,6 +273,10 @@ const CeilingCanvas: React.FC<Props> = ({
   // Wall a niche being placed would go on (hover), and the niche end being dragged
   const [nicheHoverEdge, setNicheHoverEdge] = useState<number | null>(null);
   const [nicheDrag, setNicheDrag] = useState<{ at: Point; text: string } | null>(null);
+  // Where a niche inside the room would go (hover), and the one being moved whole
+  const [insideHover, setInsideHover] = useState<Point | null>(null);
+  const [insideDrag, setInsideDrag] = useState<{ id: string; dx: number; dy: number } | null>(null);
+  useEffect(() => setInsideHover(null), [nicheInside, placingNiche?.id]);
   // Where the next tap would put an end of a niche across the room
   const [crossHover, setCrossHover] = useState<{ at: Point; square: boolean } | null>(null);
   const { t } = useT();
@@ -524,6 +536,14 @@ const CeilingCanvas: React.FC<Props> = ({
   };
 
   const handleTap = (pt: Point) => {
+    if (placingNiche && isClosed && nicheInside) {
+      if (!pointInPolygon(pt, tessellateRoom(points, true))) { onOutOfBounds?.(); return; }
+      // a contour closes with a tap on its first point
+      const closing = nicheInside === 'points' && insidePts.length >= 3 && dist(pt, insidePts[0]) < NICHE_SNAP_PX * 1.5 / viewport.scale;
+      if (nicheInside !== 'points' || closing) placedAt.current = Date.now();
+      onNicheInsideTap?.(pt, closing);
+      return;
+    }
     if (placingNiche && isClosed && nicheCross) {
       const c = crossPointAt(pt);
       if (!c || (crossStart && c.wp.edge === crossStart.edge)) { onOutOfBounds?.(); return; }
@@ -616,6 +636,7 @@ const CeilingCanvas: React.FC<Props> = ({
       return;
     }
 
+    if (placingNiche && nicheInside) { setInsideHover(pos); return; }
     if (placingNiche) {
       setNicheHoverEdge(nicheWallAt(pos));
       if (nicheCross) { const c = crossPointAt(pos); setCrossHover(c && { at: c.at, square: c.square }); }
@@ -827,6 +848,7 @@ const CeilingCanvas: React.FC<Props> = ({
       return;
     }
 
+    if (placingNiche && nicheInside && touches.length === 1 && pos) { setInsideHover(screenToWorld(pos.x, pos.y)); return; }
     if (placingNiche && touches.length === 1 && pos) {
       const raw = screenToWorld(pos.x, pos.y);
       setNicheHoverEdge(nicheWallAt(raw));
@@ -1080,6 +1102,45 @@ const CeilingCanvas: React.FC<Props> = ({
   };
   const cm2px = (cm: number) => cm / pxToCm(1);
 
+  // Contour of the selected niche inside the room: its points are dragged,
+  // the middle of a side bends it into an arc
+  const insideHandles = (el: RoomNicheInside) => {
+    const n = el.points.length;
+    const commit = (next: RoomNicheInside['points']) =>
+      onChange({ selectedNiches: (room.selectedNiches ?? []).map(x => x.id === el.id ? { ...el, points: next } : x) });
+    const drag = (key: string, at: Point, move: (p: Point) => RoomNicheInside['points'], small = false) => (
+      <Circle
+        key={key} x={at.x} y={at.y} radius={(small ? 7 : 10) * px}
+        fill={small ? NICHE : '#fff'} stroke={small ? '#fff' : NICHE} strokeWidth={(small ? 2 : 3) * px} hitStrokeWidth={16 * px}
+        draggable
+        onTouchStart={e => { e.cancelBubble = true; isDraggingPoint.current = true; lastTouch.current = null; }}
+        onDragStart={e => {
+          if (pinchRef.current) { e.target.stopDrag(); return; }
+          onVertexDragStart?.();
+          lastMouse.current = null; lastTouch.current = null; isDraggingPoint.current = true;
+        }}
+        onDragMove={e => {
+          if (pinchRef.current) return;
+          // held where it would go through a wall
+          const next = move(e.target.position());
+          if (insideFits({ ...room, points }, { ...el, points: next })) commit(next);
+        }}
+        onDragEnd={() => { isDraggingPoint.current = false; onVertexDragEnd?.(); }}
+      />
+    );
+    return <>
+      {el.points.map((p, i) => drag(`p${i}`, p, at => el.points.map((q, k) => k === i ? { ...q, x: at.x, y: at.y } : q)))}
+      {el.points.map((a, i) => {
+        const b = el.points[(i + 1) % n];
+        return drag(`m${i}`, arcHandlePoint(a, b, a.bulge), at => {
+          const bulge = bulgeFromThreePoints(a, b, at, MAX_WALL_BULGE);
+          // close to straight snaps straight
+          return el.points.map((q, k) => k === i ? { ...q, bulge: Math.abs(bulge) < 0.05 ? 0 : bulge } : q);
+        }, true);
+      })}
+    </>;
+  };
+
   // Ends of the selected niche across the room, each dragged along its own
   // wall — settling square across from the other end, a corner or 5 cm
   const crossHandles = (el: RoomNicheCross, line: [Point, Point]) => {
@@ -1131,6 +1192,20 @@ const CeilingCanvas: React.FC<Props> = ({
     part(0, from, false); part(from, to, true); part(to, total, false);
     return out;
   };
+  // A niche inside the room moved by a finger shows where it is going
+  const liveInside = (el: RoomNicheInside) => insideDrag?.id === el.id ? moveInside(el, insideDrag.dx, insideDrag.dy) : el;
+  // Its gaps to the two walls it's measured from: square from each wall to its nearest edge
+  const insideGaps = (raw: RoomNicheInside) => {
+    const el = liveInside(raw), r = { ...room, points };
+    const contour = insideContour(el);
+    return gapWalls(r, el).map(edge => {
+      const a = points[edge], nr = inwardNormal(points, edge);
+      const depth = (p: Point) => (p.x - a.x) * nr.x + (p.y - a.y) * nr.y;
+      const near = contour.reduce((b, p) => depth(p) < depth(b) ? p : b, contour[0]);
+      const d = depth(near), foot = { x: near.x - nr.x * d, y: near.y - nr.y * d };
+      return { edge, from: foot, to: near, mid: { x: (foot.x + near.x) / 2, y: (foot.y + near.y) / 2 }, cm: pxToCm(d) };
+    });
+  };
   const sizePills = (() => {
     if (!isClosed || nicheDrag) return [];
     const r = { ...room, points };
@@ -1139,6 +1214,12 @@ const CeilingCanvas: React.FC<Props> = ({
       const { from, to } = nicheSpan(r, el);
       return sizeChain(el.edges, from, to);
     }
+    if (el?.kind === 'inside') return insideGaps(el).map(g => {
+      // a short gap: its number sits on the wall, clear of the niche's handles
+      const text = `${Math.round(g.cm)}`;
+      const fits = dist(g.from, g.to) * viewport.scale > text.length * 7.5 + 28;
+      return { at: fits ? g.mid : g.from, text, main: false };
+    });
     // across the room: each end's gaps to its wall's corners, and its length
     const line = el?.kind === 'cross' ? crossLine(r, el) : null;
     if (el?.kind === 'cross' && line) {
@@ -1329,7 +1410,7 @@ const CeilingCanvas: React.FC<Props> = ({
     }
     if (selection.kind === 'niche') {
       const el = (room.selectedNiches ?? []).find(e => e.id === selection.id);
-      if (el?.kind === 'path') return centre(el.points);
+      if (el?.kind === 'path' || el?.kind === 'inside') return centre(el.points);
       const line = el?.kind === 'cross' ? crossLine({ ...room, points }, el) : null;
       if (line) return centre(line);
       const shape = el?.kind === 'wall' ? nicheShape({ ...room, points }, el) : null;
@@ -1822,7 +1903,7 @@ const CeilingCanvas: React.FC<Props> = ({
           )}
 
           {/* ── Walls a niche can go on, while placing one by a tap ── */}
-          {placingNiche && isClosed && points.map((a, i) => isStraightWall(points, i) && (
+          {placingNiche && !nicheInside && isClosed && points.map((a, i) => isStraightWall(points, i) && (
             <Line
               key={`nw${i}`}
               points={flat([a, points[(i + 1) % points.length]])}
@@ -1845,6 +1926,23 @@ const CeilingCanvas: React.FC<Props> = ({
                 />
               )}
               <Circle x={a.x} y={a.y} radius={8 * px} fill={NICHE} stroke="#fff" strokeWidth={2 * px} listening={false} />
+            </>;
+          })()}
+          {placingNiche && nicheInside && (() => {
+            if (nicheInside === 'points') {
+              const line = insideHover ? [...insidePts, insideHover] : insidePts;
+              return <>
+                {line.length > 1 && <Line points={flat(line)} stroke={NICHE} strokeWidth={3 * px} lineCap="round" lineJoin="round" listening={false} />}
+                {insidePts.length >= 3 && <Line points={flat([insidePts[insidePts.length - 1], insidePts[0]])} stroke={NICHE} strokeWidth={2 * px} dash={[6 * px, 4 * px]} opacity={0.7} listening={false} />}
+                {insidePts.map((p, i) => <Circle key={i} x={p.x} y={p.y} radius={(i === 0 && insidePts.length >= 3 ? 11 : 7) * px} fill={i === 0 ? 'rgba(0,172,193,0.25)' : '#fff'} stroke={NICHE} strokeWidth={2.5 * px} listening={false} />)}
+              </>;
+            }
+            if (!insideHover || !pointInPolygon(insideHover, tessellateRoom(points, true))) return null;
+            const ghost = fitInside({ ...room, points }, newInsideNiche(room, placingNiche, nicheInside, insideHover));
+            if (!ghost) return null;
+            return <>
+              <Line points={flat(insideContour(ghost))} closed fill="rgba(0,172,193,0.12)" stroke={NICHE} strokeWidth={2 * px} dash={[6 * px, 4 * px]} listening={false} />
+              <Circle x={insideHover.x} y={insideHover.y} radius={3 * px} fill={NICHE} listening={false} />
             </>;
           })()}
           {placingNiche && nicheCross && crossHover && (
@@ -1899,6 +1997,53 @@ const CeilingCanvas: React.FC<Props> = ({
                   {edgeLine(cb.edges[1])}
                   {rail(cb.line)}
                   {isSel && listen && crossHandles(el, cb.line)}
+                </React.Fragment>
+              );
+            }
+
+            // Inside the room: the hatched contour, its canvas edge round it;
+            // picked, it is moved whole and its gaps to two walls are shown
+            if (el.kind === 'inside') {
+              const contour = insideContour(el);
+              const pattern = nicheHatch();
+              const off = insideDrag?.id === el.id ? insideDrag : { dx: 0, dy: 0 };
+              const gaps = isSel && listen ? insideGaps(el) : [];
+              return (
+                <React.Fragment key={el.id}>
+                  <Group
+                    x={off.dx} y={off.dy} draggable={isSel && listen}
+                    onTouchStart={e => { if (isSel) { e.cancelBubble = true; isDraggingPoint.current = true; lastTouch.current = null; } }}
+                    onDragStart={e => {
+                      if (pinchRef.current) { e.target.stopDrag(); return; }
+                      onVertexDragStart?.();
+                      lastMouse.current = null; lastTouch.current = null; isDraggingPoint.current = true;
+                    }}
+                    onDragMove={e => { if (!pinchRef.current) setInsideDrag({ id: el.id, dx: e.target.x(), dy: e.target.y() }); }}
+                    onDragEnd={e => {
+                      isDraggingPoint.current = false;
+                      const moved = fitInside({ ...room, points }, moveInside(el, e.target.x(), e.target.y()));
+                      e.target.position({ x: 0, y: 0 });
+                      setInsideDrag(null);
+                      // it stays where it was if let go outside the room
+                      if (moved) onChange({ selectedNiches: (room.selectedNiches ?? []).map(x => x.id === el.id ? moved : x) });
+                      else onOutOfBounds?.();
+                      onVertexDragEnd?.();
+                    }}
+                  >
+                    <Line
+                      points={flat(contour)} closed
+                      {...(pattern
+                        ? { fillPatternImage: pattern as unknown as HTMLImageElement, fillPatternScale: { x: px, y: px }, fillPatternRepeat: 'repeat' }
+                        : { fill: 'rgba(0,172,193,0.3)' })}
+                      listening={listen} onClick={onPick} onTap={onPick}
+                    />
+                    {edgeLine(contour)}
+                    {rail(contour)}
+                  </Group>
+                  {isSel && listen && el.shape === 'points' && insideHandles(el)}
+                  {gaps.map(g => (
+                    <Line key={g.edge} points={flat([g.from, g.to])} stroke="#80deea" strokeWidth={1.5 * px} dash={[5 * px, 4 * px]} listening={false} />
+                  ))}
                 </React.Fragment>
               );
             }

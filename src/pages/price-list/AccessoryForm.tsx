@@ -12,13 +12,14 @@ import ActionButton from '../../components/ActionButton';
 import PriceInput from '../../components/PriceInput';
 import { loadAccessories, upsertAccessory } from '../../lib/storage';
 import { uuid } from '../../lib/uuid';
+import { ACCESSORY_UNITS } from '../../lib/customItems';
 import { useT } from '../../lib/i18n';
 
 type FormState = Omit<Accessory, 'id'>;
 
 const empty = (): FormState => ({ title: '', price: 0, priceInstall: 0, unit: 'шт', description: '' });
 
-const UNITS = ['шт', 'м', 'м²', 'компл'];
+const UNITS = ACCESSORY_UNITS;
 
 const AccessoryForm: React.FC = () => {
   const { t } = useT();

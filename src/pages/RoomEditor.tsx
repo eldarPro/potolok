@@ -9,9 +9,10 @@ import {
   createOutline, sparklesOutline, refreshOutline, trashOutline,
 } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
-import { getProject, upsertProject, loadProfiles, loadLightings, loadNiches, loadFabrics, loadAccessories, loadServices } from '../lib/storage';
+import { getProject, upsertProject, loadProfiles, loadLightings, loadNiches, loadFabrics, loadAccessories, loadServices, upsertAccessory, upsertService } from '../lib/storage';
+import { syncNicheLights } from '../lib/nicheLight';
 import { uuid } from '../lib/uuid';
-import { Project, Room, CatalogItem, RoomProfileSegment, LightingCatalogItem, RoomLightingPoint, RoomLightingPath, NicheItem, WallPoint, Accessory, AdditionalService } from '../types';
+import { Project, Room, CatalogItem, RoomProfileSegment, LightingCatalogItem, RoomLightingPoint, RoomLightingPath, NicheItem, RoomNicheElement, WallPoint, InsideShape, Accessory, AdditionalService } from '../types';
 import CeilingCanvas, { CanvasSelection, selectionKey } from '../components/CeilingCanvas';
 import ElementCard from '../components/ElementCard';
 import RoomSheet from '../components/RoomSheet';
@@ -21,11 +22,21 @@ import ManualMeasureModal from '../components/ManualMeasureModal';
 import { edgeLengthM, dist, pxToMeters, Point } from '../lib/geometry';
 import { isStraightWall } from '../lib/nicheGeometry';
 import { newWallNiche, newCrossNiche } from '../lib/nicheEdit';
+import { newInsideNiche, newPointsNiche, fitInside } from '../lib/nicheInside';
 import { roomDiagonals, diagonalKey } from '../lib/diagonals';
 import { useT } from '../lib/i18n';
 import { useConfirm, usePrompt } from '../components/Dialogs';
 import './RoomEditor.css';
 import { useWideLayout } from '../components/useWideLayout';
+
+/** Small outline of a niche shape for the placing bar */
+const ShapeMark: React.FC<{ shape: InsideShape }> = ({ shape }) => (
+  <svg width="24" height="20" viewBox="0 0 24 20" fill="none" stroke="currentColor" strokeWidth="2">
+    {shape === 'circle' ? <circle cx="12" cy="10" r="7.5" />
+      : shape === 'rect' ? <rect x="2" y="5" width="20" height="10" rx="1" />
+      : <path d="M3 17 L6 4 L18 3 Q23 11 15 17 Z" strokeLinejoin="round" />}
+  </svg>
+);
 
 const RoomEditor: React.FC = () => {
   const { t } = useT();
@@ -75,7 +86,16 @@ const RoomEditor: React.FC = () => {
   // Placing a niche across the room (two taps) rather than along a wall, and its first end
   const [nicheCross, setNicheCross] = useState(false);
   const [crossStart, setCrossStart] = useState<WallPoint | null>(null);
-  useEffect(() => { if (!placingNiche) setCrossStart(null); }, [placingNiche]);
+  // ...or inside the room, clear of the walls: its shape, and the points of a contour being drawn
+  const [nicheInside, setNicheInside] = useState<InsideShape | null>(null);
+  const [insidePts, setInsidePts] = useState<{ x: number; y: number }[]>([]);
+  useEffect(() => { if (!placingNiche) { setCrossStart(null); setInsidePts([]); } }, [placingNiche]);
+  const setNicheMode = (mode: 'along' | 'across' | InsideShape) => {
+    setNicheCross(mode === 'across');
+    setNicheInside(mode === 'along' || mode === 'across' ? null : mode);
+    setCrossStart(null);
+    setInsidePts([]);
+  };
 
   const [menuOpen, setMenuOpen] = useState(false);
   const prompt = usePrompt();
@@ -253,6 +273,8 @@ const RoomEditor: React.FC = () => {
         .filter(n => n.kind === 'wall' ? n.edges.every(e => e < pts.length)
           : n.kind === 'cross' ? n.a.edge < pts.length && n.b.edge < pts.length : true);
     }
+    // strips in niches follow their niche (and go with it)
+    updated = syncNicheLights(updated);
 
     setRoom(updated);
     const proj = {
@@ -416,20 +438,30 @@ const RoomEditor: React.FC = () => {
     setSelection({ kind: 'niche', id: newEl.id });
   };
 
-  // A niche counted in pieces needs no wall — add one and stop placing
-  const addNichePiece = (item: NicheItem) => {
-    const list = room.selectedNiches ?? [];
-    const existing = list.find(n => n.kind === 'count' && n.nicheId === item.id);
-    updateRoom({
-      selectedNiches: existing
-        ? list.map(n => n === existing && n.kind === 'count' ? { ...n, quantity: n.quantity + 1 } : n)
-        : [...list, { id: uuid(), kind: 'count', nicheId: item.id, niche: { ...item }, quantity: 1 }],
-    });
-    presentToast({ message: t('nc.pieceAdded', { title: item.title }), duration: 1500, position: 'top' });
-    handleCancelPlacingNiche();
+  // Inside the room: a circle or rectangle goes on with one tap; a contour
+  // takes a point per tap and goes on with a tap on its first point
+  const putNiche = (newEl: RoomNicheElement) => {
+    updateRoom({ selectedNiches: [...(room.selectedNiches ?? []), newEl] });
+    setPlacingNiche(null);
+    setInsidePts([]);
+    setSelection({ kind: 'niche', id: newEl.id });
+  };
+  const handleNicheInsideTap = (pt: { x: number; y: number }, closing: boolean) => {
+    if (!placingNiche || !nicheInside) return;
+    if (nicheInside !== 'points') {
+      const fitted = fitInside(room, newInsideNiche(room, placingNiche, nicheInside, pt));
+      if (fitted) putNiche(fitted);
+      else presentToast({ message: t('nc.noFit'), duration: 2000, position: 'top' });
+      return;
+    }
+    if (closing) closeContour();
+    else setInsidePts(ps => [...ps, pt]);
+  };
+  const closeContour = () => {
+    if (placingNiche && insidePts.length >= 3) putNiche(newPointsNiche(placingNiche, insidePts));
   };
 
-  const handleCancelPlacingNiche = () => { setPlacingNiche(null); setCrossStart(null); };
+  const handleCancelPlacingNiche = () => { setPlacingNiche(null); setCrossStart(null); setInsidePts([]); };
 
   // With a section open, a tap on the wall or diagonal it edits picks its row;
   // a tap on empty space first drops what's highlighted, then closes the section;
@@ -500,6 +532,9 @@ const RoomEditor: React.FC = () => {
                 nicheCross={nicheCross}
                 crossStart={crossStart}
                 onNicheCrossTap={handleNicheCrossTap}
+                nicheInside={nicheInside}
+                insidePts={insidePts}
+                onNicheInsideTap={handleNicheInsideTap}
                 onUndo={handleUndo}
                 onRedo={handleRedo}
                 canUndo={undoStack.length > 0}
@@ -553,6 +588,10 @@ const RoomEditor: React.FC = () => {
                 onExpand={setPanelExpanded}
                 onClose={() => setSection(null)}
                 onAddToPriceList={category => { reopenSection.current = section; router.push(`/price-list/${category}/new`); }}
+                onSaveToPriceList={e => {
+                  if (e.kind === 'accessory') { upsertAccessory(e.item); setAccessories(loadAccessories()); }
+                  else { upsertService(e.item); setServices(loadServices()); }
+                }}
               />
             </div>
           )}
@@ -613,8 +652,8 @@ const RoomEditor: React.FC = () => {
               </div>
             )}
 
-            {/* Niche placing bar: which niche (its chip), along a wall or across
-                the room, then the tap(s) on the walls */}
+            {/* Niche placing bar: which niche, along a wall or across the room,
+                then the tap(s) on the walls */}
             {placingNiche && (
               <div style={{
                 marginBottom: 12, padding: '10px 14px',
@@ -622,44 +661,53 @@ const RoomEditor: React.FC = () => {
                 borderRadius: 14,
                 border: '1px solid rgba(0,131,143,0.35)',
               }}>
-              {niches.length > 1 && (
-                <div className="niche-types">
-                  {niches.filter(n => n.unit === 'perimeter').map(n => (
-                    <button key={n.id} className={`niche-types__chip${n.id === placingNiche.id ? ' niche-types__chip--on' : ''}`} onClick={() => setPlacingNiche(n)}>
-                      {n.title}
-                      <small>{n.price.toLocaleString('ru')} ₽/{t('unit.m')}</small>
-                    </button>
-                  ))}
-                  {niches.filter(n => n.unit === 'pcs').map(n => (
-                    <button key={n.id} className="niche-types__chip niche-types__chip--piece" onClick={() => addNichePiece(n)}>
-                      + {n.title}
-                      <small>{n.price.toLocaleString('ru')} ₽/{t('unit.pcs')}</small>
+              {/* which niche is being placed — picked in the panel's «What to add», so just named here */}
+              <div className="niche-picked">
+                <b>{placingNiche.title}</b>
+                <small>{placingNiche.price.toLocaleString('ru')} ₽/{t('unit.m')}</small>
+                <button className="niche-picked__close" onClick={handleCancelPlacingNiche} aria-label={t('sp.close')}>
+                  <IonIcon icon={closeOutline} />
+                </button>
+              </div>
+              {/* what to do, above the choice it refers to */}
+              <div className="niche-hint">
+                {nicheInside === 'points' ? t('nc.pointsHint')
+                  : nicheInside ? t('nc.insideTap')
+                  : !nicheCross ? t('re.nicheTapWall') : !crossStart ? t('nc.crossFirst') : t('nc.crossSecond')}
+              </div>
+              <div className="niche-modes">
+                <button className={`niche-modes__btn${!nicheCross && !nicheInside ? ' niche-modes__btn--on' : ''}`} onClick={() => setNicheMode('along')}>
+                  {t('nc.modeAlong')}
+                </button>
+                <button className={`niche-modes__btn${nicheCross ? ' niche-modes__btn--on' : ''}`} onClick={() => setNicheMode('across')}>
+                  {t('nc.modeAcross')}
+                </button>
+                <button className={`niche-modes__btn${nicheInside ? ' niche-modes__btn--on' : ''}`} onClick={() => setNicheMode(nicheInside ?? 'circle')}>
+                  {t('nc.modeInside')}
+                </button>
+              </div>
+              {/* inside the room: which shape — then a tap on the drawing */}
+              {nicheInside && (
+                <div className="niche-shapes">
+                  {(['circle', 'rect', 'points'] as const).map(sh => (
+                    <button key={sh} className={`niche-shapes__btn${nicheInside === sh ? ' niche-shapes__btn--on' : ''}`} onClick={() => setNicheMode(sh)}>
+                      <ShapeMark shape={sh} />
+                      {t(`nc.shape_${sh}`)}
                     </button>
                   ))}
                 </div>
               )}
-              <div className="niche-modes">
-                <button className={`niche-modes__btn${!nicheCross ? ' niche-modes__btn--on' : ''}`} onClick={() => { setNicheCross(false); setCrossStart(null); }}>
-                  {t('nc.modeAlong')}
-                </button>
-                <button className={`niche-modes__btn${nicheCross ? ' niche-modes__btn--on' : ''}`} onClick={() => setNicheCross(true)}>
-                  {t('nc.modeAcross')}
-                </button>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ flex: 1, fontSize: 13, color: 'rgba(255,255,255,0.7)' }}>
-                  {!nicheCross ? t('re.nicheTapWall') : !crossStart ? t('nc.crossFirst') : t('nc.crossSecond')}
-                </span>
-                <button
-                  onClick={handleCancelPlacingNiche}
-                  style={{
-                    background: 'none', border: 'none', padding: 4,
-                    cursor: 'pointer', color: 'rgba(255,255,255,0.35)', flexShrink: 0,
-                  }}
-                >
-                  <IonIcon icon={closeOutline} style={{ fontSize: 20, display: 'block' }} />
-                </button>
-              </div>
+              {/* always there while drawing by points, so the bar (and the drawing above it) doesn't jump on the first tap */}
+              {nicheInside === 'points' && (
+                <div className="niche-shapes">
+                  <button className="niche-shapes__btn niche-shapes__btn--row" disabled={!insidePts.length} onClick={() => setInsidePts(ps => ps.slice(0, -1))}>
+                    ↶ {t('nc.pointBack')}
+                  </button>
+                  <button className="niche-shapes__btn niche-shapes__btn--row niche-shapes__btn--go" disabled={insidePts.length < 3} onClick={closeContour}>
+                    {t('nc.closeContour')}
+                  </button>
+                </div>
+              )}
               </div>
             )}
 

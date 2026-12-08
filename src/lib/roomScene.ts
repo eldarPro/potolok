@@ -7,6 +7,7 @@
 // Loaded lazily (dynamic import) — three.js is heavy and only this screen needs it.
 
 import { crossLine, crossWidthCm, nicheShape } from './nicheGeometry';
+import { insideContour } from './nicheInside';
 import * as THREE from 'three';
 import { Room, LightingType } from '../types';
 import { Point, tessellateRoom, pointInPolygon, pxToMeters, GRID_SIZE, CM_PER_GRID } from './geometry';
@@ -237,6 +238,7 @@ export async function renderRoomScene(room: Room, opts: RoomSceneOptions = {}): 
   const nicheMat = new THREE.MeshBasicMaterial({ color: '#3a3836', side: THREE.DoubleSide });
   for (const n of room.selectedNiches) {
     if (n.kind === 'path' && n.points.length >= 2) scene.add(ceilingBand(n.points.map(toM), 0.15, H - 0.004, nicheMat));
+    if (n.kind === 'inside') scene.add(ceilingBand(insideContour(n).map(toM), 0.15, H - 0.004, nicheMat));
     if (n.kind === 'cross') {
       const line = crossLine(room, n);
       if (line) scene.add(ceilingBand(line.map(toM), crossWidthCm(n) / 100, H - 0.004, nicheMat));

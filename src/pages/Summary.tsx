@@ -7,7 +7,7 @@ import {
 } from '@ionic/react';
 import { chevronBackOutline, downloadOutline, shareSocialOutline, createOutline, lockClosedOutline, chevronDownOutline } from 'ionicons/icons';
 import { useLocation, useParams } from 'react-router-dom';
-import { getProject, saveProjectPricing } from '../lib/storage';
+import { getProject, loadMasterProfile, saveProjectPricing } from '../lib/storage';
 import { Project } from '../types';
 import {
   EstimateItem, EstimateSide, ItemPrices, changedFor, lineTotal, projectEstimate, roomCorners, roomsUsing, withPrices,
@@ -82,11 +82,11 @@ const Summary: React.FC = () => {
   const { requirePaid } = useBilling();
   const handlePDF = async () => {
     if (!requirePaid('pdf')) return;
-    savePdf(await buildEstimatePdf(project, est, side, t), pdfFileName, pdfTitle);
+    savePdf(await buildEstimatePdf(project, est, side, t, loadMasterProfile()), pdfFileName, pdfTitle);
   };
   const handleShare = async () => {
     if (!requirePaid('pdf')) return;
-    sharePdf(await buildEstimatePdf(project, est, side, t), pdfFileName, pdfTitle);
+    sharePdf(await buildEstimatePdf(project, est, side, t, loadMasterProfile()), pdfFileName, pdfTitle);
   };
 
   const openPrices = () => router.push(`/project/${id}/prices${worker ? '?side=worker' : ''}`, 'forward', 'push');

@@ -1,4 +1,5 @@
 import { Room, RoomNicheCross, RoomNicheElement, RoomNicheWall, WallPoint } from '../types';
+import { insideMetrics } from './nicheInside';
 import { Point, dist, pxToCm, pointInPolygon, pathTurns } from './geometry';
 
 // Niches set against the walls (RoomNicheWall) are stored as cm along a chain
@@ -242,16 +243,17 @@ export function squareCmOn(pts: Point[], edge: number, from: WallPoint): number 
   return Math.max(0, Math.min(1, t)) * wallLengthCm(pts, edge);
 }
 
-/** Length, turns and end caps of any drawn niche; null for one counted in pieces or one that no longer fits */
-export function nicheMetrics(room: Room, n: RoomNicheElement): { lengthM: number; turns: number; caps: number } | null {
+/** Length (and how much of it is curved), turns and end caps of any drawn niche; null for one counted in pieces or one that no longer fits */
+export function nicheMetrics(room: Room, n: RoomNicheElement): { lengthM: number; curveM: number; turns: number; caps: number } | null {
   if (n.kind === 'count') return null;
-  if (n.kind === 'path') return { lengthM: n.lengthM, turns: pathTurns(n.points), caps: n.caps ?? 0 };
+  if (n.kind === 'path') return { lengthM: n.lengthM, curveM: 0, turns: pathTurns(n.points), caps: n.caps ?? 0 };
+  if (n.kind === 'inside') return insideMetrics(n);
   if (n.kind === 'cross') {
     const line = crossLine(room, n);
-    return line ? { lengthM: pxToCm(dist(line[0], line[1])) / 100, turns: 0, caps: 0 } : null;
+    return line ? { lengthM: pxToCm(dist(line[0], line[1])) / 100, curveM: 0, turns: 0, caps: 0 } : null;
   }
   const s = nicheShape(room, n);
-  return s ? { lengthM: s.lengthM, turns: s.turns, caps: +s.freeStart + +s.freeEnd } : null;
+  return s ? { lengthM: s.lengthM, curveM: 0, turns: s.turns, caps: +s.freeStart + +s.freeEnd } : null;
 }
 
 /** Outline paths of all drawn niches, for the fabric corner count */

@@ -20,7 +20,7 @@ import { StatusTab, byStatusTab, countByStatus, statusOf } from '../lib/projectS
 import { DEFAULT_FILTERS, ProjectFilters, activeFilterCount, filterProjects, projectDate } from '../lib/projectFilter';
 import AdvanceSheet from '../components/AdvanceSheet';
 import ClientSheet from '../components/ClientSheet';
-import TrialBanner from '../components/TrialBanner';
+import TrialBanner, { useTrialBannerVisible } from '../components/TrialBanner';
 import { advanceOf, remainingAfter } from '../lib/advance';
 import { useT } from '../lib/i18n';
 import './ProjectList.css';
@@ -77,6 +77,7 @@ const ClientAvatar: React.FC<{ name: string }> = ({ name }) => {
 
 const ProjectList: React.FC = () => {
   const { t, lang } = useT();
+  const trialShown = useTrialBannerVisible();
   const [projects, setProjects] = useState<Project[]>([]);
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -223,7 +224,9 @@ const ProjectList: React.FC = () => {
       <IonContent className="project-list-content">
         {projects.length === 0 ? (
           <>
-          <TrialBanner className="project-list-trial" />
+          {trialShown && (
+            <div className="blue-hero project-list-trial-hero project-list-trial-hero--empty"><TrialBanner /></div>
+          )}
           <div className="project-list-empty">
             <div className="empty-state">
               <div className="empty-state__icon-wrap">
@@ -241,10 +244,9 @@ const ProjectList: React.FC = () => {
           </>
         ) : (
           <>
-            <div className="blue-hero" />
+            <div className="blue-hero project-list-trial-hero"><TrialBanner /></div>
 
             <div className="card-list project-list-cards blue-hero-overlap">
-              <TrialBanner />
               {visible.length === 0 ? (
                 <div className="project-list-no-results card">
                   <IonIcon icon={filterCount > 0 ? optionsOutline : searchOutline} />

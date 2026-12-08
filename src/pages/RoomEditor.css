@@ -67,51 +67,48 @@
   background: rgba(255, 255, 255, 0.08);
 }
 
-/* ── Niche placing bar: one chip per niche of the price list ── */
-.niche-types {
+/* ── Niche placing bar: the niche picked in the panel, named small ── */
+.niche-picked {
   display: flex;
+  align-items: baseline;
   gap: 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  margin: 0 -14px 10px;
-  padding: 0 14px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: #80deea;
+  min-width: 0;
 }
 
-.niche-types__chip {
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 7px 12px;
-  border-radius: 12px;
-  border: 1.5px solid rgba(0, 172, 193, 0.4);
-  background: rgba(255, 255, 255, 0.05);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 700;
+.niche-picked b {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.niche-picked small {
+  flex: 1;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.45);
+  white-space: nowrap;
+}
+
+.niche-picked__close {
+  align-self: center;
+  flex-shrink: 0;
+  margin: -6px -6px -6px 0;
+  padding: 6px;
+  border: none;
+  background: none;
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 20px;
+  display: flex;
   cursor: pointer;
 }
 
-.niche-types__chip small {
-  font-size: 11px;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.5);
-}
-
-.niche-types__chip--on {
-  background: #00ACC1;
-  border-color: #00ACC1;
-  color: #04181b;
-}
-
-.niche-types__chip--on small {
-  color: rgba(4, 24, 27, 0.7);
-}
-
-.niche-types__chip--piece {
-  border-style: dashed;
+.niche-hint {
+  margin-bottom: 10px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.75);
 }
 
 /* ── Niche placing bar: along a wall / across the room ── */
@@ -207,7 +204,6 @@
   .room-editor-panel .spanel__head--section .spanel__icon,
   .room-editor-panel .spanel__head--section .spanel__name { display: none; }
   .room-editor-panel .spanel__head--section .spanel__total,
-  .room-editor-panel .spanel__head--section .spanel__add { margin-right: auto; }
   .room-editor-panel .spanel__close { margin-left: auto; }
   .room-editor-placement { grid-column: 1; grid-row: 2; align-self: end; }
   .room-editor-body > .ecard {
@@ -216,3 +212,52 @@
     width: min(640px, calc(100% - clamp(380px, 28vw, 400px) - 48px));
   }
 }
+
+/* the choice is the bar's last row now */
+.niche-modes:last-child { margin-bottom: 0; }
+
+/* ── Niche placing bar: shape of a niche inside the room ── */
+.niche-shapes {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.niche-shapes:last-child { margin-bottom: 0; }
+
+.niche-shapes__btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 7px 2px 6px;
+  border: none;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.niche-shapes__btn--on {
+  background: rgba(0, 172, 193, 0.22);
+  color: #4dd0e1;
+  box-shadow: inset 0 0 0 1.5px #00acc1;
+}
+
+.niche-shapes__btn--row {
+  flex-direction: row;
+  justify-content: center;
+  padding: 10px 4px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.niche-shapes__btn--go {
+  background: rgba(0, 172, 193, 0.9);
+  color: #04181b;
+}
+.niche-shapes__btn:disabled { opacity: 0.4; }

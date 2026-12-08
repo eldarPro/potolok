@@ -1,6 +1,7 @@
 import jsPDF from 'jspdf';
 import { accessLine } from './clientContact';
-import { Project } from '../types';
+import { MasterProfile, Project } from '../types';
+import { letterhead } from './letterhead';
 import { advanceOf, fmtAdvanceDate, remainingAfter } from './advance';
 import { EstimateSide, ProjectEstimate, lineTotal, roomCorners } from './pricing';
 import { fmtRub, itemTitle, lineCalc, sectionedItems } from './estimateFormat';
@@ -38,9 +39,12 @@ const MARGIN = 15;
 const BOTTOM = 282;
 const GREY: [number, number, number] = [110, 116, 128];
 const BLACK: [number, number, number] = [17, 24, 39];
+const DARK: [number, number, number] = [55, 65, 81];
+const BRAND: [number, number, number] = [30, 136, 229];
+const LOGO = 16;
 
-/** The client estimate or the crew work order as an A4 PDF */
-export async function buildEstimatePdf(project: Project, est: ProjectEstimate, side: EstimateSide, t: T): Promise<jsPDF> {
+/** The client estimate or the crew work order as an A4 PDF; the client one opens with the master's letterhead */
+export async function buildEstimatePdf(project: Project, est: ProjectEstimate, side: EstimateSide, t: T, master?: MasterProfile): Promise<jsPDF> {
   const f = await loadPdfFonts();
   const doc = new jsPDF('p', 'mm', 'a4');
   doc.addFileToVFS('NotoSans-Regular.ttf', f.regular);
@@ -65,6 +69,28 @@ export async function buildEstimatePdf(project: Project, est: ProjectEstimate, s
     right(amount, y);
     y += size >= 14 ? 8 : 6;
   };
+
+  // letterhead: a brand band, the logo, the company or master, how to reach them
+  const head = side === 'client' && master ? letterhead(master) : null;
+  if (head) {
+    doc.setFillColor(...BRAND);
+    doc.rect(0, 0, W, 3, 'F');
+    const top = 12;
+    let x = MARGIN;
+    if (head.logo) {
+      try {
+        doc.addImage(head.logo, head.logo.startsWith('data:image/png') ? 'PNG' : 'JPEG', MARGIN, top, LOGO, LOGO);
+        x = MARGIN + LOGO + 5;
+      } catch { /* a broken image must not cost the estimate */ }
+    }
+    let ty = top + (head.lines.length ? 5 : 9.5);
+    font(13, true);
+    doc.text(head.title, x, ty);
+    font(9.5, false, DARK);
+    for (const l of head.lines) { ty += 4.8; doc.text(l, x, ty); }
+    y = Math.max(head.logo ? top + LOGO : 0, ty) + 5;
+    rule(); y += 9;
+  }
 
   font(18, true);
   doc.text(t(side === 'client' ? 'pdf.title' : 'pdf.workerTitle'), MARGIN, y); y += 10;

@@ -3,6 +3,7 @@ import { uuid } from './uuid';
 import { refreshLooks } from './catalogSync';
 import { CM_PER_GRID } from './geometry';
 import { notifyChanged } from './dataEvents';
+import { linkNicheLights, syncNicheLights } from './nicheLight';
 
 const KEY = 'ceiling_projects';
 
@@ -40,7 +41,9 @@ export function loadProjects(): Project[] {
     const fabrics = loadFabrics(), lightings = loadLightings(), profiles = loadProfiles();
     return projects.map((p: any) => ({
       ...p,
-      rooms: (p.rooms ?? []).map((r: any) => refreshLooks(migrateRoomScale(r), fabrics, lightings, profiles)),
+      // strips added in a niche before they were tied to it get tied now
+      rooms: (p.rooms ?? []).map((r: any) =>
+        syncNicheLights(linkNicheLights(refreshLooks(migrateRoomScale(r), fabrics, lightings, profiles)))),
     }));
   } catch {
     return [];

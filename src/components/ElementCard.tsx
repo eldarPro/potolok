@@ -3,12 +3,12 @@ import { IonIcon } from '@ionic/react';
 import {
   closeOutline, checkmarkOutline, chevronBackOutline, chevronForwardOutline, removeOutline, gitCommitOutline, resizeOutline, bulbOutline,
   analyticsOutline, albumsOutline, layersOutline, cutOutline,
-  trashOutline, listOutline,
-  arrowBackOutline, arrowForwardOutline, arrowUpOutline, arrowDownOutline, sunnyOutline,
+  trashOutline, listOutline, copyOutline, gitNetworkOutline,
+  arrowBackOutline, arrowForwardOutline, arrowUpOutline, arrowDownOutline,
 } from 'ionicons/icons';
 import {
-  Room, CatalogItem, LightingCatalogItem, NicheItem, ProjectPricing, RoomLightingPath,
-  RoomNichePath, RoomNicheElement, RoomNicheWall, RoomNicheCross,
+  Room, CatalogItem, LightingCatalogItem, NicheItem, ProjectPricing,
+  RoomNichePath, RoomNicheElement, RoomNicheWall, RoomNicheCross, RoomNicheInside,
 } from '../types';
 import { CanvasSelection } from './CeilingCanvas';
 import { NumInput, useNumPadActive, useNumPadHeight } from './NumPad';
@@ -17,13 +17,16 @@ import { edgeLabel, edgeLengthM, vertexLabels, countRealCorners, nicheFreeEnds }
 import { pickFrame, frameCoords } from '../lib/lightScales';
 import { hasCornice, nicheCapId, nicheCost, NicheCostPart } from '../lib/pricing';
 import { nicheMetrics, nicheShape, nicheSpan, crossLine, crossCorners, crossWidthCm, wallLengthCm } from '../lib/nicheGeometry';
+import {
+  insideSizes, setInsideSizes, gapWalls, wallGapCm, setWallGap, centreInside, turnInside, insideFits, copyInside,
+} from '../lib/nicheInside';
 import { setNicheSizes, changeNicheWalls, setCrossEnd, DEPTH_OPTIONS, clampDepth } from '../lib/nicheEdit';
 import { diagonalCm, diagonalKey, shapeDiagonals, reshapeByDiagonals, diagonalRangeCm } from '../lib/diagonals';
 import {
   reshapedRoom, resizedPoints, wallCm, roundEdge, bendEdge, setWallProfile,
   deleteVertex, cornerAngle, squareCorner, cornerPointsAtAngle, nudgeVertex, nudgeLight,
 } from '../lib/roomEdit';
-import { uuid } from '../lib/uuid';
+import { nicheLight, nicheStripLine, setNicheLight, setNicheLightLength, defaultStrip } from '../lib/nicheLight';
 import { useT } from '../lib/i18n';
 import { LightIcon } from './LightMarks';
 import { wallArcIcon, wallLineIcon } from '../lib/icons';
@@ -76,7 +79,9 @@ const ElementCard: React.FC<Props> = props => {
   const inputRef = useRef<HTMLInputElement>(null);
   // Typed size (wall length / diagonal), null while showing the drawing's value
   const [draft, setDraft] = useState<string | null>(null);
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const committed = useRef<string | null>(null);
+  // which list is open: the element's own type, or the strip in a niche
+  const [pickerOpen, setPickerOpen] = useState<'main' | 'strip' | null>(null);
 
   // Typing a size: the card rides up on the number pad (it lies over the screen, nothing
   // is resized) and shows just the sizes; the canvas keeps the element clear of both
@@ -140,9 +145,10 @@ const ElementCard: React.FC<Props> = props => {
     </button>
   );
 
-  /** Size field: − [value] + ✓ — typing doesn't touch the drawing until ✓ / Enter.
-   *  Instant: no ✓ — − / + and every valid number typed go straight onto the
-   *  drawing; `valid` says which numbers can be applied */
+  /** Size field: − [value] + — − / + go straight onto the drawing; a number
+   *  typed in goes on when the pad's «Done» is pressed or the field is left
+   *  (one that can't be applied stays in the field, red).
+   *  Instant: every valid number typed goes on at once; `valid` says which can */
   const sizeField = (
     current: number, apply: (cm: number) => void, error: boolean, step = true, unit = t('re.cm'), decimals = 0,
     instant?: { valid: (v: number) => boolean },
@@ -150,15 +156,22 @@ const ElementCard: React.FC<Props> = props => {
     const k = 10 ** decimals;
     const typed = draft == null ? current : Math.round(parseFloat(draft) * k) / k;
     const dirty = draft != null && typed > 0 && typed !== current;
-    const commit = () => { if (dirty && !error) { apply(typed); setDraft(null); inputRef.current?.blur(); } };
+    // «Done» and leaving the field can both fire for one entry — apply it once
+    const commit = () => {
+      if (!dirty) { setDraft(null); return; }
+      if (error || committed.current === draft) return;
+      committed.current = draft;
+      apply(typed);
+      setDraft(null);
+    };
     const bump = (d: number) => {
       const v = Math.max(1, Math.round(((typed > 0 ? typed : current) + d) * k) / k);
-      if (!instant) { setDraft(String(v)); return; }
       setDraft(null);
-      if (instant.valid(v)) apply(v);
+      if (!instant || instant.valid(v)) apply(v);
     };
     const type = (text: string) => {
       setDraft(text);
+      committed.current = null;
       const v = Math.round(parseFloat(text) * k) / k;
       if (instant && v > 0 && v !== current && instant.valid(v)) apply(v);
     };
@@ -172,18 +185,13 @@ const ElementCard: React.FC<Props> = props => {
             label={unit === '°' ? t('ec.angle') : `${t('ec.length')}, ${unit}`}
             value={draft ?? String(current)}
             onChange={type}
-            onBlur={() => { if (instant) setDraft(null); }}
+            onBlur={() => { if (instant) setDraft(null); else commit(); }}
             onEnter={() => { if (instant) setDraft(null); else commit(); }}
             onEscape={() => setDraft(null)}
           />
           <span className="ecard__unit">{unit}</span>
         </label>
         {step && <button className="ecard__btn" onClick={() => bump(1)}>+</button>}
-        {!instant && (
-          <button className="ecard__btn ecard__btn--primary" disabled={!dirty || error} onClick={commit}>
-            <IonIcon icon={checkmarkOutline} />
-          </button>
-        )}
       </div>
     );
   };
@@ -192,7 +200,7 @@ const ElementCard: React.FC<Props> = props => {
   const selectRow = (label: string, mark: React.ReactNode, title: string, price: string) => (
     <>
       <div className="ecard__label">{label}</div>
-      <button className="ecard__select" onClick={() => setPickerOpen(true)}>
+      <button className="ecard__select" onClick={() => setPickerOpen('main')}>
         {mark}
         <span className="ecard__select-title">{title}</span>
         {price && <span className="ecard__select-price">{price}</span>}
@@ -206,6 +214,7 @@ const ElementCard: React.FC<Props> = props => {
 
   let body: React.ReactNode = null;
   let pick: PickSpec | null = null;
+  let stripPick: PickSpec | null = null;
 
   // ═══ Wall ═══
   if (selection.kind === 'wall') {
@@ -391,14 +400,15 @@ const ElementCard: React.FC<Props> = props => {
     const path = el.kind === 'path' ? el : null;
     const wall = el.kind === 'wall' ? el : null;
     const cross = el.kind === 'cross' ? el : null;
-    const m = nicheMetrics(room, el) ?? { lengthM: 0, turns: 0, caps: 0 };
+    const inside = el.kind === 'inside' ? el : null;
+    const m = nicheMetrics(room, el) ?? { lengthM: 0, curveM: 0, turns: 0, caps: 0 };
     const lengthM = m.lengthM;
     const nc = el.niche;
     const same = props.niches.filter(x => x.unit === 'perimeter');
     const remove = () => onChange({ selectedNiches: (room.selectedNiches ?? []).filter(e => e.id !== el.id) });
     const replace = (next: RoomNicheElement) =>
       onChange({ selectedNiches: (room.selectedNiches ?? []).map(e => e.id === el.id ? next : e) });
-    const patch = (p: Partial<Omit<RoomNichePath, 'kind'> & Omit<RoomNicheWall, 'kind'> & Omit<RoomNicheCross, 'kind'>>) => replace({ ...el, ...p } as RoomNicheElement);
+    const patch = (p: Partial<Omit<RoomNichePath, 'kind' | 'points'> & Omit<RoomNicheWall, 'kind'> & Omit<RoomNicheCross, 'kind'> & Omit<RoomNicheInside, 'kind' | 'points'>>) => replace({ ...el, ...p } as RoomNicheElement);
     const freeEnds = path ? nicheFreeEnds(pts, path.points).filter(Boolean).length : 0;
     const cornice = hasCornice(el);
     const cost = nicheCost(room, el, pricing);
@@ -407,30 +417,43 @@ const ElementCard: React.FC<Props> = props => {
       p.part === 'length' ? `${p.qty.toFixed(2)} ${t('unit.m')} × ${p.rate} ₽`
       : p.part === 'corners' ? `${p.qty} ${t('sum.cornersShort')} × ${p.rate} ₽`
       : p.part === 'caps' ? `${p.qty} ${t('nc.capsShort')} × ${p.rate} ₽`
+      : p.part === 'curve' ? `${t('nc.curve')} ${p.qty.toFixed(2)} ${t('unit.m')} × ${p.rate} ₽`
       : `${t('nc.cornice')} ${p.qty.toFixed(2)} ${t('unit.m')} × ${p.rate} ₽`;
-    // LED strip along the canvas edge of the niche (the line of a niche drawn by points)
-    const lightPts = path ? path.points : wall ? nicheShape(room, wall)?.inner ?? null : cross ? crossLine(room, cross) : null;
-    const addLight = () => {
-      if (!lightPts) return;
-      const key = JSON.stringify(lightPts);
-      const existing = (room.lighting ?? []).find(l => l.kind === 'path' && JSON.stringify(l.points) === key);
-      if (existing) { onSelect({ kind: 'light', id: existing.id }); return; }
-      const strips = props.lightings.filter(l => l.placement === 'path');
-      const strip = strips.find(l => l.type === 'strip') ?? strips[0];
-      if (!strip) { props.onToast(t('nc.noStrip')); return; }
-      const light: RoomLightingPath = {
-        id: uuid(), kind: 'path', catalogItemId: strip.id, catalogItem: { ...strip },
-        points: lightPts.map(p => ({ x: p.x, y: p.y })), lengthM,
-      };
-      onChange({ lighting: [...(room.lighting ?? []), light] });
-      onSelect({ kind: 'light', id: light.id });
+    // LED strip in the niche: tied to it, so it follows the niche's line and length
+    const light = nicheLight(room, el.id);
+    const canLight = el.kind !== 'count' && nicheStripLine(room, el) != null;
+    // one place for the light in the niche: «none» or any line light of the price list
+    const strips = props.lightings.filter(l => l.placement === 'path');
+    const stripMark = (l: LightingCatalogItem) => <span className="ecard__symbol"><LightIcon type={l.type} color={l.color} size={20} /></span>;
+    const pickLight = (id: string | null) => {
+      const l = id ? strips.find(x => x.id === id) : null;
+      if (!l) { onChange({ lighting: setNicheLight(room, el, null).lighting }); return; }
+      if (light) onChange({ lighting: (room.lighting ?? []).map(e => e.id === light.id ? { ...e, catalogItemId: l.id, catalogItem: { ...l } } : e) });
+      else onChange({ lighting: setNicheLight(room, el, l).lighting });
     };
+    stripPick = {
+      title: t('nc.lightIn'),
+      sub: `${(light?.lengthM ?? lengthM).toFixed(2)} ${t('unit.m')}`,
+      options: strips.map(l => ({
+        id: l.id, title: l.title, mark: stripMark(l),
+        price: `${priceOf(l)} ₽/${t('unit.m')}`, total: `≈ ${rub(priceOf(l) * (light?.lengthM ?? lengthM))}`,
+      })),
+      selectedId: light?.catalogItemId ?? null,
+      noneLabel: t('nc.noLight'),
+      onPick: pickLight,
+    };
+    const openLightPicker = () => {
+      if (!strips.length && !light) { props.onToast(t('nc.noStrip')); return; }
+      setPickerOpen('strip');
+    };
+    const lightCost = light ? priceOf(light.catalogItem) * light.lengthM : 0;
     const n = pts.length;
     const chainName = wall ? `${labels[wall.edges[0]]}–${labels[(wall.edges[wall.edges.length - 1] + 1) % n]}` : '';
     const wallName = (e: number) => `${labels[e]}–${labels[(e + 1) % n]}`;
     const sub = [
       wall ? `${t('mat.wall')} ${chainName}` : null,
       cross ? t('nc.acrossFrom', { a: wallName(cross.a.edge), b: wallName(cross.b.edge) }) : null,
+      inside ? `${t(inside.shape === 'points' ? 'nc.contour' : `nc.shape_${inside.shape}`)} ${t('nc.inside')}` : null,
       `${lengthM.toFixed(2)} ${t('unit.m')}`,
       m.caps ? `${m.caps} ${t('nc.capsShort')}` : null,
       m.turns ? `${m.turns} ${t('sum.cornersShort')}` : null,
@@ -482,6 +505,39 @@ const ElementCard: React.FC<Props> = props => {
           </div>
         </div>
         <div className="ecard__hint">{t('nc.crossHint', { n: crossCorners(room, cross) })}</div>
+      </>;
+    }
+    if (inside) {
+      // what a tape measure gives: its sizes and its gaps to two walls (to its edge)
+      const put = (next: RoomNicheInside) => { if (insideFits(room, next)) replace(next); else props.onToast(t('nc.noFit')); };
+      const size = insideSizes(inside);
+      const gaps = gapWalls(room, inside);
+      placement = <>
+        <div className={`ecard__nums${inside.shape === 'rect' ? ' ecard__nums--two' : ''}`}>
+          {inside.shape === 'circle' && (
+            <NumField label={t('nc.diameter')} value={size.d} accent onCommit={v => put(setInsideSizes(inside, { d: v }))} />
+          )}
+          {inside.shape === 'rect' && <>
+            <NumField label={t('ec.length')} value={size.length} accent onCommit={v => put(setInsideSizes(inside, { length: v }))} />
+            <NumField label={t('nc.width')} value={size.width} accent onCommit={v => put(setInsideSizes(inside, { width: v }))} />
+          </>}
+          {inside.shape !== 'rect' && gaps.map(e => (
+            <NumField key={e} label={t('nc.fromWall', { w: wallName(e) })} value={wallGapCm(room, inside, e)} onCommit={v => put(setWallGap(room, inside, e, v))} />
+          ))}
+        </div>
+        {inside.shape === 'rect' && (
+          <div className="ecard__nums ecard__nums--two ecard__nums--next">
+            {gaps.map(e => (
+              <NumField key={e} label={t('nc.fromWall', { w: wallName(e) })} value={wallGapCm(room, inside, e)} onCommit={v => put(setWallGap(room, inside, e, v))} />
+            ))}
+          </div>
+        )}
+        <div className="ecard__chips ecard__chips--acts">
+          <button className="ecard__chip" onClick={() => put(centreInside(room, inside))}>{t('nc.toCentre')}</button>
+          {inside.shape === 'rect' && <button className="ecard__chip" onClick={() => put(turnInside(inside))}>{t('nc.turn')}</button>}
+        </div>
+        {inside.shape === 'points' && <div className="ecard__hint">{t('nc.pointsEdit')}</div>}
+        <div className="ecard__hint">{t('nc.insideHint', { n: m.turns })}</div>
       </>;
     }
     if (wall) {
@@ -548,12 +604,50 @@ const ElementCard: React.FC<Props> = props => {
           <span className="ecard__toggle-knob" />
         </button>
       )}
-      <div className="ecard__price">
-        <span>{cost.parts.map(partText).join(' + ')}</span>
-        <b>{rub(cost.total)}</b>
-      </div>
+      {canLight && <>
+        <div className="ecard__label">{t('nc.lightIn')}</div>
+        <div className="ecard__light-row">
+          <button className="ecard__select" onClick={openLightPicker}>
+            {light ? stripMark(light.catalogItem) : <span className="ecard__symbol"><LightIcon type="strip" color="#8a8fa8" size={20} /></span>}
+            <span className={`ecard__select-title${light ? '' : ' ecard__select-title--none'}`}>{light ? light.catalogItem.title : t('nc.noLight')}</span>
+            <IonIcon icon={chevronForwardOutline} className="ecard__select-chevron" />
+          </button>
+          {light && (
+            <NumField value={light.lengthM * 100} accent={light.lengthSet}
+              padLabel={t('nc.lightLength', { title: light.catalogItem.title })}
+              onCommit={v => onChange({ lighting: setNicheLightLength(room, light.id, v > 0 ? v / 100 : null).lighting })} />
+          )}
+        </div>
+        {light && (
+          <div className="ecard__hint">
+            {light.lengthSet ? <>
+              {t('nc.lengthByHand')} · <button className="ecard__link" onClick={() => onChange({ lighting: setNicheLightLength(room, light.id, null).lighting })}>{t('nc.stripWhole')}</button>
+            </> : t('nc.stripHint')}
+          </div>
+        )}
+      </>}
+      {light ? (
+        <div className="ecard__price ecard__price--lines">
+          <div><span>{t('nc.nichePart')} · {cost.parts.map(partText).join(' + ')}</span><span>{rub(cost.total)}</span></div>
+          <div><span>{light.catalogItem.title} · {light.lengthM.toFixed(2)} {t('unit.m')} × {priceOf(light.catalogItem)} ₽</span><span>{rub(lightCost)}</span></div>
+          <div className="ecard__price-sum"><span>{t('nc.total')}</span><b>{rub(cost.total + lightCost)}</b></div>
+        </div>
+      ) : (
+        <div className="ecard__price">
+          <span>{cost.parts.map(partText).join(' + ')}</span>
+          <b>{rub(cost.total)}</b>
+        </div>
+      )}
       {actions([
-        { icon: sunnyOutline, label: t('nc.light'), onClick: addLight },
+        ...(inside ? [
+          ...(inside.shape !== 'points' ? [{ icon: gitNetworkOutline, label: t('nc.toPoints'), onClick: () => patch({ shape: 'points' }) }] : []),
+          { icon: copyOutline, label: t('nc.copy'), onClick: () => {
+            const c = copyInside(inside);
+            if (!insideFits(room, c)) { props.onToast(t('nc.noFit')); return; }
+            onChange({ selectedNiches: [...(room.selectedNiches ?? []), c] });
+            onSelect({ kind: 'niche', id: c.id });
+          } },
+        ] : []),
         { icon: trashOutline, label: t('common.delete'), danger: true, onClick: () => { remove(); close(); } },
       ])}
     </>;
@@ -594,7 +688,8 @@ const ElementCard: React.FC<Props> = props => {
     <div className={`ecard${typing ? ' ecard--typing' : ''}`} ref={rootRef}>
       <div className="ecard__handle" />
       {body}
-      {pickerOpen && pick && <PickerSheet spec={pick} onClose={() => setPickerOpen(false)} />}
+      {pickerOpen === 'main' && pick && <PickerSheet spec={pick} onClose={() => setPickerOpen(null)} />}
+      {pickerOpen === 'strip' && stripPick && <PickerSheet spec={stripPick} onClose={() => setPickerOpen(null)} />}
     </div>
   );
 };
@@ -604,7 +699,9 @@ const NumField: React.FC<{
   label?: string; value: number; accent?: boolean; onCommit: (cm: number) => void;
   /** show an empty field with this hint instead of the value (it's picked elsewhere, e.g. by a chip) */
   placeholder?: string;
-}> = ({ label, value, accent, onCommit, placeholder }) => {
+  /** what the number pad says when the field has no label of its own */
+  padLabel?: string;
+}> = ({ label, value, accent, onCommit, placeholder, padLabel }) => {
   const { t } = useT();
   const [draft, setDraft] = useState<string | null>(null);
   const shown = Math.round(value);
@@ -620,7 +717,7 @@ const NumField: React.FC<{
       <label className={`ecard__field${accent ? ' ecard__field--accent' : ''}${draft != null ? ' ecard__field--active' : ''}`}>
         <NumInput
           sticky group="ecard"
-          label={`${label ?? placeholder ?? ''}, ${t('re.cm')}`.replace(/^, /, '')}
+          label={`${label ?? padLabel ?? placeholder ?? ''}, ${t('re.cm')}`.replace(/^, /, '')}
           value={draft ?? (placeholder ? '' : String(shown))}
           placeholder={placeholder}
           onChange={setDraft}

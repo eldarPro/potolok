@@ -20,13 +20,13 @@ type FormState = Omit<NicheItem, 'id'>;
 const empty = (): FormState => ({
   title: '', unit: 'perimeter', price: 0, priceInstall: 0, description: '',
   type: 'curtain', priceCap: 0, priceInstallCap: 0, priceCorner: 0, priceInstallCorner: 0,
-  priceCornice: 0, priceInstallCornice: 0,
+  priceCornice: 0, priceInstallCornice: 0, priceCurve: 0, priceInstallCurve: 0,
 });
 
 const UNITS: NicheUnit[] = ['perimeter', 'pcs'];
 const TYPES: NicheType[] = ['curtain', 'cornice'];
 
-type PriceKey = 'priceCap' | 'priceInstallCap' | 'priceCorner' | 'priceInstallCorner' | 'priceCornice' | 'priceInstallCornice';
+type PriceKey = 'priceCap' | 'priceInstallCap' | 'priceCorner' | 'priceInstallCorner' | 'priceCornice' | 'priceInstallCornice' | 'priceCurve' | 'priceInstallCurve';
 
 const NicheForm: React.FC = () => {
   const { t } = useT();
@@ -55,7 +55,7 @@ const NicheForm: React.FC = () => {
     router.goBack();
   };
 
-  // A niche's add-ons — end caps, corners, the cornice — each with a client
+  // A niche's add-ons — end caps, corners, curved work, the cornice — each with a client
   // price and the installer's pay, as on every price-list item
   const priceGroup = (title: string, hint: string, client: PriceKey, install: PriceKey, unit: string) => (
     <>
@@ -138,6 +138,7 @@ const NicheForm: React.FC = () => {
         {form.unit === 'perimeter' && <>
           {priceGroup(t('nf.capGroup'), t('nf.capHint'), 'priceCap', 'priceInstallCap', t('unit.pcs'))}
           {priceGroup(t('nf.cornerGroup'), t('nf.cornerHint'), 'priceCorner', 'priceInstallCorner', t('unit.pcs'))}
+          {priceGroup(t('nf.curveGroup'), t('nf.curveHint'), 'priceCurve', 'priceInstallCurve', t('unit.m'))}
           {form.type === 'cornice' && priceGroup(t('nf.corniceGroup'), t('nf.corniceHint'), 'priceCornice', 'priceInstallCornice', t('unit.m'))}
         </>}
 

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { IonIcon, IonToggle } from '@ionic/react';
 import {
   resizeOutline, layersOutline, reorderThreeOutline, bulbOutline, albumsOutline, buildOutline, briefcaseOutline,
@@ -22,6 +22,11 @@ import { wallArcIcon, wallLineIcon } from '../lib/icons';
 import { createPortal } from 'react-dom';
 import './SectionPanel.css';
 import { NumInput } from './NumPad';
+import {
+  ACCESSORY_UNITS, CustomDraft, draftOf, editedAccessory, editedService, emptyDraft,
+  newCustomAccessory, newCustomService, offListItems, sameTitle,
+} from '../lib/customItems';
+import { cleanPriceTyping, parsePrice, priceText } from '../lib/priceInput';
 
 export type PanelSection = 'diagonals' | 'fabric' | 'profile' | 'lighting' | 'niche' | 'accessories' | 'services';
 
@@ -70,6 +75,8 @@ interface Props {
   onClose: () => void;
   /** open a new item form of this price-list category (from an empty list) */
   onAddToPriceList: (category: string) => void;
+  /** put a room's own accessory or service into the price list, under its own id */
+  onSaveToPriceList: (entry: { kind: 'accessory'; item: Accessory } | { kind: 'service'; item: AdditionalService }) => void;
 }
 
 /**
@@ -103,12 +110,6 @@ const SectionPanel: React.FC<Props> = props => {
   const meta = META[section];
   const touchY = useRef<number | null>(null);
   const [sub, setSub] = useState<SubPage | null>(null);
-  /** the lighting catalog, opened from «+ Add» — anchored to the button pressed */
-  const [addAt, setAddAt] = useState<DOMRect | null>(null);
-  // lighting keeps the catalog behind a header button, so the body is only what's in the room
-  // (an empty room has its own big «Add light» button in the body instead)
-  const lightCatalog = section === 'lighting' && room.areaSqm > 0 && props.lightings.length > 0;
-  const lightAdd = lightCatalog && (room.lighting?.length ?? 0) > 0;
 
   const total = meta.kind
     ? roomItems(room, pricing).filter(i => i.kind === meta.kind).reduce((s, i) => s + lineTotal(i, 'client'), 0)
@@ -148,11 +149,7 @@ const SectionPanel: React.FC<Props> = props => {
               <IonIcon icon={meta.icon} />
             </span>
             <span className="spanel__name">{t(meta.title)}</span>
-            {lightAdd ? (
-              <button className="spanel__add" onClick={e => setAddAt(e.currentTarget.getBoundingClientRect())}>
-                <IonIcon icon={addOutline} />{t('common.add')}
-              </button>
-            ) : total > 0 && <span className="spanel__total">{rub(total)}</span>}
+            {total > 0 && <span className="spanel__total">{rub(total)}</span>}
             <button className="spanel__close" onClick={onClose} aria-label={t('sp.close')}>
               <IonIcon icon={closeOutline} />
             </button>
@@ -166,15 +163,11 @@ const SectionPanel: React.FC<Props> = props => {
         : section === 'diagonals' ? <DiagonalsBody {...props} />
         : section === 'fabric' ? <FabricBody {...props} />
         : section === 'profile' ? <ProfileBody {...props} />
-        : section === 'lighting' ? <LightingBody {...props} total={total} onAdd={setAddAt} />
+        : section === 'lighting' ? <LightingBody {...props} />
         : section === 'niche' ? <NicheBody {...props} />
         : <CountBody {...props} />}
       </SubPageCtx.Provider>
       </AddToPriceCtx.Provider>
-      {lightCatalog && addAt && (
-        <LightAddMenu anchor={addAt} lightings={props.lightings} pricing={pricing}
-          onPick={props.onPlaceLighting} onClose={() => setAddAt(null)} />
-      )}
     </div>
   );
 };
@@ -541,40 +534,41 @@ const ProfileBody: React.FC<Props> = ({ room, pricing, profiles, onChange, focus
   );
 };
 
-/** The lighting catalog under «+ Add»: picking a type goes straight to placing it on the drawing */
-const LightAddMenu: React.FC<{
-  anchor: DOMRect;
-  lightings: LightingCatalogItem[];
-  pricing?: ProjectPricing;
-  onPick: (item: LightingCatalogItem) => void;
-  onClose: () => void;
-}> = ({ anchor, lightings, pricing, onPick, onClose }) => {
+/** One choice in «What to add» */
+interface AddChoice {
+  id: string;
+  sym: React.ReactNode;
+  title: string;
+  price: string;
+  disabled?: boolean;
+  onPick: () => void;
+}
+
+/** «What to add» under the section's «+ Add …» button: the same list for lights and niches */
+const AddMenu: React.FC<{ anchor: DOMRect; choices: AddChoice[]; onClose: () => void }> = ({ anchor, choices, onClose }) => {
   const { t } = useT();
   const [q, setQ] = useState('');
   const up = anchor.top > window.innerHeight / 2;
   // right edge under the button, but never off either side of the screen
-  const width = Math.min(300, window.innerWidth - 16);
+  const width = Math.min(320, window.innerWidth - 16);
   const pos: React.CSSProperties = {
     width,
     left: Math.min(Math.max(8, anchor.right - width), window.innerWidth - width - 8),
-    maxHeight: (up ? anchor.top : window.innerHeight - anchor.bottom) - 16,
+    maxHeight: Math.min(PICK_MENU_MAX_H, (up ? anchor.top : window.innerHeight - anchor.bottom) - 16),
     ...(up ? { bottom: window.innerHeight - anchor.top + 6 } : { top: anchor.bottom + 6 }),
   };
-  const price = (l: LightingCatalogItem) => pricing?.overrides[l.id]?.price ?? l.price;
   return createPortal(
     <div className="spanel-menu">
       <div className="spanel-menu__backdrop spanel-menu__backdrop--dim" onClick={onClose} />
       <div className="spanel-menu__panel spanel-menu__panel--list" style={pos}>
-        <div className="spanel-menu__title">{t('re.pickLighting')}</div>
-        {lightings.length > SEARCH_FROM && <div className="spanel-menu__search"><Search value={q} onChange={setQ} /></div>}
+        <div className="spanel-menu__title">{t('sp.whatToAdd')}</div>
+        {choices.length > SEARCH_FROM && <div className="spanel-menu__search"><Search value={q} onChange={setQ} /></div>}
         <div className="spanel-menu__scroll">
-          {lightings.filter(l => matches(q, l.title)).map(l => (
-            <button key={l.id} className="spanel-menu__item" onClick={() => { onClose(); onPick(l); }}>
-              <span className="spanel-menu__sym"><LightIcon type={l.type} color={l.color} size={20} /></span>
-              <span className="spanel-menu__label">{l.title}</span>
-              <small className="spanel-menu__price">
-                {rub(price(l))}/{l.placement === 'path' ? t('unit.m') : t('unit.pcs')}
-              </small>
+          {choices.filter(c => matches(q, c.title)).map(c => (
+            <button key={c.id} className="spanel-menu__item" disabled={c.disabled} onClick={() => { onClose(); c.onPick(); }}>
+              <span className="spanel-menu__sym">{c.sym}</span>
+              <span className="spanel-menu__label">{c.title}</span>
+              <small className="spanel-menu__price">{c.price}</small>
             </button>
           ))}
         </div>
@@ -583,6 +577,37 @@ const LightAddMenu: React.FC<{
     document.body,
   );
 };
+
+/** «+ Add light / niche» — the last row of a section's list; opens «What to add» at itself */
+const AddRow: React.FC<{ label: string; choices: AddChoice[] }> = ({ label, choices }) => {
+  const [at, setAt] = useState<DOMRect | null>(null);
+  return (
+    <>
+      <button className="spanel__addrow" onClick={e => setAt(e.currentTarget.getBoundingClientRect())}>
+        <IonIcon icon={addOutline} />{label}
+      </button>
+      {at && <AddMenu anchor={at} choices={choices} onClose={() => setAt(null)} />}
+    </>
+  );
+};
+
+/** A row of what's in the room: tapping it shows it on the drawing; the sum on the right */
+const ItemRow: React.FC<{
+  sym: React.ReactNode; title: string; sub: string; sum: number; on?: boolean;
+  onTap?: () => void; children: React.ReactNode;
+}> = ({ sym, title, sub, sum, on, onTap, children }) => (
+  <div className={`spanel__row spanel__row--has${on ? ' spanel__row--on' : ''}`}>
+    <span className="spanel__sym">{sym}</span>
+    {onTap
+      ? <button className="spanel__grow spanel__plain" onClick={onTap}>{title}<small>{sub}</small></button>
+      : <span className="spanel__grow">{title}<small>{sub}</small></span>}
+    {sum > 0 && <span className="spanel__sum">{rub(sum)}</span>}
+    {children}
+  </div>
+);
+
+const NICHE_COLOR = '#00ACC1';
+const nicheSym = (n: NicheItem) => n.unit === 'pcs' ? '▯' : n.type === 'cornice' ? '▤' : '▭';
 
 /** A wall's profile choice — a popover at the tapped button; at most a fixed height, the list scrolls */
 const ProfilePickMenu: React.FC<{
@@ -668,10 +693,8 @@ const WallMenu: React.FC<{
   );
 };
 
-// ═══ Lighting: only what's in the room — the catalog opens from «+ Add» in the header ═══
-const LightingBody: React.FC<Props & { total: number; onAdd: (anchor: DOMRect) => void }> = ({
-  room, lightings, total, onChange, onAdd, focus, onFocus,
-}) => {
+// ═══ Lighting and niches: what's in the room, then «+ Add …» opening the price list ═══
+const LightingBody: React.FC<Props> = ({ room, lightings, pricing, onChange, onPlaceLighting, focus, onFocus }) => {
   const activeGroup = focus?.kind === 'lightGroup' ? focus.id : null;
   const { t } = useT();
   const confirm = useConfirm();
@@ -685,34 +708,25 @@ const LightingBody: React.FC<Props & { total: number; onAdd: (anchor: DOMRect) =
     const g = groups.find(x => x.item.id === e.catalogItemId);
     if (g) g.els.push(e); else groups.push({ item: e.catalogItem, els: [e] });
   }
+  const price = (l: LightingCatalogItem) => pricing?.overrides[l.id]?.price ?? l.price;
+  const qty = (g: { item: LightingCatalogItem; els: RoomLightingElement[] }) => g.item.placement === 'path'
+    ? g.els.reduce((s, e) => s + (e.kind === 'path' ? e.lengthM : 0), 0) : g.els.length;
   const amount = (g: { item: LightingCatalogItem; els: RoomLightingElement[] }) => g.item.placement === 'path'
-    ? `${g.els.reduce((s, e) => s + (e.kind === 'path' ? e.lengthM : 0), 0).toFixed(2)} ${t('unit.m')}`
-    : `${g.els.length} ${t('unit.pcs')}`;
-
-  if (els.length === 0) return (
-    <div className="spanel__body">
-      <div className="spanel__empty">
-        <b>{t('sp.noLights')}</b><span>{t('qa.pickToPlace')}</span>
-        <button className="spanel__empty-btn spanel__empty-btn--accent" onClick={e => onAdd(e.currentTarget.getBoundingClientRect())}>
-          <IonIcon icon={addOutline} />{t('sp.addLight')}
-        </button>
-      </div>
-    </div>
-  );
+    ? `${qty(g).toFixed(2)} ${t('unit.m')}` : `${qty(g)} ${t('unit.pcs')}`;
+  const choices: AddChoice[] = lightings.map(l => ({
+    id: l.id, sym: <LightIcon type={l.type} color={l.color} size={20} />, title: l.title,
+    price: `${rub(price(l))}/${l.placement === 'path' ? t('unit.m') : t('unit.pcs')}`,
+    onPick: () => onPlaceLighting(l),
+  }));
 
   return (
     <div className="spanel__body">
-      <div className="spanel__sub spanel__sub--bar">
-        <span>{t('sp.inRoom')}</span>
-        {total > 0 && <b>{rub(total)}</b>}
-      </div>
+      {groups.length === 0 && <div className="spanel__empty"><b>{t('sp.noLights')}</b><span>{t('qa.pickToPlace')}</span></div>}
       {groups.map(g => (
-        <div key={g.item.id} className={`spanel__row${activeGroup === g.item.id ? ' spanel__row--on' : ''}`}>
-          <span className="spanel__sym"><LightIcon type={g.item.type} color={g.item.color} size={18} /></span>
-          {/* the group lit on the drawing, with its set-out numbers; again — off */}
-          <button className="spanel__grow spanel__plain" onClick={() => onFocus(activeGroup === g.item.id ? null : { kind: 'lightGroup', id: g.item.id })}>
-            {g.item.title}<small>{amount(g)}</small>
-          </button>
+        // the group lit on the drawing, with its set-out numbers; again — off
+        <ItemRow key={g.item.id} sym={<LightIcon type={g.item.type} color={g.item.color} size={18} />}
+          title={g.item.title} sub={amount(g)} sum={qty(g) * price(g.item)} on={activeGroup === g.item.id}
+          onTap={() => onFocus(activeGroup === g.item.id ? null : { kind: 'lightGroup', id: g.item.id })}>
           <button className="spanel__iconbtn spanel__iconbtn--danger" aria-label={t('common.delete')}
             onClick={async () => {
               if (await confirm({ title: t('sp.removeTitle'), message: `«${g.item.title}», ${amount(g)}`, confirmText: t('common.delete'), dark: true }))
@@ -720,22 +734,20 @@ const LightingBody: React.FC<Props & { total: number; onAdd: (anchor: DOMRect) =
             }}>
             <IonIcon icon={trashOutline} />
           </button>
-        </div>
+        </ItemRow>
       ))}
+      <AddRow label={t('sp.addLight')} choices={choices} />
     </div>
   );
 };
 
-// ═══ Niches: along a wall — placed on the drawing; pieces — counted here ═══
+// Niches along a wall are placed on the drawing; pieces (caps, plugs) are counted in their row
 const NicheBody: React.FC<Props> = ({ room, pricing, niches, onChange, onPlaceNiche, onPickElement }) => {
   const { t } = useT();
   const confirm = useConfirm();
   if (niches.length === 0) return <div className="spanel__body"><Empty text={t('mat.noNicheCatalog')} sub={t('mat.noNicheCatalogSub')} addTo="niches" /></div>;
   const list = room.selectedNiches ?? [];
-  const placed = list.filter(n => n.kind !== 'count');
   const price = (n: NicheItem) => pricing?.overrides[n.id]?.price ?? n.price;
-  const perim = niches.filter(n => n.unit === 'perimeter');
-  const pieces = niches.filter(n => n.unit === 'pcs');
 
   const setQty = (n: NicheItem, qty: number) => {
     const existing = list.find((e): e is RoomNicheCount => e.kind === 'count' && e.nicheId === n.id);
@@ -745,33 +757,35 @@ const NicheBody: React.FC<Props> = ({ room, pricing, niches, onChange, onPlaceNi
         : [...list, { id: uuid(), kind: 'count', nicheId: n.id, niche: { ...n }, quantity: qty }],
     });
   };
+  const countOf = (n: NicheItem) => list.find((e): e is RoomNicheCount => e.kind === 'count' && e.nicheId === n.id)?.quantity ?? 0;
+  const choices: AddChoice[] = niches.map(n => ({
+    id: n.id, sym: <span style={{ color: NICHE_COLOR }}>{nicheSym(n)}</span>, title: n.title,
+    price: `${rub(price(n))}/${n.unit === 'pcs' ? t('unit.pcs') : t('unit.m')}`,
+    // a niche along a wall needs walls to stand on; pieces don't
+    disabled: n.unit !== 'pcs' && room.areaSqm === 0,
+    onPick: () => n.unit === 'pcs' ? setQty(n, countOf(n) + 1) : onPlaceNiche(n),
+  }));
 
   return (
     <div className="spanel__body">
-      {perim.length > 0 && <div className="spanel__hint">{room.areaSqm > 0 ? t('qa.pickToPlace') : t('mat.drawFirst')}</div>}
-      {perim.length > 0 && (
-        <div className="spanel__tiles">
-          {perim.map(n => (
-            <Tile key={n.id} symbol={n.type === 'cornice' ? '▤' : '▭'} color="#00ACC1" title={n.title}
-              sub={`${rub(price(n))}/${t('unit.m')}`}
-              disabled={room.areaSqm === 0} onClick={() => onPlaceNiche(n)} />
-          ))}
-        </div>
-      )}
-      {pieces.map(n => (
-        <Stepper key={n.id} title={n.title} sub={`${rub(price(n))}/${t('unit.pcs')}`}
-          qty={list.find((e): e is RoomNicheCount => e.kind === 'count' && e.nicheId === n.id)?.quantity ?? 0}
-          onSet={q => setQty(n, q)} />
-      ))}
-      {placed.length > 0 && <div className="spanel__sub">{t('sp.inRoom')}</div>}
-      {placed.map(n => {
-        const len = nicheCost(room, n, pricing).parts.find(p => p.part === 'length')?.qty ?? 0;
+      {list.length === 0 && <div className="spanel__empty"><b>{t('sp.noNiches')}</b><span>{room.areaSqm > 0 ? t('qa.pickToPlace') : t('mat.drawFirst')}</span></div>}
+      {list.map(n => {
+        const sym = <span style={{ color: NICHE_COLOR }}>{nicheSym(n.niche)}</span>;
+        if (n.kind === 'count') return (
+          <ItemRow key={n.id} sym={sym} title={n.niche.title} sub={`${rub(price(n.niche))}/${t('unit.pcs')}`}
+            sum={n.quantity * price(n.niche)}>
+            <span className="spanel__stepper">
+              <button onClick={() => setQty(n.niche, n.quantity - 1)}>−</button>
+              <b>{n.quantity}</b>
+              <button onClick={() => setQty(n.niche, n.quantity + 1)}>+</button>
+            </span>
+          </ItemRow>
+        );
+        const cost = nicheCost(room, n, pricing);
+        const len = cost.parts.find(p => p.part === 'length')?.qty ?? 0;
         return (
-          <div key={n.id} className="spanel__row">
-            <span className="spanel__sym" style={{ color: '#00ACC1' }}>{n.niche.type === 'cornice' ? '▤' : '▭'}</span>
-            <button className="spanel__grow spanel__plain" onClick={() => onPickElement({ kind: 'niche', id: n.id })}>
-              {n.niche.title}<small>{len.toFixed(2)} {t('unit.m')}</small>
-            </button>
+          <ItemRow key={n.id} sym={sym} title={n.niche.title} sub={`${len.toFixed(2)} ${t('unit.m')}`}
+            sum={cost.total} onTap={() => onPickElement({ kind: 'niche', id: n.id })}>
             <button className="spanel__iconbtn spanel__iconbtn--danger" aria-label={t('common.delete')}
               onClick={async () => {
                 if (await confirm({ title: t('sp.removeTitle'), message: `«${n.niche.title}», ${len.toFixed(2)} ${t('unit.m')}`, confirmText: t('common.delete'), dark: true }))
@@ -779,78 +793,277 @@ const NicheBody: React.FC<Props> = ({ room, pricing, niches, onChange, onPlaceNi
               }}>
               <IonIcon icon={trashOutline} />
             </button>
-          </div>
+          </ItemRow>
         );
       })}
+      <AddRow label={t('mat.addNiche')} choices={choices} />
     </div>
   );
 };
 
 // ═══ Accessories and services: no drawing needed, the count is set right here ═══
-const CountBody: React.FC<Props> = ({ section, room, pricing, accessories, services, onChange }) => {
+// Beside the price list, the master can type an item of their own for this room
+// (lib/customItems) — and save it to the price list then or later.
+
+/** A room's accessory or service, whichever this section is about */
+interface CountLine { refId: string; item: { title: string; price: number; priceInstall: number; unit?: string }; quantity: number }
+
+type Editing = { mode: 'new' } | { mode: 'edit'; refId: string } | null;
+
+const CountBody: React.FC<Props> = ({ section, room, pricing, accessories, services, onChange, onSaveToPriceList, onToast }) => {
   const { t } = useT();
+  const confirm = useConfirm();
   const [q, setQ] = useState('');
+  const [editing, setEditing] = useState<Editing>(null);
   const isAcc = section === 'accessories';
   const catalog: { id: string; title: string; price: number; unit?: string }[] = isAcc ? accessories : services;
-  if (catalog.length === 0) {
-    return <div className="spanel__body">{isAcc
-      ? <Empty text={t('mat.noAccessoryCatalog')} sub={t('mat.noAccessoryCatalogSub')} addTo="accessories" />
-      : <Empty text={t('mat.noServiceCatalog')} sub={t('mat.noServiceCatalogSub')} addTo="services" />}</div>;
-  }
   const accList = room.selectedAccessories ?? [];
   const svcList = room.selectedServices ?? [];
-  const qtyOf = (id: string) => (isAcc ? accList.find(a => a.accessoryId === id) : svcList.find(s => s.serviceId === id))?.quantity ?? 0;
+  const lines: CountLine[] = isAcc
+    ? accList.map(a => ({ refId: a.accessoryId, item: a.accessory, quantity: a.quantity }))
+    : svcList.map(s => ({ refId: s.serviceId, item: s.service, quantity: s.quantity }));
+  const own = offListItems(lines, l => l.refId, catalog);
+  const qtyOf = (id: string) => lines.find(l => l.refId === id)?.quantity ?? 0;
+  const priceOf = (id: string, price: number) => pricing?.overrides[id]?.price ?? price;
+  const unitOf = (unit?: string) => isAcc ? unit || t('unit.pcs') : t('unit.pcs');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const inRoomAtOpen = useMemo(() => new Set(lines.filter(l => l.quantity > 0).map(l => l.refId)), [section]);
+
+  useSubPage(
+    editing ? { crumb: t(META[section].title), title: t(editing.mode === 'new' ? 'ci.newTitle' : 'ci.editTitle'), onBack: () => setEditing(null) } : null,
+    editing ? (editing.mode === 'new' ? 'new' : editing.refId) : null,
+  );
 
   const setQty = (id: string, qty: number) => {
     if (isAcc) {
-      const a = accessories.find(x => x.id === id)!;
       const existing = accList.find(x => x.accessoryId === id);
+      const a = existing?.accessory ?? accessories.find(x => x.id === id)!;
       const item: RoomAccessoryItem = existing ? { ...existing, quantity: qty } : { id: uuid(), accessoryId: id, accessory: { ...a }, quantity: qty };
       onChange({ selectedAccessories: qty <= 0 ? accList.filter(x => x !== existing) : existing ? accList.map(x => x === existing ? item : x) : [...accList, item] });
     } else {
-      const s = services.find(x => x.id === id)!;
       const existing = svcList.find(x => x.serviceId === id);
+      const s = existing?.service ?? services.find(x => x.id === id)!;
       const item: RoomServiceItem = existing ? { ...existing, quantity: qty } : { id: uuid(), serviceId: id, service: { ...s }, quantity: qty };
       onChange({ selectedServices: qty <= 0 ? svcList.filter(x => x !== existing) : existing ? svcList.map(x => x === existing ? item : x) : [...svcList, item] });
     }
   };
 
+  // an item of one's own is gone for good once removed — ask first
+  const removeOwn = async (l: CountLine) => {
+    if (await confirm({ title: t('ci.removeTitle'), message: `«${l.item.title}»`, confirmText: t('common.delete'), dark: true })) {
+      setQty(l.refId, 0);
+      setEditing(null);
+    }
+  };
+
+  const savePrice = (refId: string, roomCopy?: { accessory?: Accessory; service?: AdditionalService }) => {
+    if (isAcc) {
+      const a = roomCopy?.accessory ?? accList.find(x => x.accessoryId === refId)!.accessory;
+      onSaveToPriceList({ kind: 'accessory', item: { ...a, id: refId } });
+    } else {
+      const s = roomCopy?.service ?? svcList.find(x => x.serviceId === refId)!.service;
+      onSaveToPriceList({ kind: 'service', item: { ...s, id: refId } });
+    }
+    onToast(t('ci.savedToPrice'));
+  };
+
+  const add = (d: CustomDraft, toPrice: boolean) => {
+    if (isAcc) {
+      const item = newCustomAccessory(d);
+      onChange({ selectedAccessories: [...accList, item] });
+      if (toPrice) savePrice(item.accessoryId, { accessory: item.accessory });
+    } else {
+      const item = newCustomService(d);
+      onChange({ selectedServices: [...svcList, item] });
+      if (toPrice) savePrice(item.serviceId, { service: item.service });
+    }
+    setEditing(null);
+  };
+
+  /** applies the typed fields; returns the new copy so it can go to the price list right away */
+  const edit = (refId: string, d: CustomDraft) => {
+    if (isAcc) {
+      const accessory = editedAccessory(accList.find(x => x.accessoryId === refId)!.accessory, d);
+      onChange({ selectedAccessories: accList.map(x => x.accessoryId === refId ? { ...x, accessory } : x) });
+      return { accessory };
+    }
+    const service = editedService(svcList.find(x => x.serviceId === refId)!.service, d);
+    onChange({ selectedServices: svcList.map(x => x.serviceId === refId ? { ...x, service } : x) });
+    return { service };
+  };
+
+  const takeCatalog = (id: string) => {
+    if (qtyOf(id) === 0) setQty(id, 1);
+    setEditing(null);
+  };
+
+  if (editing) {
+    const line = editing.mode === 'edit' ? own.find(l => l.refId === editing.refId) : undefined;
+    if (editing.mode === 'edit' && !line) { setTimeout(() => setEditing(null)); return null; }
+    return (
+      <div className="spanel__body">
+        <CustomForm
+          isAcc={isAcc}
+          initial={line ? draftOf(line.item) : emptyDraft()}
+          catalog={catalog}
+          editing={!!line}
+          onTake={takeCatalog}
+          onSubmit={(d, toPrice) => {
+            if (!line) return add(d, toPrice);
+            edit(line.refId, d);
+            setEditing(null);
+          }}
+          onToPrice={async d => {
+            if (!line) return;
+            const twin = sameTitle(catalog, d.title);
+            if (twin && !await confirm({
+              title: t('ci.twinTitle'), message: t('ci.twinMsg', { title: twin.title }), confirmText: t('ci.saveAnyway'), dark: true,
+            })) return;
+            savePrice(line.refId, edit(line.refId, d));
+            setEditing(null);
+          }}
+          onRemove={line ? () => removeOwn(line) : undefined}
+        />
+      </div>
+    );
+  }
+
   // what's already in the room goes first, so a long price list doesn't hide it
+  // — as it was when the section opened: a row that jumped away on «+» or «−» would look
+  // like the tap didn't work
   const shown = catalog.filter(c => matches(q, c.title))
-    .sort((a, b) => Number(qtyOf(b.id) > 0) - Number(qtyOf(a.id) > 0));
+    .sort((a, b) => Number(inRoomAtOpen.has(b.id)) - Number(inRoomAtOpen.has(a.id)));
+  const shownOwn = own.filter(l => matches(q, l.item.title));
   return (
     <div className="spanel__body">
-      <div className="spanel__hint">{t('qa.countHere')}</div>
-      {catalog.length > SEARCH_FROM && <Search value={q} onChange={setQ} />}
+      {catalog.length === 0 && own.length === 0
+        ? (isAcc
+          ? <Empty text={t('mat.noAccessoryCatalog')} sub={t('mat.noAccessoryCatalogSub')} addTo="accessories" />
+          : <Empty text={t('mat.noServiceCatalog')} sub={t('mat.noServiceCatalogSub')} addTo="services" />)
+        : <div className="spanel__hint">{t('qa.countHere')}</div>}
+      {catalog.length + own.length > SEARCH_FROM && <Search value={q} onChange={setQ} />}
+      {shownOwn.map(l => (
+        <Stepper key={l.refId} title={l.item.title} own={t('ci.own')}
+          sub={`${rub(priceOf(l.refId, l.item.price))}/${unitOf(l.item.unit)}`}
+          qty={l.quantity}
+          onTitle={() => setEditing({ mode: 'edit', refId: l.refId })}
+          onSet={qty => qty <= 0 ? removeOwn(l) : setQty(l.refId, qty)} />
+      ))}
       {shown.map(c => (
         <Stepper key={c.id} title={c.title}
-          sub={`${rub(pricing?.overrides[c.id]?.price ?? c.price)}${c.unit ? `/${c.unit}` : ''}`}
+          sub={`${rub(priceOf(c.id, c.price))}${c.unit ? `/${c.unit}` : ''}`}
           qty={qtyOf(c.id)} onSet={qty => setQty(c.id, qty)} />
       ))}
+      <button className="spanel__addrow" onClick={() => setEditing({ mode: 'new' })}>
+        <IonIcon icon={addOutline} />{t('ci.add')}
+      </button>
     </div>
   );
 };
 
-const Tile: React.FC<{
-  symbol: React.ReactNode; title: string; sub: string; color: string;
-  disabled?: boolean; onClick: () => void;
-}> = ({ symbol, title, sub, color, disabled, onClick }) => (
-  <button className="spanel__tile" disabled={disabled} onClick={onClick}>
-    <span className="spanel__tilesym" style={{ color }}>{symbol}</span>
-    <b>{title}</b>
-    <small>{sub}</small>
-  </button>
-);
+/** An item of one's own: its name, unit and prices; a new one can go to the price list at once */
+const CustomForm: React.FC<{
+  isAcc: boolean;
+  initial: CustomDraft;
+  catalog: { id: string; title: string; price: number; unit?: string }[];
+  editing: boolean;
+  onSubmit: (d: CustomDraft, toPrice: boolean) => void;
+  onTake: (catalogId: string) => void;
+  onToPrice: (d: CustomDraft) => void;
+  onRemove?: () => void;
+}> = ({ isAcc, initial, catalog, editing, onSubmit, onTake, onToPrice, onRemove }) => {
+  const { t } = useT();
+  const [d, setD] = useState(initial);
+  const [toPrice, setToPrice] = useState(false);
+  const set = <K extends keyof CustomDraft>(k: K, v: CustomDraft[K]) => setD(x => ({ ...x, [k]: v }));
+  const twin = editing ? undefined : sameTitle(catalog, d.title);
+  const unit = isAcc ? d.unit : t('unit.pcs');
+  const ok = d.title.trim().length > 0;
+  return (
+    <div className="spanel__form">
+      <label className="spanel__field">
+        <small>{t('ci.name')}</small>
+        <input className="spanel__text" value={d.title} autoFocus={!editing} enterKeyHint="next"
+          placeholder={t(isAcc ? 'ci.namePhAcc' : 'ci.namePhSvc')} onChange={e => set('title', e.target.value)} />
+      </label>
+      {twin && (
+        <div className="spanel__twin">
+          <span>{t('ci.inPrice')} <b>«{twin.title}»</b> · {rub(twin.price)}</span>
+          <button onClick={() => onTake(twin.id)}>{t('ci.take')}</button>
+        </div>
+      )}
+      {isAcc && (
+        <div className="spanel__field">
+          <small>{t('af.unit')}</small>
+          <div className="spanel__chips">
+            {ACCESSORY_UNITS.map(u => (
+              <button key={u} className={u === d.unit ? 'on' : ''} onClick={() => set('unit', u)}>{u}</button>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="spanel__split-fields">
+        <label className="spanel__field spanel__split-field">
+          <small>{t('ci.client', { unit })}</small>
+          <PriceField value={d.price} onChange={v => set('price', v)} />
+        </label>
+        <label className="spanel__field spanel__split-field">
+          <small>{t('ci.crew', { unit })}</small>
+          <PriceField value={d.priceInstall} onChange={v => set('priceInstall', v)} worker />
+        </label>
+      </div>
+      {!editing && (
+        <label className="spanel__switch">
+          <span className="spanel__grow">{t('ci.saveToPrice')}<small>{t('ci.saveToPriceSub')}</small></span>
+          <IonToggle checked={toPrice} onIonChange={e => setToPrice(e.detail.checked)} aria-label={t('ci.saveToPrice')} />
+        </label>
+      )}
+      <button className="spanel__go" disabled={!ok} onClick={() => onSubmit(d, toPrice)}>
+        <IonIcon icon={editing ? checkmarkOutline : addOutline} />{t(editing ? 'common.save' : 'ci.addToRoom')}
+      </button>
+      {editing && (
+        <div className="spanel__form-links">
+          <button className="spanel__link" disabled={!ok} onClick={() => onToPrice(d)}>{t('sp.addToPriceList')}</button>
+          {onRemove && <button className="spanel__link spanel__link--danger" onClick={onRemove}>
+            <IonIcon icon={trashOutline} />{t('ci.remove')}
+          </button>}
+        </div>
+      )}
+    </div>
+  );
+};
 
-const Stepper: React.FC<{ title: string; sub: string; qty: number; onSet: (qty: number) => void }> = ({ title, sub, qty, onSet }) => (
-  <div className={`spanel__row${qty > 0 ? ' spanel__row--has' : ''}`}>
-    <span className="spanel__grow">{title}<small>{sub}</small></span>
-    <span className="spanel__stepper">
-      <button disabled={qty <= 0} onClick={() => onSet(qty - 1)}>−</button>
-      <b>{qty}</b>
-      <button onClick={() => onSet(qty + 1)}>+</button>
+/** A price typed with the system keyboard: spaces and a decimal comma allowed, empty instead of «0» */
+const PriceField: React.FC<{ value: number; onChange: (v: number) => void; worker?: boolean }> = ({ value, onChange, worker }) => {
+  const [text, setText] = useState(priceText(value));
+  return (
+    <span className={`spanel__money${worker ? ' spanel__money--worker' : ''}`}>
+      <input inputMode="decimal" placeholder="0" value={text}
+        onChange={e => { const s = cleanPriceTyping(e.target.value); setText(s); onChange(parsePrice(s)); }}
+        onBlur={() => setText(priceText(value))} />
+      <i>₽</i>
     </span>
-  </div>
-);
+  );
+};
+
+const Stepper: React.FC<{
+  title: string; sub: string; qty: number; onSet: (qty: number) => void;
+  /** an item of one's own: its tag, and tapping the name opens it */
+  own?: string; onTitle?: () => void;
+}> = ({ title, sub, qty, onSet, own, onTitle }) => {
+  const name = <>{title}{own && <i className="spanel__own">{own}</i>}<small>{sub}</small></>;
+  return (
+    <div className={`spanel__row${qty > 0 ? ' spanel__row--has' : ''}`}>
+      {onTitle
+        ? <button className="spanel__grow spanel__plain" onClick={onTitle}>{name}</button>
+        : <span className="spanel__grow">{name}</span>}
+      <span className="spanel__stepper">
+        <button disabled={qty <= 0} onClick={() => onSet(qty - 1)}>−</button>
+        <b>{qty}</b>
+        <button onClick={() => onSet(qty + 1)}>+</button>
+      </span>
+    </div>
+  );
+};
 
 export default SectionPanel;

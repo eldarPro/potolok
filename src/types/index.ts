@@ -69,6 +69,9 @@ export interface NicheItem {
   /** 'cornice' type only: the cornice hung in it, per meter */
   priceCornice?: number;
   priceInstallCornice?: number;
+  /** extra per meter of a niche bent into an arc (round, curved sides) */
+  priceCurve?: number;
+  priceInstallCurve?: number;
 }
 
 export interface Accessory {
@@ -152,7 +155,24 @@ export interface RoomNicheCross {
   cornice?: boolean;
 }
 
-export type RoomNicheElement = RoomNicheCount | RoomNichePath | RoomNicheWall | RoomNicheCross;
+// A niche inside the room, clear of the walls: a closed contour stored like
+// the room outline (canvas px, `bulge` on a point bends the side after it).
+// 'circle' and 'rect' keep their shape and are sized in the card; 'points'
+// is any contour, moved point by point.
+export type InsideShape = 'circle' | 'rect' | 'points';
+
+export interface RoomNicheInside {
+  id: string;
+  kind: 'inside';
+  nicheId: string;
+  niche: NicheItem;
+  shape: InsideShape;
+  points: { x: number; y: number; bulge?: number }[];
+  /** false when the separate cornice isn't billed (the client has their own) */
+  cornice?: boolean;
+}
+
+export type RoomNicheElement = RoomNicheCount | RoomNichePath | RoomNicheWall | RoomNicheCross | RoomNicheInside;
 
 // --- Lighting catalog ---
 
@@ -191,6 +211,10 @@ export interface RoomLightingPath {
   catalogItem: LightingCatalogItem;
   points: { x: number; y: number }[];
   lengthM: number;
+  /** id of the room niche it runs along: its line and length then follow the niche */
+  nicheElementId?: string;
+  /** length typed by hand (part of the niche, or with a margin) — kept when the niche changes */
+  lengthSet?: boolean;
 }
 
 export type RoomLightingElement = RoomLightingPoint | RoomLightingPath;
@@ -322,4 +346,6 @@ export interface MasterProfile {
   phone: string;
   city: string;
   email: string;
+  /** Square logo or photo (data URL) for the estimate letterhead; missing = none */
+  logo?: string;
 }

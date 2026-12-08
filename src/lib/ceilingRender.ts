@@ -20,6 +20,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { CatalogItem, Room, RoomLightingPoint } from '../types';
 import { Point, tessellateRoom, sampleArc, pxToMeters, pxToCm } from './geometry';
 import { nicheShape, crossBand } from './nicheGeometry';
+import { insideContour } from './nicheInside';
 import { trackSpotAim, bareTracks } from './lightGlow';
 import { fabricFinish, profileKind, hexRgb } from './fabric';
 import { roomCentre, DEFAULT_CEILING_HEIGHT_M } from './roomScene';
@@ -244,6 +245,9 @@ export function renderCeiling(room: Room, opts: CeilingRenderOptions): CeilingIm
     } else if (el.kind === 'cross') {
       const cb = crossBand(room, el);
       if (cb) { recess(cb.band); rail(cb.line, curtain); }
+    } else if (el.kind === 'inside') {
+      const c = insideContour(el);
+      recess(c.slice(0, -1)); rail(c, curtain);
     } else if (el.kind === 'path' && el.points.length >= 2) {
       const ps = el.points.map(toM);
       for (let k = 0; k < ps.length - 1; k++) bar(ps[k], ps[k + 1], 0.15, 0.001, H - 0.0015, recessMat);

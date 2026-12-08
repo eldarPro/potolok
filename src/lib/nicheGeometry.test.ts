@@ -28,7 +28,7 @@ describe('wall niche shape', () => {
 
   it('stopping short of the corners takes a cap at each end and notches the canvas', () => {
     const r = room([niche({ startCm: 50, endCm: 150 })]);
-    expect(nicheMetrics(r, r.selectedNiches[0])).toEqual({ lengthM: 3, turns: 0, caps: 2 });
+    expect(nicheMetrics(r, r.selectedNiches[0])).toEqual({ lengthM: 3, curveM: 0, turns: 0, caps: 2 });
     expect(roomCorners(r)).toBe(8);
   });
 

@@ -12,7 +12,8 @@ import { API_URL, ApiError, api, apiHeaders, errorFor } from './api';
 import { projectEstimate } from './pricing';
 
 /** Format of stored documents. Bump together with a migration in storage.ts. */
-export const SCHEMA_VERSION = 1;
+// 2: niches inside the room (kind 'inside') — older apps can't read them
+export const SCHEMA_VERSION = 2;
 
 export const STATE_KEY = 'ceiling_sync';
 

@@ -1,6 +1,7 @@
 import { Project, ProjectPricing, PriceOverride, Room, RoomNicheElement } from '../types';
 import { totalFabricCorners } from './geometry';
 import { crossCorners, nicheCutPaths, nicheMetrics } from './nicheGeometry';
+import { insideMetrics } from './nicheInside';
 
 // The first 4 corners of a room (a plain rectangle) are free — only extra
 // corners past that add to the fabric price.
@@ -8,7 +9,7 @@ export const FREE_FABRIC_CORNERS = 4;
 
 export type EstimateSide = 'client' | 'worker';
 export type ItemKind = 'fabric' | 'profile' | 'lighting' | 'accessory' | 'service' | 'niche';
-export type NichePart = 'cap' | 'cornice';
+export type NichePart = 'cap' | 'cornice' | 'curve';
 
 /** 'm2' | 'm' | 'pcs' are unit codes; anything else is an accessory's own unit label */
 export type ItemUnit = string;
@@ -109,17 +110,20 @@ export const lineTotal = (item: EstimateItem, side: EstimateSide) => side === 'c
 // without adding a real corner, so count geometric corners, not raw points.
 // A niche drawn as a routed box also welds in its own corners — unless it
 // wraps an existing room corner, which then isn't counted twice.
-// A niche across the room splits the ceiling and adds corners at its ends.
+// A niche across the room splits the ceiling and adds corners at its ends;
+// one inside the room has the canvas cut round it, a corner at each turn.
 export const roomCorners = (room: Room) => totalFabricCorners(room.points, nicheCutPaths(room))
-  + (room.selectedNiches ?? []).reduce((s, n) => s + (n.kind === 'cross' ? crossCorners(room, n) : 0), 0);
+  + (room.selectedNiches ?? []).reduce((s, n) => s + (n.kind === 'cross' ? crossCorners(room, n)
+    : n.kind === 'inside' ? insideMetrics(n)?.turns ?? 0 : 0), 0);
 
 export const nicheCapId = (nicheId: string) => `${nicheId}:cap`;
 export const nicheCorniceId = (nicheId: string) => `${nicheId}:cornice`;
+export const nicheCurveId = (nicheId: string) => `${nicheId}:curve`;
 
 /** Whether a drawn niche gets a separate cornice billed alongside it */
 export const hasCornice = (n: RoomNicheElement) => n.kind !== 'count' && n.niche.type === 'cornice' && n.cornice !== false;
 
-export interface NicheCostPart { part: 'length' | 'corners' | 'caps' | 'cornice'; qty: number; rate: number }
+export interface NicheCostPart { part: 'length' | 'corners' | 'caps' | 'cornice' | 'curve'; qty: number; rate: number }
 
 /** What one drawn niche costs the client, line by line, at the project's prices */
 export function nicheCost(room: Room, n: RoomNicheElement, pricing?: ProjectPricing): { parts: NicheCostPart[]; total: number } {
@@ -130,11 +134,13 @@ export function nicheCost(room: Room, n: RoomNicheElement, pricing?: ProjectPric
   const cornerRate = ov[n.nicheId]?.priceCorner ?? nc.priceCorner ?? 0;
   const capRate = ov[nicheCapId(n.nicheId)]?.price ?? nc.priceCap ?? 0;
   const corniceRate = ov[nicheCorniceId(n.nicheId)]?.price ?? nc.priceCornice ?? 0;
+  const curveRate = ov[nicheCurveId(n.nicheId)]?.price ?? nc.priceCurve ?? 0;
   const parts: NicheCostPart[] = [
     { part: 'length', qty: m.lengthM, rate },
     ...(m.turns > 0 && cornerRate > 0 ? [{ part: 'corners' as const, qty: m.turns, rate: cornerRate }] : []),
     ...(m.caps > 0 && capRate > 0 ? [{ part: 'caps' as const, qty: m.caps, rate: capRate }] : []),
     ...(hasCornice(n) && corniceRate > 0 ? [{ part: 'cornice' as const, qty: m.lengthM, rate: corniceRate }] : []),
+    ...(m.curveM > 0 && curveRate > 0 ? [{ part: 'curve' as const, qty: m.curveM, rate: curveRate }] : []),
   ];
   return { parts, total: parts.reduce((s, p) => s + p.qty * p.rate, 0) };
 }
@@ -172,7 +178,7 @@ export const roomItems = (room: Room, pricing?: ProjectPricing): EstimateItem[] 
     add(a.accessoryId, 'accessory', a.accessory.title, a.accessory.unit || 'pcs', a.accessory, a.quantity);
   for (const s of room.selectedServices ?? [])
     add(s.serviceId, 'service', s.service.title, 'pcs', s.service, s.quantity);
-  // A drawn niche's end caps and cornice follow it as lines of their own, under
+  // A drawn niche's end caps, cornice and curved work follow it as lines of their own, under
   // their own ids so the project can reprice them apart from the niche.
   for (const n of niches) {
     const nc = n.niche;
@@ -187,6 +193,8 @@ export const roomItems = (room: Room, pricing?: ProjectPricing): EstimateItem[] 
       add(nicheCapId(n.nicheId), 'niche', nc.title, 'pcs', { price: nc.priceCap ?? 0, priceInstall: nc.priceInstallCap ?? 0 }, m.caps, 0, 'cap');
     if (hasCornice(n) && (nc.priceCornice || nc.priceInstallCornice))
       add(nicheCorniceId(n.nicheId), 'niche', nc.title, 'm', { price: nc.priceCornice ?? 0, priceInstall: nc.priceInstallCornice ?? 0 }, m.lengthM, 0, 'cornice');
+    if (m.curveM > 0 && (nc.priceCurve || nc.priceInstallCurve))
+      add(nicheCurveId(n.nicheId), 'niche', nc.title, 'm', { price: nc.priceCurve ?? 0, priceInstall: nc.priceInstallCurve ?? 0 }, m.curveM, 0, 'curve');
   }
   return items.filter(i => i.qty > 0 || i.corners > 0);
 };

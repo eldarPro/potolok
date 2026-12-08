@@ -34,3 +34,26 @@ export function downscaleDataUrl(dataUrl: string, maxDim = MAX_DIM, quality = JP
     img.src = dataUrl;
   });
 }
+
+/**
+ * A logo or photo for the estimate letterhead: centre-cropped to a square on white
+ * (transparent logos stay readable in a JPEG), small enough for localStorage and the PDF.
+ */
+export function squareLogo(dataUrl: string, size = 400): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const side = Math.min(img.width, img.height);
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) { reject(new Error('canvas unsupported')); return; }
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, size, size);
+      ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+      resolve(canvas.toDataURL('image/jpeg', 0.9));
+    };
+    img.onerror = () => reject(new Error('image decode failed'));
+    img.src = dataUrl;
+  });
+}

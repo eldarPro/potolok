@@ -176,9 +176,3 @@ export async function signOutRemote(token: string): Promise<void> {
   if (AUTH_MODE !== 'server') return;
   try { await apiCall('/auth/session', { method: 'DELETE', token }); } catch { /* offline: the session idles out */ }
 }
-
-/** Deletes the account and all its data on the server. Throws when it didn't happen. */
-export async function deleteAccount(token: string): Promise<void> {
-  if (AUTH_MODE !== 'server') return;
-  await apiCall('/me', { method: 'DELETE', token });
-}

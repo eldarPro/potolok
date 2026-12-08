@@ -1,5 +1,6 @@
 import { Room, CatalogItem, RoomProfileSegment, RoomNicheElement, WallPoint } from '../types';
 import { nicheSpan } from './nicheGeometry';
+import { insideCentre, moveInside } from './nicheInside';
 import {
   Point, polygonArea, polygonPerimeter, pxToMeters, edgeLengthM, edgeLengthCm, edgeLen, dist,
   pointOnArc, splitBulge, vertexLabels, nextVertexLabel, edgeWouldCrossRoom, GRID_SIZE, CM_PER_GRID,
@@ -53,6 +54,8 @@ export function reshapedRoom(room: Room, newPts: Point[], diags = shapeDiagonals
       return { ...e, points: ps, lengthM: pathM(ps) };
     }),
     selectedNiches: (room.selectedNiches ?? []).map(n => {
+      // a niche inside the room goes along whole, keeping its shape and size
+      if (n.kind === 'inside') { const c = insideCentre(n), to = move(c); return moveInside(n, to.x - c.x, to.y - c.y); }
       if (n.kind !== 'path') return n;
       const ps = n.points.map(move);
       return { ...n, points: ps, lengthM: pathM(ps) };

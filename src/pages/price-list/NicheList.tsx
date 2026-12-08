@@ -34,13 +34,14 @@ const NicheList: React.FC = () => {
     load();
   };
 
-  // End cap, corner and cornice prices — only those the niche has
+  // End cap, corner, curve and cornice prices — only those the niche has
   const extras = (item: NicheItem, side: 'client' | 'worker'): PriceLine[] => {
     if (item.unit !== 'perimeter') return [];
     const w = side === 'worker';
     const lines: PriceLine[] = [
       { value: (w ? item.priceInstallCap : item.priceCap) ?? 0, unit: t('nc.capUnit') },
       { value: (w ? item.priceInstallCorner : item.priceCorner) ?? 0, unit: t('unit.corner') },
+      { value: (w ? item.priceInstallCurve : item.priceCurve) ?? 0, unit: t('nc.curveUnit') },
       ...(item.type === 'cornice' ? [{ value: (w ? item.priceInstallCornice : item.priceCornice) ?? 0, unit: t('nc.corniceUnit') }] : []),
     ];
     return lines.filter(l => l.value > 0);

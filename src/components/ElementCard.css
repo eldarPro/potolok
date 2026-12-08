@@ -644,3 +644,67 @@
 .ecard--typing .ecard__hint:not(.ecard__hint--error) {
   display: none;
 }
+
+/* ── Light in a niche: its length and the niche + light price ── */
+.ecard__light-row {
+  display: flex;
+  gap: 8px;
+}
+
+.ecard__light-row .ecard__select {
+  flex: 1;
+  min-width: 0;
+}
+
+.ecard__light-row .ecard__num {
+  flex: 0 0 112px;
+}
+
+.ecard__light-row .ecard__num .ecard__field {
+  height: 48px;
+}
+
+.ecard__price--lines {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.ecard__price--lines > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ecard__price-sum {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 6px;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.ecard__select-title--none {
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+/* a second row of fields under the first: its labels clear of the boxes above */
+.ecard__nums--next {
+  margin-top: 12px;
+}
+
+/* Quick moves under the size fields (to the middle, turn): outlined, so they
+   don't read as more fields */
+.ecard__chips--acts {
+  margin-top: 12px;
+}
+
+.ecard__chips--acts .ecard__chip {
+  flex: 0 0 auto;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px rgba(0, 172, 193, 0.55);
+  color: #4dd0e1;
+  font-weight: 700;
+}
