@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { IonModal } from '@ionic/react';
 import { EstimateItem, EstimateSide, ItemPrices, changedFor, hasCorners, resetSide } from '../lib/pricing';
-import { KIND_CATALOG_KEY, fmtRub, itemTitle, unitLabel } from '../lib/estimateFormat';
+import { KIND_CATALOG_KEY, itemTitle, unitLabel } from '../lib/estimateFormat';
+import { fmtRub, parseDecimal } from '../lib/format';
 import { useT } from '../lib/i18n';
 import ActionButton from './ActionButton';
+import BottomSheet from './BottomSheet';
 import './PriceEditSheet.css';
 
 interface Props {
@@ -24,7 +25,7 @@ const toDraft = (p: ItemPrices): Draft => ({
 });
 
 const num = (s: string) => {
-  const v = parseFloat(s.replace(',', '.'));
+  const v = parseDecimal(s);
   return Number.isFinite(v) && v >= 0 ? v : 0;
 };
 
@@ -71,17 +72,15 @@ const PriceEditSheet: React.FC<Props> = ({ item, roomsCount, side, onClose, onSa
   };
 
   return (
-    <IonModal
+    <BottomSheet
       isOpen={!!item}
-      onDidDismiss={onClose}
-      breakpoints={[0, 1]}
-      initialBreakpoint={1}
+      onClose={onClose}
       className={`price-sheet${side === 'worker' ? ' price-sheet--worker' : ''}`}
     >
       {item && draft && (
-        <div className="price-sheet__content">
-          <div className="price-sheet__title">{itemTitle(item, t)}</div>
-          <div className="price-sheet__sub">
+        <div className="sheet__content price-sheet__content">
+          <div className="sheet__title">{itemTitle(item, t)}</div>
+          <div className="sheet__sub">
             {t(KIND_CATALOG_KEY[item.kind])} · {t('pe.rooms', { n: roomsCount })}
           </div>
 
@@ -111,7 +110,7 @@ const PriceEditSheet: React.FC<Props> = ({ item, roomsCount, side, onClose, onSa
           </div>
         </div>
       )}
-    </IonModal>
+    </BottomSheet>
   );
 };
 

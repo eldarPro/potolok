@@ -1,12 +1,10 @@
 import { EstimateItem, EstimateSide, ItemKind, ItemUnit, lineTotal } from './pricing';
+import { fmtNum } from './format';
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 
-export const fmtRub = (v: number) => `${Math.round(v).toLocaleString('ru')} ₽`;
-export const fmtNum = (v: number) => Math.round(v).toLocaleString('ru');
-
 export const unitLabel = (u: ItemUnit, t: T) =>
-  u === 'm2' ? 'м²' : u === 'm' ? t('unit.m') : u === 'pcs' ? t('unit.pcs') : u;
+  u === 'm2' ? t('unit.sqm') : u === 'm' ? t('unit.m') : u === 'pcs' ? t('unit.pcs') : u;
 
 export const fmtQty = (item: EstimateItem) =>
   item.unit === 'm2' || item.unit === 'm' ? item.qty.toFixed(2) : String(Math.round(item.qty * 100) / 100);

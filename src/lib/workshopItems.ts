@@ -1,4 +1,5 @@
 import { Room } from '../types';
+import { decimalComma } from './format';
 
 /**
  * What else the workshop prepares besides the sheet: fixtures (rings, mounts),
@@ -45,5 +46,5 @@ export function workshopItems(rooms: Room[]): WorkshopItem[] {
 /** "8 шт", "4,5 м" */
 export function fmtItemQty(v: number, unit: string, t: (k: string) => string): string {
   const u = unit === 'pcs' ? t('unit.pcs') : unit === 'm' ? t('unit.m') : unit;
-  return `${String(v).replace('.', ',')} ${u}`;
+  return `${decimalComma(v)} ${u}`;
 }

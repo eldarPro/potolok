@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { IonIcon } from '@ionic/react';
 import { backspaceOutline, chevronDownOutline } from 'ionicons/icons';
 import './NumPad.css';
+import { useT } from '../lib/i18n';
 
 // In-app number keypad for sizes. A NumInput never opens the system keyboard: focusing it
 // shows this pad at the bottom, OVER the app — nothing is resized, so the drawing never
@@ -297,6 +298,7 @@ const Key: React.FC<{ className?: string; onPress: () => void; disabled?: boolea
 
 export const NumPad: React.FC = () => {
   useSyncExternalStore(subscribe, getVersion);
+  const { t } = useT();
   const padRef = useRef<HTMLDivElement>(null);
   const open = active != null;
 
@@ -337,7 +339,7 @@ export const NumPad: React.FC = () => {
     <div className={`npad${p.pinned ? '' : ' npad--slide'}`} ref={padRef} onPointerDown={e => e.preventDefault()}>
       <div className="npad__head">
         <span className="npad__label">{p.label}</span>
-        {list.length > 1 && idx >= 0 && <span className="npad__prog">{idx + 1} из {list.length}</span>}
+        {list.length > 1 && idx >= 0 && <span className="npad__prog">{t('pad.progress', { i: idx + 1, n: list.length })}</span>}
       </div>
       <div className="npad__grid">
         {['1', '2', '3'].map(k => <Key key={k} onPress={() => press(k)}>{k}</Key>)}
@@ -346,14 +348,14 @@ export const NumPad: React.FC = () => {
         {actions ? (
           <ActionKey a={actions[0]} />
         ) : (
-          <Key className="npad__key--fn" onPress={() => move(-1)} disabled={idx <= 0}>‹ Назад</Key>
+          <Key className="npad__key--fn" onPress={() => move(-1)} disabled={idx <= 0}>‹ {t('pad.prev')}</Key>
         )}
         {['7', '8', '9'].map(k => <Key key={k} onPress={() => press(k)}>{k}</Key>)}
         {actions ? (
           <ActionKey a={actions[1]} />
         ) : (
           <Key className={`npad__key--go${isLast && p.enterLabel ? ' npad__key--enter' : ''}`} onPress={done} disabled={isLast && p.enterDisabled}>
-            {isLast ? p.enterLabel ?? 'Готово' : 'Далее ›'}
+            {isLast ? p.enterLabel ?? t('pad.done') : `${t('pad.next')} ›`}
           </Key>
         )}
         {p.pinned

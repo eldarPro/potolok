@@ -1,177 +1,92 @@
-import AdaptivePage from '../../components/AdaptivePage';
-import React, { useEffect, useState } from 'react';
-import {
-  IonHeader, IonToolbar, IonTitle, IonContent,
-  IonButtons, IonBackButton, IonList, IonItem, IonLabel, IonInput, IonTextarea,
-  IonToggle, IonText, IonSelect, IonSelectOption, IonFooter, useIonRouter,
-} from '@ionic/react';
-import { useParams } from 'react-router-dom';
-import { chevronBackOutline } from 'ionicons/icons';
+import React from 'react';
+import { IonList, IonItem, IonLabel, IonToggle, IonSelect, IonSelectOption } from '@ionic/react';
 import { CatalogItem, FabricFinish, ProfileKind } from '../../types';
 import { fabricFinish, profileKind } from '../../lib/fabric';
-import ActionButton from '../../components/ActionButton';
-import PriceInput from '../../components/PriceInput';
 import { loadFabrics, upsertFabric, loadProfiles, upsertProfile } from '../../lib/storage';
-import { uuid } from '../../lib/uuid';
 import { useT } from '../../lib/i18n';
+import { useCatalogForm } from './useCatalogForm';
+import { PriceFormPage, TitleField, PriceField, DescriptionField } from './PriceFormPage';
 
 interface Props {
   category: 'fabrics' | 'profiles';
 }
 
-type FormState = Omit<CatalogItem, 'id'>;
-
 const FINISHES: FabricFinish[] = ['matte', 'satin', 'gloss'];
 const PROFILE_KINDS: ProfileKind[] = ['standard', 'shadow', 'floating', 'gapless'];
 
-const empty = (): FormState => ({
+const empty = (): Omit<CatalogItem, 'id'> => ({
   title: '', price: 0, priceCorner: 0, priceInstall: 0, priceInstallCorner: 0,
   isDefault: false, color: '#ffffff', description: '',
 });
 
 const CatalogForm: React.FC<Props> = ({ category }) => {
   const { t } = useT();
-  const { id } = useParams<{ id?: string }>();
-  const router = useIonRouter();
-  const isNew = !id;
-  const [form, setForm] = useState<FormState>(empty());
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (id) {
-      const all = category === 'fabrics' ? loadFabrics() : loadProfiles();
-      const found = all.find(i => i.id === id);
-      if (found) {
-        const { id: _id, ...rest } = found;
-        // an item from before these fields shows what its title suggests
-        setForm({
-          ...empty(), ...rest,
-          ...(category === 'fabrics' ? { finish: fabricFinish(found) } : { profileKind: profileKind(found) }),
-        });
-      }
-    }
-  }, [id, category]);
-
-  const set = <K extends keyof FormState>(field: K, value: FormState[K]) =>
-    setForm(prev => ({ ...prev, [field]: value }));
-
-  const handleSave = () => {
-    if (!form.title.trim()) { setError(t('cf.errorTitle')); return; }
-    const item: CatalogItem = { id: id ?? uuid(), ...form, title: form.title.trim() };
-    // a new item's look follows its title unless picked by hand
-    if (category === 'fabrics') item.finish = form.finish ?? fabricFinish(item);
-    else item.profileKind = form.profileKind ?? profileKind(item);
-    if (category === 'fabrics') upsertFabric(item);
-    else upsertProfile(item);
-    router.goBack();
-  };
-
   const fabric = category === 'fabrics';
+
+  const { form, set, isNew, error, submit } = useCatalogForm<CatalogItem>({
+    load: fabric ? loadFabrics : loadProfiles,
+    empty,
+    // an item from before these fields shows what its title suggests
+    fromStored: stored => ({
+      ...empty(), ...stored,
+      ...(fabric ? { finish: fabricFinish(stored) } : { profileKind: profileKind(stored) }),
+    }),
+    // a new item's look follows its title unless picked by hand
+    save: item => fabric
+      ? upsertFabric({ ...item, finish: item.finish ?? fabricFinish(item) })
+      : upsertProfile({ ...item, profileKind: item.profileKind ?? profileKind(item) }),
+  });
+
   const unit = t(fabric ? 'unit.sqm' : 'unit.m');
   const corner = fabric ? t('prf.extraCorner') : t('unit.corner');
 
   return (
-    <AdaptivePage layout="form">
-      <IonHeader className="blue-header">
-        <IonToolbar>
-          <IonButtons slot="start">
-            <IonBackButton text="" icon={chevronBackOutline} defaultHref={`/price-list/${category}`} />
-          </IonButtons>
-          <IonTitle>{t(`prf.${isNew ? 'new' : 'edit'}.${fabric ? 'fabric' : 'profile'}`)}</IonTitle>
-        </IonToolbar>
-      </IonHeader>
-
-      <IonContent className="blue-page">
-        <div className="blue-hero" />
-        <IonList inset className="blue-hero-overlap">
+    <PriceFormPage kind={fabric ? 'fabric' : 'profile'} isNew={isNew} backHref={`/price-list/${category}`} error={error} onSave={submit}>
+      <IonList inset className="blue-hero-overlap">
+        <TitleField value={form.title} onChange={v => set('title', v)} />
+        <PriceField label={t('prf.client', { unit })} value={form.price} onChange={v => set('price', v)} />
+        <PriceField label={t('prf.client', { unit: corner })} value={form.priceCorner} onChange={v => set('priceCorner', v)} />
+        <PriceField label={t('prf.crew', { unit })} value={form.priceInstall} onChange={v => set('priceInstall', v)} />
+        <PriceField label={t('prf.crew', { unit: corner })} value={form.priceInstallCorner} onChange={v => set('priceInstallCorner', v)} />
+        {fabric ? (
           <IonItem>
-            <IonLabel position="stacked">{t('cf.name')}</IonLabel>
-            <IonInput
-              value={form.title}
-              onIonInput={e => { set('title', e.detail.value ?? ''); setError(''); }}
-              clearInput
-            />
+            <IonLabel position="stacked">{t('cf.finish')}</IonLabel>
+            <IonSelect
+              value={form.finish ?? fabricFinish(form)}
+              onIonChange={e => set('finish', e.detail.value as FabricFinish)}
+            >
+              {FINISHES.map(f => <IonSelectOption key={f} value={f}>{t(`cf.finish.${f}`)}</IonSelectOption>)}
+            </IonSelect>
           </IonItem>
+        ) : (
           <IonItem>
-            <IonLabel position="stacked">{t('prf.client', { unit })}</IonLabel>
-            <PriceInput value={form.price} onChange={v => set('price', v)} />
+            <IonLabel position="stacked">{t('cf.profileKind')}</IonLabel>
+            <IonSelect
+              value={form.profileKind ?? profileKind(form)}
+              onIonChange={e => set('profileKind', e.detail.value as ProfileKind)}
+            >
+              {PROFILE_KINDS.map(k => <IonSelectOption key={k} value={k}>{t(`cf.pk.${k}`)}</IonSelectOption>)}
+            </IonSelect>
           </IonItem>
-          <IonItem>
-            <IonLabel position="stacked">{t('prf.client', { unit: corner })}</IonLabel>
-            <PriceInput value={form.priceCorner} onChange={v => set('priceCorner', v)} />
-          </IonItem>
-          <IonItem>
-            <IonLabel position="stacked">{t('prf.crew', { unit })}</IonLabel>
-            <PriceInput value={form.priceInstall} onChange={v => set('priceInstall', v)} />
-          </IonItem>
-          <IonItem>
-            <IonLabel position="stacked">{t('prf.crew', { unit: corner })}</IonLabel>
-            <PriceInput value={form.priceInstallCorner} onChange={v => set('priceInstallCorner', v)} />
-          </IonItem>
-          {fabric ? (
-            <IonItem>
-              <IonLabel position="stacked">{t('cf.finish')}</IonLabel>
-              <IonSelect
-                value={form.finish ?? fabricFinish(form)}
-                onIonChange={e => set('finish', e.detail.value as FabricFinish)}
-              >
-                {FINISHES.map(f => <IonSelectOption key={f} value={f}>{t(`cf.finish.${f}`)}</IonSelectOption>)}
-              </IonSelect>
-            </IonItem>
-          ) : (
-            <IonItem>
-              <IonLabel position="stacked">{t('cf.profileKind')}</IonLabel>
-              <IonSelect
-                value={form.profileKind ?? profileKind(form)}
-                onIonChange={e => set('profileKind', e.detail.value as ProfileKind)}
-              >
-                {PROFILE_KINDS.map(k => <IonSelectOption key={k} value={k}>{t(`cf.pk.${k}`)}</IonSelectOption>)}
-              </IonSelect>
-            </IonItem>
-          )}
-          <IonItem>
-            <IonLabel>{t('cf.color')}</IonLabel>
-            <input
-              slot="end"
-              type="color"
-              aria-label={t('cf.color')}
-              value={form.color}
-              onChange={e => set('color', e.target.value)}
-              style={{ width: 40, height: 30, border: 'none', background: 'none', cursor: 'pointer', padding: 0 }}
-            />
-          </IonItem>
-          <IonItem>
-            <IonLabel>{t('cf.isDefault')}</IonLabel>
-            <IonToggle
-              slot="end"
-              checked={form.isDefault}
-              onIonChange={e => set('isDefault', e.detail.checked)}
-            />
-          </IonItem>
-          <IonItem lines="none">
-            <IonLabel position="stacked">{t('sf.description')}</IonLabel>
-            <IonTextarea
-              value={form.description}
-              onIonInput={e => set('description', e.detail.value ?? '')}
-              rows={3}
-              placeholder={t('sf.optional')}
-            />
-          </IonItem>
-        </IonList>
-
-        {error && (
-          <div style={{ padding: '0 32px' }}>
-            <IonText color="danger"><small>{error}</small></IonText>
-          </div>
         )}
-      </IonContent>
-
-      <IonFooter className="price-form-footer">
-        <ActionButton solid onClick={handleSave}>
-          {isNew ? t('common.add') : t('common.save')}
-        </ActionButton>
-      </IonFooter>
-    </AdaptivePage>
+        <IonItem>
+          <IonLabel>{t('cf.color')}</IonLabel>
+          <input
+            slot="end"
+            type="color"
+            aria-label={t('cf.color')}
+            value={form.color}
+            onChange={e => set('color', e.target.value)}
+            style={{ width: 40, height: 30, border: 'none', background: 'none', cursor: 'pointer', padding: 0 }}
+          />
+        </IonItem>
+        <IonItem>
+          <IonLabel>{t('cf.isDefault')}</IonLabel>
+          <IonToggle slot="end" checked={form.isDefault} onIonChange={e => set('isDefault', e.detail.checked)} />
+        </IonItem>
+        <DescriptionField last value={form.description} onChange={v => set('description', v)} />
+      </IonList>
+    </PriceFormPage>
   );
 };
 

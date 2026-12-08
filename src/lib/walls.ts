@@ -5,7 +5,6 @@ export type Direction = 'E' | 'S' | 'W' | 'N';
 export interface WallEntry { lengthM: number; dir: Direction }
 
 export const DIR_LABEL: Record<Direction, string> = { E: '→', S: '↓', W: '←', N: '↑' };
-export const DIR_NAME:  Record<Direction, string> = { E: 'восток', S: 'юг', W: 'запад', N: 'север' };
 
 export function turnRight(d: Direction): Direction {
   return ({ E: 'S', S: 'W', W: 'N', N: 'E' } as Record<Direction, Direction>)[d];
@@ -56,19 +55,26 @@ export function wallPathCm(walls: WallEntry[]): { x: number; y: number }[] {
   return pts;
 }
 
+/** An outline in cm → canvas px, centred on a canvas of W×H px */
+export function centredOnCanvas(cm: { x: number; y: number }[], canvasW: number, canvasH: number) {
+  const xs = cm.map(p => p.x), ys = cm.map(p => p.y);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  return cm.map(p => ({ x: canvasW / 2 + mToPx((p.x - cx) / 100), y: canvasH / 2 + mToPx((p.y - cy) / 100) }));
+}
+
 // ── Parametric room shapes ───────────────────────────────────────────────
 // Outlines in cm, clockwise from the top-left corner. labels[i] belongs to the edge
 // pts[i] → pts[i+1]: a param key (entered by the user) or a '= …' formula (computed).
 
 type CmPt = { x: number; y: number };
 
-export interface ShapeParam { key: string; hint: string; def: number } // def in cm
+export interface ShapeParam { key: string; hint: string; def: number } // hint: t(`shape.hint.${hint}`), def in cm
 
 export interface ShapeDim { from: number; to: number; key: string } // extra dimension between two vertices
 
 export interface ShapeTemplate {
+  /** name on screen: t(`shape.${id}`) */
   id: string;
-  name: string;
   params: ShapeParam[];
   build: (v: Record<string, number>) => { pts: CmPt[]; labels: string[]; dims?: ShapeDim[] } | null; // null = sizes don't fit
 }
@@ -81,15 +87,15 @@ const fromWalls = (walls: WallEntry[], labels: string[]) =>
 
 export const SHAPE_TEMPLATES: ShapeTemplate[] = [
   {
-    id: 'rect', name: 'Прямоугольник',
-    params: [{ key: 'a', hint: 'ширина', def: 400 }, { key: 'b', hint: 'длина', def: 300 }],
+    id: 'rect',
+    params: [{ key: 'a', hint: 'width', def: 400 }, { key: 'b', hint: 'length', def: 300 }],
     build: ({ a, b }) => fromWalls([w(a, 'E'), w(b, 'S'), w(a, 'W'), w(b, 'N')], ['a', 'b', '= a', '= b']),
   },
   {
-    id: 'L', name: 'Г-образная',
+    id: 'L',
     params: [
-      { key: 'a', hint: 'верх', def: 400 }, { key: 'b', hint: 'правая', def: 250 },
-      { key: 'c', hint: 'уступ', def: 150 }, { key: 'd', hint: 'выступ', def: 150 },
+      { key: 'a', hint: 'top', def: 400 }, { key: 'b', hint: 'right', def: 250 },
+      { key: 'c', hint: 'step', def: 150 }, { key: 'd', hint: 'bump', def: 150 },
     ],
     build: ({ a, b, c, d }) => fromWalls(
       [w(a, 'E'), w(b, 'S'), w(c, 'W'), w(d, 'S'), w(a - c, 'W'), w(b + d, 'N')],
@@ -97,11 +103,11 @@ export const SHAPE_TEMPLATES: ShapeTemplate[] = [
     ),
   },
   {
-    id: 'U', name: 'П-образная',
+    id: 'U',
     params: [
-      { key: 'a', hint: 'ширина', def: 400 }, { key: 'b', hint: 'длина', def: 350 },
-      { key: 'c', hint: 'вырез', def: 160 }, { key: 'd', hint: 'глубина', def: 150 },
-      { key: 'e', hint: 'отступ', def: 120 },
+      { key: 'a', hint: 'width', def: 400 }, { key: 'b', hint: 'length', def: 350 },
+      { key: 'c', hint: 'cutout', def: 160 }, { key: 'd', hint: 'depth', def: 150 },
+      { key: 'e', hint: 'offset', def: 120 },
     ],
     build: ({ a, b, c, d, e }) => fromWalls(
       [w(e, 'E'), w(d, 'S'), w(c, 'E'), w(d, 'N'), w(a - e - c, 'E'), w(b, 'S'), w(a, 'W'), w(b, 'N')],
@@ -109,10 +115,10 @@ export const SHAPE_TEMPLATES: ShapeTemplate[] = [
     ),
   },
   {
-    id: 'T', name: 'Т-образная',
+    id: 'T',
     params: [
-      { key: 'a', hint: 'верх', def: 400 }, { key: 'b', hint: 'боковые', def: 150 },
-      { key: 'c', hint: 'низ', def: 120 }, { key: 'd', hint: 'ножка', def: 250 },
+      { key: 'a', hint: 'top', def: 400 }, { key: 'b', hint: 'sides', def: 150 },
+      { key: 'c', hint: 'bottom', def: 120 }, { key: 'd', hint: 'stem', def: 250 },
     ],
     build: ({ a, b, c, d }) => {
       const s = (a - c) / 2;
@@ -123,11 +129,11 @@ export const SHAPE_TEMPLATES: ShapeTemplate[] = [
     },
   },
   {
-    id: 'bump', name: 'Выступ',
+    id: 'bump',
     params: [
-      { key: 'a', hint: 'ширина', def: 400 }, { key: 'b', hint: 'длина', def: 300 },
-      { key: 'c', hint: 'выступ', def: 140 }, { key: 'd', hint: 'глубина', def: 60 },
-      { key: 'e', hint: 'отступ', def: 130 },
+      { key: 'a', hint: 'width', def: 400 }, { key: 'b', hint: 'length', def: 300 },
+      { key: 'c', hint: 'bump', def: 140 }, { key: 'd', hint: 'depth', def: 60 },
+      { key: 'e', hint: 'offset', def: 130 },
     ],
     build: ({ a, b, c, d, e }) => fromWalls(
       [w(a, 'E'), w(b, 'S'), w(e, 'W'), w(d, 'N'), w(c, 'W'), w(d, 'S'), w(a - e - c, 'W'), w(b, 'N')],
@@ -135,10 +141,10 @@ export const SHAPE_TEMPLATES: ShapeTemplate[] = [
     ),
   },
   {
-    id: 'trap', name: 'Трапеция',
+    id: 'trap',
     params: [
-      { key: 'a', hint: 'верх', def: 280 }, { key: 'b', hint: 'низ', def: 400 },
-      { key: 'c', hint: 'боковые', def: 306 },
+      { key: 'a', hint: 'top', def: 280 }, { key: 'b', hint: 'bottom', def: 400 },
+      { key: 'c', hint: 'sides', def: 306 },
     ],
     build: ({ a, b, c }) => {
       const dx = (b - a) / 2;
@@ -152,10 +158,10 @@ export const SHAPE_TEMPLATES: ShapeTemplate[] = [
     },
   },
   {
-    id: 'hex', name: 'Шестигранник',
+    id: 'hex',
     params: [
-      { key: 'a', hint: 'верх/низ', def: 200 }, { key: 'c', hint: 'скосы', def: 180 },
-      { key: 'b', hint: 'ширина', def: 400 },
+      { key: 'a', hint: 'topBottom', def: 200 }, { key: 'c', hint: 'bevels', def: 180 },
+      { key: 'b', hint: 'width', def: 400 },
     ],
     build: ({ a, b, c }) => {
       const dx = (b - a) / 2;
@@ -172,10 +178,10 @@ export const SHAPE_TEMPLATES: ShapeTemplate[] = [
     },
   },
   {
-    id: 'cut', name: 'Скос углов',
+    id: 'cut',
     params: [
-      { key: 'a', hint: 'верх', def: 300 }, { key: 'd', hint: 'левая', def: 300 },
-      { key: 'b', hint: 'правая', def: 100 }, { key: 'c', hint: 'скосы', def: 141 },
+      { key: 'a', hint: 'top', def: 300 }, { key: 'd', hint: 'left', def: 300 },
+      { key: 'b', hint: 'right', def: 100 }, { key: 'c', hint: 'bevels', def: 141 },
     ],
     build: ({ a, b, c, d }) => {
       const dy = (d - b) / 2;

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { BROKEN_KEY, loadProjects, upsertProject } from './storage';
+import { BROKEN_KEY, loadProjects, upsertProject, withRoom } from './storage';
 import { linkNicheLights, syncNicheLights } from './nicheLight';
+import type { Project, Room } from '../types';
 
 const sq = [{ x: 0, y: 0 }, { x: 300, y: 0 }, { x: 300, y: 300 }, { x: 0, y: 300 }];
 const niche = { id: 'n', title: 'Ниша', price: 1, priceInstall: 1, unit: 'perimeter', type: 'plain' };
@@ -48,5 +49,21 @@ describe('loading projects stored by older versions', () => {
     upsertProject(project('new', []) as any);
     expect(localStorage.getItem(BROKEN_KEY)).toBe('[{"id":"a"');
     expect(loadProjects().map(p => p.id)).toEqual(['new']);
+  });
+});
+
+describe('withRoom', () => {
+  const asProject = (p: unknown) => p as Project;
+  const asRoom = (r: unknown) => r as Room;
+  it('replaces the room with the same id and keeps the order', () => {
+    const p = asProject(project('p', [room('a'), room('b')]));
+    const out = withRoom(p, { ...asRoom(room('a')), name: 'Кухня' });
+    expect(out.rooms.map(r => r.name)).toEqual(['Кухня', 'b']);
+    expect(out.updatedAt).not.toBe('');
+    expect(p.rooms[0].name).toBe('a');
+  });
+  it('adds a room it does not have at the end', () => {
+    const p = asProject(project('p', [room('a')]));
+    expect(withRoom(p, asRoom(room('c'))).rooms.map(r => r.id)).toEqual(['a', 'c']);
   });
 });

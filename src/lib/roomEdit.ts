@@ -3,7 +3,7 @@ import { nicheSpan } from './nicheGeometry';
 import { insideCentre, moveInside } from './nicheInside';
 import {
   Point, polygonArea, polygonPerimeter, pxToMeters, edgeLengthM, edgeLengthCm, edgeLen, dist,
-  pointOnArc, splitBulge, vertexLabels, nextVertexLabel, edgeWouldCrossRoom, GRID_SIZE, CM_PER_GRID,
+  pointOnArc, splitBulge, vertexLabels, nextVertexLabel, edgeWouldCrossRoom, GRID_SIZE, CM_PER_GRID, signedArea,
 } from './geometry';
 import { shapeDiagonals, makePointMapper, diagonalKey } from './diagonals';
 import { pickFrame, frameCoords, framePoint } from './lightScales';
@@ -16,6 +16,11 @@ export const cmToPx = (cm: number) => (cm * GRID_SIZE) / CM_PER_GRID;
 export const roomMetrics = (pts: Point[]) => ({
   areaSqm: parseFloat((pxToMeters(Math.sqrt(polygonArea(pts))) ** 2).toFixed(2)),
   perimeterM: parseFloat(pxToMeters(polygonPerimeter(pts)).toFixed(2)),
+});
+
+/** A room drawn anew from an outline (measure dialogs): its sizes, and nothing hung on the old walls */
+export const outlineRoom = (pts: Point[]): Partial<Room> => ({
+  points: pts, ...roomMetrics(pts), profileSegments: [], lighting: [], hiddenDiagonals: [],
 });
 
 /**
@@ -219,9 +224,6 @@ export function deleteVertex(room: Room, i: number): Partial<Room> | null {
 }
 
 // ── Corners ──
-
-const signedArea = (pts: Point[]) =>
-  pts.reduce((s, p, i) => { const q = pts[(i + 1) % pts.length]; return s + p.x * q.y - q.x * p.y; }, 0);
 
 /** Inside angle at corner i in degrees (measured along the chords of curved walls). */
 export function cornerAngle(pts: Point[], i: number): number {

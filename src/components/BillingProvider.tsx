@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { IonIcon, IonModal, IonSpinner } from '@ionic/react';
+import { IonIcon, IonSpinner } from '@ionic/react';
 import {
   addOutline, checkmarkCircle, cloudDoneOutline, documentTextOutline, folderOpenOutline,
   lockClosedOutline, refreshOutline, sparklesOutline,
@@ -8,10 +8,11 @@ import { accessPatch } from '../lib/auth';
 import {
   PaidAction, Plan, POLL_MS, checkPayment, defaultPlan, fetchPlans, isLocked, openPaymentPage, perMonth, savingPct, startPayment,
 } from '../lib/billing';
-import { fmtRub } from '../lib/estimateFormat';
+import { fmtRub } from '../lib/format';
 import { useT } from '../lib/i18n';
 import { useAuth } from './AuthProvider';
 import ActionButton from './ActionButton';
+import BottomSheet from './BottomSheet';
 import './BillingProvider.css';
 
 interface BillingCtx {
@@ -126,8 +127,8 @@ const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   return (
     <Ctx.Provider value={{ locked, open, requirePaid }}>
       {children}
-      <IonModal isOpen={isOpen} onDidDismiss={close} breakpoints={[0, 1]} initialBreakpoint={1} className="pay-sheet">
-        <div className="pay-sheet__content">
+      <BottomSheet isOpen={isOpen} onClose={close} className="pay-sheet">
+        <div className="sheet__content pay-sheet__content">
           {step === 'plans' && (
             <>
               {reason && (
@@ -191,7 +192,7 @@ const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
             </>
           )}
         </div>
-      </IonModal>
+      </BottomSheet>
     </Ctx.Provider>
   );
 };

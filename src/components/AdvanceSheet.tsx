@@ -1,13 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { IonIcon, IonModal } from '@ionic/react';
+import { IonIcon } from '@ionic/react';
 import { chevronDownOutline } from 'ionicons/icons';
 import { AdvanceMethod, Project } from '../types';
 import { ADVANCE_METHODS, advanceOf, todayIso } from '../lib/advance';
-import { fmtRub } from '../lib/estimateFormat';
+import { fmtRub } from '../lib/format';
 import { upsertProject } from '../lib/storage';
 import { useT } from '../lib/i18n';
 import { NumInput } from './NumPad';
 import ActionButton from './ActionButton';
+import BottomSheet from './BottomSheet';
 import './AdvanceSheet.css';
 
 /** Chip next to the project status: «Аванс 0 ₽» / «Аванс 5 000 ₽», ▾ like the status pill */
@@ -62,10 +63,10 @@ const AdvanceSheet: React.FC<Props> = ({ project, total, isOpen, onClose, onSave
   const submit = () => { if (value > 0) save({ amount: value, date, method }); };
 
   return (
-    <IonModal isOpen={isOpen} onDidDismiss={onClose} breakpoints={[0, 1]} initialBreakpoint={1} className="adv-sheet">
-      <div className="adv-sheet__content numpad-reserve">
-        <div className="adv-sheet__title">{t('adv.sheetTitle')}</div>
-        <div className="adv-sheet__sub">
+    <BottomSheet isOpen={isOpen} onClose={onClose} className="adv-sheet">
+      <div className="sheet__content numpad-reserve">
+        <div className="sheet__title">{t('adv.sheetTitle')}</div>
+        <div className="sheet__sub">
           {total > 0 ? t('adv.sheetSub', { total: fmtRub(total) }) : t('adv.sheetSubEmpty')}
         </div>
 
@@ -104,7 +105,7 @@ const AdvanceSheet: React.FC<Props> = ({ project, total, isOpen, onClose, onSave
           <button className="adv-sheet__remove" onClick={() => save(undefined)}>{t('adv.remove')}</button>
         )}
       </div>
-    </IonModal>
+    </BottomSheet>
   );
 };
 

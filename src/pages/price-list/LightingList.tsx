@@ -1,19 +1,9 @@
-import AdaptivePage from '../../components/AdaptivePage';
-import React, { useState } from 'react';
-import {
-  IonHeader, IonToolbar, IonTitle, IonContent,
-  IonButtons, IonBackButton, IonIcon, IonFab, IonFabButton,
-  useIonViewWillEnter, useIonRouter,
-} from '@ionic/react';
-import { addOutline, chevronBackOutline, bulbOutline } from 'ionicons/icons';
-import ActionButton from '../../components/ActionButton';
-import { LightingCatalogItem } from '../../types';
+import React from 'react';
+import { bulbOutline } from 'ionicons/icons';
 import { loadLightings, deleteLighting } from '../../lib/storage';
 import { LIGHTING_META, UNIT_LABEL } from '../../lib/lighting';
 import { useT } from '../../lib/i18n';
-import { useConfirm } from '../../components/Dialogs';
-import PriceItemCard from './PriceItemCard';
-import './ItemCard.css';
+import PriceCatalogPage from './PriceCatalogPage';
 
 // Dark ink on light swatches, white on dark ones
 const tileInk = (hex: string) => {
@@ -26,99 +16,33 @@ const tileInk = (hex: string) => {
 
 const LightingList: React.FC = () => {
   const { t } = useT();
-  const router = useIonRouter();
-  const [items, setItems] = useState<LightingCatalogItem[]>([]);
-  const confirm = useConfirm();
-
-  const load = () => setItems(loadLightings());
-  useIonViewWillEnter(load);
-
-  const askDelete = async (id: string, title: string) => {
-    const ok = await confirm({
-      title: t('pl.deleteTitle'),
-      message: <><b>«{title}»</b><br />{t('pl.deleteMsg')}</>,
-      confirmText: t('common.delete'),
-    });
-    if (!ok) return;
-    deleteLighting(id);
-    load();
-  };
-
-  const point = items.filter(i => i.placement === 'point');
-  const path  = items.filter(i => i.placement === 'path');
-
-  const renderItem = (item: LightingCatalogItem) => {
-    const meta = LIGHTING_META[item.type];
-    const unitLabel = t(UNIT_LABEL[item.unit]);
-    return (
-      <PriceItemCard
-        key={item.id}
-        title={item.title}
-        swatch={
-          <div className="price-item-card__dot price-item-card__tile" style={{ background: item.color, color: tileInk(item.color) }}>
-            {item.placement === 'point'
-              ? <span className="price-item-card__symbol">{item.symbol}</span>
-              : <span className="price-item-card__line" />}
-          </div>
-        }
-        tags={<span className="price-item-card__chip">{t(meta.label)}</span>}
-        client={[{ value: item.price, unit: unitLabel }]}
-        worker={[{ value: item.priceInstall, unit: unitLabel }]}
-        description={item.description}
-        onEdit={() => router.push(`/price-list/lightings/${item.id}/edit`)}
-        onDelete={() => askDelete(item.id, item.title)}
-      />
-    );
-  };
-
   return (
-    <AdaptivePage layout="catalog">
-      <IonHeader className="blue-header">
-        <IonToolbar>
-          <IonButtons slot="start">
-            <IonBackButton text="" icon={chevronBackOutline} defaultHref="/tabs/prices" />
-          </IonButtons>
-          <IonTitle>{t('sec.lighting')}</IonTitle>
-        </IonToolbar>
-      </IonHeader>
-
-      <IonContent className="price-items-content">
-        {items.length > 0 && <div className="blue-hero" />}
-        {items.length === 0 ? (
-          <div className="price-items-empty">
-            <div className="empty-state">
-              <div className="empty-state__icon-wrap" style={{ background: '#FFF8E1' }}>
-                <IonIcon icon={bulbOutline} style={{ color: '#F9A825' }} />
-              </div>
-              <p className="empty-state__title">{t('pl.noItems')}</p>
-              <p className="empty-state__subtitle">{t('lf.subtitle')}</p>
-              <ActionButton solid onClick={() => router.push('/price-list/lightings/new')}>{t('common.add')}</ActionButton>
+    <PriceCatalogPage
+      title={t('sec.lighting')}
+      basePath="/price-list/lightings"
+      empty={{ icon: bulbOutline, bg: '#FFF8E1', color: '#F9A825', subtitle: t('lf.subtitle') }}
+      load={loadLightings}
+      remove={deleteLighting}
+      groups={items => [
+        { label: t('lf.point'), items: items.filter(i => i.placement === 'point') },
+        { label: t('lf.path'), items: items.filter(i => i.placement === 'path') },
+      ]}
+      card={item => {
+        const unitLabel = t(UNIT_LABEL[item.unit]);
+        return {
+          swatch: (
+            <div className="price-item-card__dot price-item-card__tile" style={{ background: item.color, color: tileInk(item.color) }}>
+              {item.placement === 'point'
+                ? <span className="price-item-card__symbol">{item.symbol}</span>
+                : <span className="price-item-card__line" />}
             </div>
-          </div>
-        ) : (
-          <div className="price-items-list blue-hero-overlap">
-            {point.length > 0 && (
-              <>
-                <p className="price-items-section-label">{t('lf.point')}</p>
-                {point.map(renderItem)}
-              </>
-            )}
-            {path.length > 0 && (
-              <>
-                <p className="price-items-section-label">{t('lf.path')}</p>
-                {path.map(renderItem)}
-              </>
-            )}
-          </div>
-        )}
-
-        <IonFab vertical="bottom" horizontal="end" slot="fixed">
-          <IonFabButton onClick={() => router.push('/price-list/lightings/new')}>
-            <IonIcon icon={addOutline} />
-          </IonFabButton>
-        </IonFab>
-      </IonContent>
-    </AdaptivePage>
+          ),
+          tags: <span className="price-item-card__chip">{t(LIGHTING_META[item.type].label)}</span>,
+          client: [{ value: item.price, unit: unitLabel }],
+          worker: [{ value: item.priceInstall, unit: unitLabel }],
+        };
+      }}
+    />
   );
 };
 

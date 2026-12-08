@@ -100,7 +100,7 @@
     width: min(600px, calc(100% - 48px));
   }
 
-  ion-modal:is(.new-room-modal, .adv-sheet, .price-sheet, .filter-sheet, .ws-modal, .fitting-picker) {
+  ion-modal:is(.sheet, .fitting-picker) {
     --width: min(600px, calc(100vw - 48px));
     --max-height: calc(100% - 48px);
   }

@@ -12,7 +12,8 @@ import { Project } from '../types';
 import {
   EstimateItem, EstimateSide, ItemPrices, changedFor, lineTotal, objectTotals, projectEstimate, roomCorners, roomsUsing, withPrices,
 } from '../lib/pricing';
-import { fmtRub, itemTitle, lineCalc, sectionedItems } from '../lib/estimateFormat';
+import { itemTitle, lineCalc, sectionedItems } from '../lib/estimateFormat';
+import { fmtRub } from '../lib/format';
 import { buildEstimatePdf, loadPdfFonts } from '../lib/estimatePdf';
 import { savePdf, sharePdf } from '../lib/sharePdf';
 import PriceEditSheet from '../components/PriceEditSheet';
@@ -59,6 +60,8 @@ const Summary: React.FC = () => {
   // Warm the PDF font so sharing doesn't lose the tap's user activation to a fetch
   useEffect(() => { loadPdfFonts().catch(() => {}); }, []);
 
+  const { requirePaid } = useBilling();
+
   if (!project) return null;
 
   const est = projectEstimate(project);
@@ -87,7 +90,6 @@ const Summary: React.FC = () => {
 
   const pdfFileName = `${worker ? 'naryad' : 'smeta'}_${projectTitle(project).replace(/[\s/\\,.]+/g, '_') || 'project'}.pdf`;
   const pdfTitle = t(worker ? 'pdf.workerTitle' : 'pd.estimate');
-  const { requirePaid } = useBilling();
   const handlePDF = async () => {
     if (!requirePaid('pdf')) return;
     savePdf(await buildEstimatePdf(project, est, side, t, loadMasterProfile()), pdfFileName, pdfTitle);
@@ -148,7 +150,7 @@ const Summary: React.FC = () => {
                 ? t('sum.toWorker')
                 : advance
                   ? t('adv.leftOf', { total: fmtRub(est.clientTotal) })
-                  : `${t('sum.toPay')} · ${totalSqm.toFixed(1)} м² · ${est.rooms.length} ${nRooms(est.rooms.length)}`}
+                  : `${t('sum.toPay')} · ${totalSqm.toFixed(1)} ${t('unit.sqm')} · ${est.rooms.length} ${nRooms(est.rooms.length)}`}
             </small>
             {!worker && advance && (
               <button className="summary-total__advance" onClick={() => setShowAdvance(true)}>
@@ -200,7 +202,7 @@ const Summary: React.FC = () => {
                   />
                 </button>
                 <div className="summary-room__dims">
-                  {r.room.areaSqm.toFixed(2)} м² · {r.room.perimeterM.toFixed(2)} {t('unit.m')} · {roomCorners(r.room)} {t('sum.corners')}
+                  {r.room.areaSqm.toFixed(2)} {t('unit.sqm')} · {r.room.perimeterM.toFixed(2)} {t('unit.m')} · {roomCorners(r.room)} {t('sum.corners')}
                   {isCollapsed && lineCount > 0 && ` · ${t('rs.positions', { n: lineCount })}`}
                 </div>
                 {!isCollapsed && groups.map(g => (

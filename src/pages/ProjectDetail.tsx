@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   IonPage, IonHeader, IonToolbar, IonContent, IonFooter,
   IonButtons, IonBackButton, IonButton, IonIcon,
-  IonModal,
   useIonRouter, useIonViewWillEnter,
 } from '@ionic/react';
 import {
@@ -28,10 +27,11 @@ import { statusOf } from '../lib/projectStatus';
 import AdvanceSheet, { AdvanceChip } from '../components/AdvanceSheet';
 import { advanceOf, remainingAfter } from '../lib/advance';
 import { useT } from '../lib/i18n';
+import BottomSheet from '../components/BottomSheet';
 import './ProjectDetail.css';
 import DesktopNav from '../components/DesktopNav';
+import { fmtNum, fmtRub } from '../lib/format';
 
-const formatRub = (v: number) => `${Math.round(v).toLocaleString('ru')} ₽`;
 
 const mapsUrl = (address: string) => {
   const q = encodeURIComponent(address);
@@ -122,14 +122,14 @@ const ProjectDetail: React.FC = () => {
   const totals = (
     <div className="project-detail-totals card">
       <div className="project-detail-totals__stat project-detail-totals__stat--price">
-        <b className={totalPrice > 0 ? '' : 'project-detail-totals__none'}>{totalPrice > 0 ? formatRub(totalPrice) : '— ₽'}</b>
+        <b className={totalPrice > 0 ? '' : 'project-detail-totals__none'}>{totalPrice > 0 ? fmtRub(totalPrice) : '— ₽'}</b>
         {advance && totalPrice > 0
-          ? <small className="project-detail-totals__left">{t('adv.leftShort', { v: Math.round(remainingAfter(totalPrice, advance)).toLocaleString('ru') })}</small>
+          ? <small className="project-detail-totals__left">{t('adv.leftShort', { v: fmtNum(remainingAfter(totalPrice, advance)) })}</small>
           : <small>{t('pd.approxShort')}</small>}
       </div>
       <div className="project-detail-totals__stat">
         <b className={totalSqm > 0 ? '' : 'project-detail-totals__none'}>{totalSqm.toFixed(1)}</b>
-        <small>м²</small>
+        <small>{t('unit.sqm')}</small>
       </div>
       <div className="project-detail-totals__stat">
         <b className={totalPerimeterM > 0 ? '' : 'project-detail-totals__none'}>{totalPerimeterM.toFixed(1)}</b>
@@ -290,11 +290,11 @@ const ProjectDetail: React.FC = () => {
                   </div>
                   <div className="room-tile__meta">
                     {drawn
-                      ? [`${room.areaSqm.toFixed(1)} м²`, room.fabric?.title].filter(Boolean).join(' · ')
+                      ? [`${room.areaSqm.toFixed(1)} ${t('unit.sqm')}`, room.fabric?.title].filter(Boolean).join(' · ')
                       : t('pd.noDrawing')}
                   </div>
                   <div className={`room-tile__price${roomPrice > 0 ? '' : ' room-tile__price--none'}`}>
-                    {roomPrice > 0 ? formatRub(roomPrice) : '—'}
+                    {roomPrice > 0 ? fmtRub(roomPrice) : '—'}
                   </div>
                 </div>
               </div>
@@ -311,15 +311,13 @@ const ProjectDetail: React.FC = () => {
           <div className="project-detail-empty-hint">{t('pd.emptyHint')}</div>
         )}
 
-        <IonModal
+        <BottomSheet
           isOpen={showNewRoom}
-          onDidDismiss={() => { setShowNewRoom(false); setNewRoomName(''); setNewRoomError(''); }}
-          breakpoints={[0, 1]}
-          initialBreakpoint={1}
+          onClose={() => { setShowNewRoom(false); setNewRoomName(''); setNewRoomError(''); }}
           className="new-room-modal"
         >
           <div className="new-room-modal__content">
-            <div className="new-room-modal__handle" />
+            <div className="sheet__handle" />
             <div className="new-room-modal__header">
               <div className="new-room-modal__title">{t('pd.newRoom')}</div>
             </div>
@@ -359,7 +357,7 @@ const ProjectDetail: React.FC = () => {
               </ActionButton>
             </div>
           </div>
-        </IonModal>
+        </BottomSheet>
       </IonContent>
 
 

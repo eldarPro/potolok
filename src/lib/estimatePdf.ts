@@ -4,7 +4,8 @@ import { MasterProfile, Project } from '../types';
 import { letterhead } from './letterhead';
 import { advanceOf, fmtAdvanceDate, remainingAfter } from './advance';
 import { EstimateSide, ProjectEstimate, lineTotal, objectTotals, roomCorners } from './pricing';
-import { fmtRub, itemTitle, lineCalc, sectionedItems } from './estimateFormat';
+import { itemTitle, lineCalc, sectionedItems } from './estimateFormat';
+import { fmtRub } from './format';
 import regularUrl from '../assets/fonts/NotoSans-Regular.ttf?url';
 import boldUrl from '../assets/fonts/NotoSans-Bold.ttf?url';
 
@@ -113,7 +114,7 @@ export async function buildEstimatePdf(project: Project, est: ProjectEstimate, s
     right(fmtRub(side === 'client' ? r.client : r.worker), y);
     y += 5;
     font(9, false, GREY);
-    doc.text(`${t('pdf.area')}: ${r.room.areaSqm.toFixed(2)} м²   ${t('pdf.perimeter')}: ${r.room.perimeterM.toFixed(2)} ${t('unit.m')}   ${t('pdf.corners')}: ${roomCorners(r.room)}`, MARGIN, y);
+    doc.text(`${t('pdf.area')}: ${r.room.areaSqm.toFixed(2)} ${t('unit.sqm')}   ${t('pdf.perimeter')}: ${r.room.perimeterM.toFixed(2)} ${t('unit.m')}   ${t('pdf.corners')}: ${roomCorners(r.room)}`, MARGIN, y);
     y += 6;
     for (const g of groups) for (const item of g.items) {
       ensure(10);
@@ -181,7 +182,7 @@ export async function buildEstimatePdf(project: Project, est: ProjectEstimate, s
     // one room: its area under the total (more rooms have the object line above)
     if (all.rooms <= 1) {
       font(10, false, GREY);
-      doc.text(`(${all.areaSqm.toFixed(2)} м² ${t('pdf.totalArea')})`, MARGIN, y);
+      doc.text(`(${all.areaSqm.toFixed(2)} ${t('unit.sqm')} ${t('pdf.totalArea')})`, MARGIN, y);
     }
   } else {
     if (lines.length > 0) {

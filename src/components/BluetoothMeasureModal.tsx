@@ -1,14 +1,12 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { IonIcon, useIonToast } from '@ionic/react';
-import {
-  closeOutline, bluetoothOutline, scanOutline,
-  arrowForwardOutline, returnDownBackOutline, refreshOutline,
-  checkmarkOutline,
-} from 'ionicons/icons';
+import { closeOutline, bluetoothOutline } from 'ionicons/icons';
 import { BleDistometer, scanDistometers, stopScan, connectDistometer } from '../lib/bluetooth';
-import { polygonArea, polygonPerimeter, pxToMeters } from '../lib/geometry';
-import { Direction, WallEntry, DIR_LABEL, DIR_NAME, turnRight, turnLeft, buildPolygon, mToPx } from '../lib/walls';
+import { Direction, WallEntry, DIR_LABEL, turnRight, turnLeft, buildPolygon, mToPx, centredOnCanvas } from '../lib/walls';
+import { outlineRoom } from '../lib/roomEdit';
+import { useT } from '../lib/i18n';
 import { Room } from '../types';
+import { MeasureSheet, Label, BigButton } from './MeasureSheet';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -18,7 +16,6 @@ type Phase = 'scan' | 'connecting' | 'mode' | 'measuring' | 'done';
 // ── Props ──────────────────────────────────────────────────────────────────
 
 interface Props {
-  room: Room;
   canvasW: number;
   canvasH: number;
   onApply: (partial: Partial<Room>) => void;
@@ -27,7 +24,8 @@ interface Props {
 
 // ── Component ──────────────────────────────────────────────────────────────
 
-const BluetoothMeasureModal: React.FC<Props> = ({ room, canvasW, canvasH, onApply, onClose }) => {
+const BluetoothMeasureModal: React.FC<Props> = ({ canvasW, canvasH, onApply, onClose }) => {
+  const { t } = useT();
   const [phase, setPhase] = useState<Phase>('scan');
   const [devices, setDevices] = useState<BleDistometer[]>([]);
   const [scanning, setScanning] = useState(false);
@@ -64,8 +62,8 @@ const BluetoothMeasureModal: React.FC<Props> = ({ room, canvasW, canvasH, onAppl
 
     try {
       await scanDistometers((d) => setDevices(prev => [...prev, d]), ac.signal);
-    } catch (e: any) {
-      present({ message: e.message ?? 'Ошибка сканирования', duration: 2000, color: 'danger' });
+    } catch (e) {
+      present({ message: (e as Error)?.message ?? t('bt.scanError'), duration: 2000, color: 'danger' });
     } finally {
       setScanning(false);
     }
@@ -81,13 +79,13 @@ const BluetoothMeasureModal: React.FC<Props> = ({ room, canvasW, canvasH, onAppl
       const cleanup = await connectDistometer(device, handleMeasurement, () => {
         setConnected(null);
         setPhase('scan');
-        present({ message: 'Соединение потеряно', duration: 2000, color: 'warning' });
+        present({ message: t('bt.lost'), duration: 2000, color: 'warning' });
       });
       disconnectRef.current = cleanup;
       setConnected(device);
       setPhase('mode');
-    } catch (e: any) {
-      present({ message: e.message ?? 'Не удалось подключиться', duration: 2500, color: 'danger' });
+    } catch (e) {
+      present({ message: (e as Error)?.message ?? t('bt.connectFail'), duration: 2500, color: 'danger' });
       setPhase('scan');
     }
   };
@@ -140,17 +138,8 @@ const BluetoothMeasureModal: React.FC<Props> = ({ room, canvasW, canvasH, onAppl
 
   const applyRect = () => {
     if (rectW === null || rectH === null) return;
-    const wPx = mToPx(rectW);
-    const hPx = mToPx(rectH);
-    const ox = (canvasW - wPx) / 2;
-    const oy = (canvasH - hPx) / 2;
-    const pts = [
-      { x: ox,       y: oy },
-      { x: ox + wPx, y: oy },
-      { x: ox + wPx, y: oy + hPx },
-      { x: ox,       y: oy + hPx },
-    ];
-    applyPoints(pts);
+    const w = rectW * 100, h = rectH * 100;
+    applyPoints(centredOnCanvas([{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }], canvasW, canvasH));
   };
 
   const applyPoly = () => {
@@ -160,9 +149,7 @@ const BluetoothMeasureModal: React.FC<Props> = ({ room, canvasW, canvasH, onAppl
   };
 
   const applyPoints = (pts: { x: number; y: number }[]) => {
-    const areaSqm = parseFloat((pxToMeters(Math.sqrt(polygonArea(pts))) ** 2).toFixed(2));
-    const perimeterM = parseFloat(pxToMeters(polygonPerimeter(pts)).toFixed(2));
-    onApply({ points: pts, areaSqm, perimeterM, profileSegments: [], lighting: [], hiddenDiagonals: [] });
+    onApply(outlineRoom(pts));
     onClose();
   };
 
@@ -190,21 +177,7 @@ const BluetoothMeasureModal: React.FC<Props> = ({ room, canvasW, canvasH, onAppl
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
-    <div className="measure-overlay" style={{ position: 'fixed', inset: 0, zIndex: 9100, display: 'flex', alignItems: 'flex-end' }}>
-      <div onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.55)' }} />
-      <div className="measure-sheet" style={{
-        position: 'relative', zIndex: 1, width: '100%',
-        background: '#16182a',
-        borderRadius: '20px 20px 0 0',
-        boxShadow: '0 -8px 40px rgba(0,0,0,0.7)',
-        paddingBottom: 'max(28px, env(safe-area-inset-bottom, 28px))',
-        maxHeight: '90vh', overflowY: 'auto',
-      }}>
-        {/* Handle */}
-        <div style={{ display: 'flex', justifyContent: 'center', padding: '12px 0 4px' }}>
-          <div style={{ width: 40, height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.2)' }} />
-        </div>
-
+    <MeasureSheet onClose={onClose}>
         {/* Header */}
         <div style={{
           display: 'flex', alignItems: 'center', gap: 10,
@@ -212,7 +185,7 @@ const BluetoothMeasureModal: React.FC<Props> = ({ room, canvasW, canvasH, onAppl
         }}>
           <IonIcon icon={bluetoothOutline} style={{ fontSize: 20, color: '#1E88E5' }} />
           <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 15, fontWeight: 700, color: '#fff' }}>Промер дальномером</div>
+            <div style={{ fontSize: 15, fontWeight: 700, color: '#fff' }}>{t('bt.title')}</div>
             {connected && (
               <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 1 }}>
                 {connected.name}
@@ -240,27 +213,27 @@ const BluetoothMeasureModal: React.FC<Props> = ({ room, canvasW, canvasH, onAppl
           {/* ── Phase: mode selection ── */}
           {phase === 'mode' && (
             <div>
-              <Label>Выберите способ промера</Label>
+              <Label>{t('bt.pickMode')}</Label>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 12 }}>
                 <ModeCard
-                  title="Прямоугольник"
-                  subtitle="2 замера — ширина и длина"
+                  title={t('shape.rect')}
+                  subtitle={t('bt.rectSub')}
                   active={mode === 'rect'}
                   onClick={() => setMode('rect')}
                   preview={<RectPreview />}
                 />
                 <ModeCard
-                  title="Произвольная форма"
-                  subtitle="Замер каждой стены по очереди"
+                  title={t('bt.poly')}
+                  subtitle={t('bt.polySub')}
                   active={mode === 'poly'}
                   onClick={() => setMode('poly')}
                   preview={<PolyPreview />}
                 />
               </div>
-              <BigButton style={{ marginTop: 20 }} onClick={() => { setPhase('measuring'); setPending(null); }}>
-                Начать промер
+              <BigButton style={{ marginTop: 20, width: '100%' }} onClick={() => { setPhase('measuring'); setPending(null); }}>
+                {t('bt.start')}
               </BigButton>
-              <SmallButton style={{ marginTop: 10 }} onClick={disconnect}>Отключить дальномер</SmallButton>
+              <SmallButton style={{ marginTop: 10 }} onClick={disconnect}>{t('bt.disconnect')}</SmallButton>
             </div>
           )}
 
@@ -293,35 +266,11 @@ const BluetoothMeasureModal: React.FC<Props> = ({ room, canvasW, canvasH, onAppl
           )}
 
         </div>
-      </div>
-    </div>
+    </MeasureSheet>
   );
 };
 
 // ── Sub-components ─────────────────────────────────────────────────────────
-
-const Label: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', letterSpacing: 1 }}>
-    {children}
-  </div>
-);
-
-const BigButton: React.FC<{ children: React.ReactNode; onClick: () => void; style?: React.CSSProperties; disabled?: boolean }> =
-  ({ children, onClick, style, disabled }) => (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      style={{
-        width: '100%', padding: '14px 0', borderRadius: 14,
-        background: disabled ? 'rgba(255,255,255,0.08)' : '#1E88E5',
-        border: 'none', color: disabled ? 'rgba(255,255,255,0.3)' : '#fff',
-        fontSize: 15, fontWeight: 700, cursor: disabled ? 'default' : 'pointer',
-        ...style,
-      }}
-    >
-      {children}
-    </button>
-  );
 
 const SmallButton: React.FC<{ children: React.ReactNode; onClick: () => void; style?: React.CSSProperties }> =
   ({ children, onClick, style }) => (
@@ -346,21 +295,23 @@ const ScanPhase: React.FC<{
   connecting: boolean;
   onScan: () => void;
   onSelect: (d: BleDistometer) => void;
-}> = ({ devices, scanning, connecting, onScan, onSelect }) => (
+}> = ({ devices, scanning, connecting, onScan, onSelect }) => {
+  const { t } = useT();
+  return (
   <div>
     {connecting ? (
       <div style={{ textAlign: 'center', padding: '30px 0', color: 'rgba(255,255,255,0.5)', fontSize: 14 }}>
-        Подключение...
+        {t('bt.connecting')}
       </div>
     ) : (
       <>
-        <BigButton onClick={onScan} disabled={scanning}>
-          {scanning ? 'Поиск устройств...' : 'Найти дальномер'}
+        <BigButton onClick={onScan} disabled={scanning} style={{ width: '100%' }}>
+          {scanning ? t('bt.searching') : t('bt.find')}
         </BigButton>
 
         {devices.length > 0 && (
           <div style={{ marginTop: 16 }}>
-            <Label>Найденные устройства</Label>
+            <Label>{t('bt.found')}</Label>
             <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
               {devices.map(d => (
                 <button
@@ -378,7 +329,7 @@ const ScanPhase: React.FC<{
                   <div>
                     <div style={{ fontSize: 14, fontWeight: 600, color: '#fff' }}>{d.name}</div>
                     <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', marginTop: 2, textTransform: 'uppercase' }}>
-                      {d.profile === 'leica' ? 'Leica DISTO' : d.profile === 'bosch' ? 'Bosch GLM' : 'BLE дальномер'}
+                      {d.profile === 'leica' ? 'Leica DISTO' : d.profile === 'bosch' ? 'Bosch GLM' : t('bt.generic')}
                     </div>
                   </div>
                 </button>
@@ -394,11 +345,11 @@ const ScanPhase: React.FC<{
             textAlign: 'center',
           }}>
             <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.35)', lineHeight: 1.5 }}>
-              Поддерживаемые устройства:<br />
+              {t('bt.supported')}<br />
               <span style={{ color: 'rgba(255,255,255,0.55)' }}>Leica DISTO · Bosch GLM</span>
             </div>
             <div style={{ marginTop: 10, fontSize: 11, color: 'rgba(255,255,255,0.25)' }}>
-              Включите Bluetooth и нажмите «Найти дальномер»
+              {t('bt.enableHint')}
             </div>
           </div>
         )}
@@ -406,7 +357,8 @@ const ScanPhase: React.FC<{
     )}
     <div style={{ marginBottom: 4 }} />
   </div>
-);
+  );
+};
 
 // ── Mode cards ─────────────────────────────────────────────────────────────
 
@@ -454,12 +406,14 @@ const RectMeasure: React.FC<{
   onAccept: (m: number) => void; onRetake: () => void;
   onApply: () => void; onBack: () => void;
 }> = ({ width, height, pending, onAccept, onRetake, onApply, onBack }) => {
+  const { t } = useT();
   const step = width === null ? 0 : height === null ? 1 : 2;
+  const m = t('unit.m');
 
   return (
     <div>
       <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-        {['Ширина A', 'Длина Б'].map((label, i) => {
+        {[t('bt.width'), t('bt.length')].map((label, i) => {
           const val = i === 0 ? width : height;
           const active = i === step;
           const done = val !== null;
@@ -471,7 +425,7 @@ const RectMeasure: React.FC<{
             }}>
               <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', letterSpacing: 0.5 }}>{label}</div>
               <div style={{ fontSize: 18, fontWeight: 700, color: done ? '#fff' : 'rgba(255,255,255,0.2)', marginTop: 4 }}>
-                {done ? `${val!.toFixed(3)} м` : '—'}
+                {done ? `${val!.toFixed(3)} ${m}` : '—'}
               </div>
             </div>
           );
@@ -485,12 +439,12 @@ const RectMeasure: React.FC<{
           {/* Width arrow */}
           <line x1={20} y1={8} x2={160} y2={8} stroke={step === 0 ? '#F9A825' : (width !== null ? '#1E88E5' : 'rgba(255,255,255,0.2)')} strokeWidth={1.5} markerEnd="url(#arr)" />
           <text x={90} y={5} textAnchor="middle" fontSize={9} fill={step === 0 ? '#F9A825' : 'rgba(255,255,255,0.4)'}>
-            {width !== null ? `${width.toFixed(2)} м` : step === 0 ? '← замерьте →' : ''}
+            {width !== null ? `${width.toFixed(2)} ${m}` : step === 0 ? `← ${t('bt.measureIt')} →` : ''}
           </text>
           {/* Height arrow */}
           <line x1={172} y1={15} x2={172} y2={105} stroke={step === 1 ? '#F9A825' : (height !== null ? '#1E88E5' : 'rgba(255,255,255,0.2)')} strokeWidth={1.5} />
           <text x={178} y={62} textAnchor="middle" fontSize={9} fill={step === 1 ? '#F9A825' : 'rgba(255,255,255,0.4)'} transform="rotate(90,178,62)">
-            {height !== null ? `${height.toFixed(2)} м` : step === 1 ? '← замерьте →' : ''}
+            {height !== null ? `${height.toFixed(2)} ${m}` : step === 1 ? `← ${t('bt.measureIt')} →` : ''}
           </text>
           <defs>
             <marker id="arr" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
@@ -507,10 +461,10 @@ const RectMeasure: React.FC<{
           background: 'rgba(249,168,37,0.12)', border: '1px solid rgba(249,168,37,0.3)',
         }}>
           <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginBottom: 4 }}>
-            Получено измерение:
+            {t('bt.got')}
           </div>
           <div style={{ fontSize: 28, fontWeight: 800, color: '#F9A825', marginBottom: 12 }}>
-            {pending.toFixed(3)} м
+            {pending.toFixed(3)} {m}
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
             <button
@@ -521,7 +475,7 @@ const RectMeasure: React.FC<{
                 color: '#000', fontSize: 14, fontWeight: 700, cursor: 'pointer',
               }}
             >
-              ✓ Принять
+              ✓ {t('bt.accept')}
             </button>
             <button
               onClick={onRetake}
@@ -531,7 +485,7 @@ const RectMeasure: React.FC<{
                 color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer',
               }}
             >
-              Переснять
+              {t('bt.retake')}
             </button>
           </div>
         </div>
@@ -539,23 +493,23 @@ const RectMeasure: React.FC<{
 
       {step < 2 && pending === null && (
         <div style={{ textAlign: 'center', padding: '16px 0', color: 'rgba(255,255,255,0.3)', fontSize: 13 }}>
-          {step === 0 ? 'Замерьте ширину помещения' : 'Замерьте длину помещения'}
+          {step === 0 ? t('bt.measureWidth') : t('bt.measureLength')}
           <br />
-          <span style={{ fontSize: 11 }}>Нажмите кнопку на дальномере</span>
+          <span style={{ fontSize: 11 }}>{t('bt.pressButton')}</span>
         </div>
       )}
 
       {step === 2 && (
-        <BigButton onClick={onApply}>Применить к чертежу</BigButton>
+        <BigButton onClick={onApply} style={{ width: '100%' }}>{t('bt.apply')}</BigButton>
       )}
 
       {width !== null && (
         <SmallButton style={{ marginTop: 10 }} onClick={onRetake}>
-          Переснять последнее
+          {t('bt.retakeLast')}
         </SmallButton>
       )}
 
-      <SmallButton style={{ marginTop: 10 }} onClick={onBack}>← Назад</SmallButton>
+      <SmallButton style={{ marginTop: 10 }} onClick={onBack}>← {t('meas.back')}</SmallButton>
     </div>
   );
 };
@@ -570,15 +524,17 @@ const PolyMeasure: React.FC<{
   onUndo: () => void;
   onApply: () => void; onBack: () => void;
 }> = ({ walls, curDir, pending, canClose, onAcceptWall, onTurnLeft, onTurnRight, onUndo, onApply, onBack }) => {
+  const { t, tn } = useT();
+  const m = t('unit.m');
 
   return (
     <div>
       {/* Wall list */}
       <div style={{ marginBottom: 12 }}>
-        <Label>Стены ({walls.length})</Label>
+        <Label>{t('bt.walls', { n: walls.length })}</Label>
         {walls.length === 0 ? (
           <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.25)', marginTop: 6 }}>
-            Начните с первой стены
+            {t('bt.firstWall')}
           </div>
         ) : (
           <div style={{
@@ -594,9 +550,9 @@ const PolyMeasure: React.FC<{
               }}>
                 <span style={{ color: 'rgba(255,255,255,0.35)', minWidth: 20 }}>{i + 1}</span>
                 <span style={{ fontSize: 16, minWidth: 24 }}>{DIR_LABEL[w.dir]}</span>
-                <span style={{ color: '#fff', fontWeight: 600 }}>{w.lengthM.toFixed(3)} м</span>
+                <span style={{ color: '#fff', fontWeight: 600 }}>{w.lengthM.toFixed(3)} {m}</span>
                 <span style={{ color: 'rgba(255,255,255,0.3)', fontSize: 11, textTransform: 'uppercase' }}>
-                  {DIR_NAME[w.dir]}
+                  {t(`bt.dir.${w.dir}`)}
                 </span>
               </div>
             ))}
@@ -612,17 +568,17 @@ const PolyMeasure: React.FC<{
         marginBottom: 12,
       }}>
         <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-          Направление следующей стены
+          {t('bt.nextDir')}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <button onClick={onTurnLeft} style={dirBtn}>↺ Лево</button>
+          <button onClick={onTurnLeft} style={dirBtn}>↺ {t('bt.left')}</button>
           <div style={{
             flex: 1, textAlign: 'center', fontSize: 22,
             color: '#1E88E5', fontWeight: 700,
           }}>
             {DIR_LABEL[curDir]}
           </div>
-          <button onClick={onTurnRight} style={dirBtn}>Право ↻</button>
+          <button onClick={onTurnRight} style={dirBtn}>{t('bt.right')} ↻</button>
         </div>
       </div>
 
@@ -632,12 +588,12 @@ const PolyMeasure: React.FC<{
           padding: '14px 18px', borderRadius: 14, marginBottom: 12,
           background: 'rgba(249,168,37,0.12)', border: '1px solid rgba(249,168,37,0.3)',
         }}>
-          <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginBottom: 4 }}>Получено:</div>
+          <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginBottom: 4 }}>{t('bt.gotShort')}</div>
           <div style={{ fontSize: 28, fontWeight: 800, color: '#F9A825', marginBottom: 10 }}>
-            {pending.toFixed(3)} м
+            {pending.toFixed(3)} {m}
           </div>
           <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginBottom: 8 }}>
-            Направление: {DIR_LABEL[curDir]} {DIR_NAME[curDir]}
+            {t('bt.direction', { dir: `${DIR_LABEL[curDir]} ${t(`bt.dir.${curDir}`)}` })}
           </div>
           <button
             onClick={() => onAcceptWall(curDir)}
@@ -647,32 +603,32 @@ const PolyMeasure: React.FC<{
               color: '#000', fontSize: 14, fontWeight: 700, cursor: 'pointer',
             }}
           >
-            ✓ Принять стену
+            ✓ {t('bt.acceptWall')}
           </button>
         </div>
       )}
 
       {pending === null && (
         <div style={{ textAlign: 'center', padding: '12px 0 8px', color: 'rgba(255,255,255,0.3)', fontSize: 13 }}>
-          Нажмите кнопку на дальномере
+          {t('bt.pressButton')}
         </div>
       )}
 
       {canClose && (
-        <BigButton onClick={onApply} style={{ marginBottom: 10 }}>
-          Замкнуть и применить
+        <BigButton onClick={onApply} style={{ marginBottom: 10, width: '100%' }}>
+          {t('bt.closeApply')}
         </BigButton>
       )}
 
       {walls.length >= 3 && !canClose && (
-        <BigButton onClick={onApply} style={{ marginBottom: 10 }}>
-          Завершить ({walls.length} стен)
+        <BigButton onClick={onApply} style={{ marginBottom: 10, width: '100%' }}>
+          {tn('bt.finish', walls.length)}
         </BigButton>
       )}
 
       <div style={{ display: 'flex', gap: 8 }}>
-        <SmallButton onClick={onUndo}>↩ Отменить</SmallButton>
-        <SmallButton onClick={onBack}>← Назад</SmallButton>
+        <SmallButton onClick={onUndo}>↩ {t('meas.undo')}</SmallButton>
+        <SmallButton onClick={onBack}>← {t('meas.back')}</SmallButton>
       </div>
     </div>
   );

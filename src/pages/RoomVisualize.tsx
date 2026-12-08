@@ -5,7 +5,7 @@ import {
 } from '@ionic/react';
 import { chevronBackOutline } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
-import { getProject, upsertProject } from '../lib/storage';
+import { getProject, upsertProject, withRoom } from '../lib/storage';
 import { Project, Room, RoomVisualization } from '../types';
 import VisualizeWorkspace from '../components/VisualizeWorkspace';
 import { useT } from '../lib/i18n';
@@ -31,11 +31,7 @@ const RoomVisualize: React.FC = () => {
 
   const persist = (visualization: RoomVisualization | null) => {
     const updatedRoom: Room = { ...room, visualization };
-    const updatedProject: Project = {
-      ...project,
-      rooms: project.rooms.map(r => r.id === roomId ? updatedRoom : r),
-      updatedAt: new Date().toISOString(),
-    };
+    const updatedProject = withRoom(project, updatedRoom);
     setRoom(updatedRoom);
     setProject(updatedProject);
     upsertProject(updatedProject);

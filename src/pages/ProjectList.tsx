@@ -26,6 +26,7 @@ import { useT } from '../lib/i18n';
 import './ProjectList.css';
 import { APPLIED_EVENT } from '../lib/dataEvents';
 import { useBilling } from '../components/BillingProvider';
+import { fmtNum, fmtRub } from '../lib/format';
 
 const projectArea = (p: Project) => p.rooms.reduce((s, r) => s + r.areaSqm, 0);
 const projectPrice = (p: Project) => projectEstimate(p).clientTotal;
@@ -33,7 +34,6 @@ const projectPrice = (p: Project) => projectEstimate(p).clientTotal;
 /** Cards rendered per infinite-scroll step */
 const PAGE_SIZE = 10;
 
-const formatRub = (v: number) => `${Math.round(v).toLocaleString('ru')} ₽`;
 
 /** Soft background / strong text pairs; picked by name so a client keeps one color */
 const AVATAR_COLORS: [string, string][] = [
@@ -295,13 +295,13 @@ const ProjectList: React.FC = () => {
                               <StatusPill status={status} />
                               {p.rooms.length === 0
                                 ? <span className="chip">{t('proj.noRooms')}</span>
-                                : sqm > 0 && <span className="chip">{sqm.toFixed(1)} м²</span>}
+                                : sqm > 0 && <span className="chip">{sqm.toFixed(1)} {t('unit.sqm')}</span>}
                             </div>
                             {price > 0 && (
                               <div className="project-card__sum">
-                                {formatRub(price)}
+                                {fmtRub(price)}
                                 {advance && status !== 'cancelled' && (
-                                  <small>{t('adv.leftShort', { v: Math.round(remainingAfter(price, advance)).toLocaleString('ru') })}</small>
+                                  <small>{t('adv.leftShort', { v: fmtNum(remainingAfter(price, advance)) })}</small>
                                 )}
                               </div>
                             )}

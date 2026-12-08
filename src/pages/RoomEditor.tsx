@@ -9,7 +9,7 @@ import {
   createOutline, sparklesOutline, refreshOutline, trashOutline,
 } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
-import { getProject, upsertProject, loadProfiles, loadLightings, loadNiches, loadFabrics, loadAccessories, loadServices, upsertAccessory, upsertService } from '../lib/storage';
+import { getProject, upsertProject, withRoom, loadProfiles, loadLightings, loadNiches, loadFabrics, loadAccessories, loadServices, upsertAccessory, upsertService } from '../lib/storage';
 import { syncNicheLights } from '../lib/nicheLight';
 import { uuid } from '../lib/uuid';
 import { Project, Room, CatalogItem, RoomProfileSegment, LightingCatalogItem, RoomLightingPoint, RoomLightingPath, NicheItem, RoomNicheElement, WallPoint, InsideShape, Accessory, AdditionalService } from '../types';
@@ -28,6 +28,8 @@ import { useT } from '../lib/i18n';
 import { useConfirm, usePrompt } from '../components/Dialogs';
 import './RoomEditor.css';
 import { useWideLayout } from '../components/useWideLayout';
+import { useUndoHistory } from '../components/useUndoHistory';
+import { fmtPrice } from '../lib/format';
 
 /** Small outline of a niche shape for the placing bar */
 const ShapeMark: React.FC<{ shape: InsideShape }> = ({ shape }) => (
@@ -72,9 +74,7 @@ const RoomEditor: React.FC = () => {
   const [cardHeight, setCardHeight] = useState(0);
   const bodyRef = useRef<HTMLDivElement>(null);
 
-  const [undoStack, setUndoStack] = useState<Room[]>([]);
-  const [redoStack, setRedoStack] = useState<Room[]>([]);
-  const isDraggingRef = useRef(false);
+  const roomHistory = useUndoHistory<Room>();
 
   const [placingLighting, setPlacingLighting] = useState<LightingCatalogItem | null>(null);
   const [lightingPathPts, setLightingPathPts] = useState<{ x: number; y: number }[]>([]);
@@ -122,8 +122,7 @@ const RoomEditor: React.FC = () => {
 
   useEffect(() => {
     load();
-    setUndoStack([]);
-    setRedoStack([]);
+    roomHistory.reset();
   }, [projectId, roomId]);
   // The outline can change on another page (diagonals). Coming back, record the
   // shape we had as an undo step so «Отменить» can return to it.
@@ -136,8 +135,7 @@ const RoomEditor: React.FC = () => {
     const after = getProject(projectId)?.rooms.find(r => r.id === roomId);
     if (before && after && before.id === after.id &&
         JSON.stringify(before.points) !== JSON.stringify(after.points)) {
-      setUndoStack(prev => [...prev.slice(-30), before]);
-      setRedoStack([]);
+      roomHistory.record(before);
     }
     load();
     if (reopenSection.current) { setSection(reopenSection.current); reopenSection.current = null; }
@@ -188,48 +186,25 @@ const RoomEditor: React.FC = () => {
   const panelHeight = (bodyRef.current?.clientHeight ?? 0) - canvasSize.height;
   const obscuredBottom = liveSelection ? Math.max(0, cardHeight - panelHeight) : 0;
 
-  const handleVertexDragStart = () => {
-    if (!isDraggingRef.current) {
-      setUndoStack(prev => [...prev.slice(-30), room]);
-      setRedoStack([]);
-      isDraggingRef.current = true;
-    }
-  };
+  const handleVertexDragStart = () => roomHistory.beginGesture(room);
+  const handleVertexDragEnd = () => roomHistory.endGesture();
 
-  const handleVertexDragEnd = () => { isDraggingRef.current = false; };
-
-  const handleUndo = () => {
-    if (undoStack.length === 0) return;
-    const prev = undoStack[undoStack.length - 1];
-    setRedoStack(s => [...s, room]);
-    setUndoStack(s => s.slice(0, -1));
-    setRoom(prev);
-    const proj = {
-      ...project,
-      rooms: project!.rooms.map(r => r.id === roomId ? prev : r),
-      updatedAt: new Date().toISOString(),
-    };
+  const saveToProject = (r: Room) => {
+    const proj = withRoom(project!, r);
     setProject(proj);
     upsertProject(proj);
   };
 
-  const handleRedo = () => {
-    if (redoStack.length === 0) return;
-    const next = redoStack[redoStack.length - 1];
-    setUndoStack(s => [...s, room]);
-    setRedoStack(s => s.slice(0, -1));
-    setRoom(next);
-    const proj = {
-      ...project,
-      rooms: project!.rooms.map(r => r.id === roomId ? next : r),
-      updatedAt: new Date().toISOString(),
-    };
-    setProject(proj);
-    upsertProject(proj);
+  const showSnapshot = (r: Room | null) => {
+    if (!r) return;
+    setRoom(r);
+    saveToProject(r);
   };
+  const handleUndo = () => showSnapshot(roomHistory.undo(room));
+  const handleRedo = () => showSnapshot(roomHistory.redo(room));
 
   const updateRoom = (partial: Partial<Room>) => {
-    if (!isDraggingRef.current) {
+    if (!roomHistory.inGesture()) {
       // When committing a new polygon (points arrive from local canvas state),
       // push an "open polygon" snapshot so undo goes back to editable outline,
       // not to empty canvas.
@@ -243,8 +218,7 @@ const RoomEditor: React.FC = () => {
         // the next step after closing the outline: check its diagonals
         if (partial.points.length >= 4) { setSelection(null); setSection('diagonals'); }
       }
-      setUndoStack(prev => [...prev.slice(-30), undoTarget]);
-      setRedoStack([]);
+      roomHistory.record(undoTarget);
     }
     let updated: Room = { ...room, ...partial };
 
@@ -277,13 +251,7 @@ const RoomEditor: React.FC = () => {
     updated = syncNicheLights(updated);
 
     setRoom(updated);
-    const proj = {
-      ...project,
-      rooms: project.rooms.map(r => r.id === roomId ? updated : r),
-      updatedAt: new Date().toISOString(),
-    };
-    setProject(proj);
-    upsertProject(proj);
+    saveToProject(updated);
   };
 
   const clearDrawing = async () => {
@@ -356,8 +324,7 @@ const RoomEditor: React.FC = () => {
     } else {
       // Only undo if the previous snapshot still has a committed polygon,
       // so we don't accidentally switch back to draw mode while in lighting mode.
-      const prev = undoStack.length > 0 ? undoStack[undoStack.length - 1] : null;
-      if (prev && prev.areaSqm > 0) handleUndo();
+      if ((roomHistory.nextUndo?.areaSqm ?? 0) > 0) handleUndo();
     }
   };
 
@@ -367,8 +334,7 @@ const RoomEditor: React.FC = () => {
       setPathRedoStack(prev => prev.slice(0, -1));
       setLightingPathPts(prev => [...prev, pt]);
     } else {
-      const next = redoStack.length > 0 ? redoStack[redoStack.length - 1] : null;
-      if (next && next.areaSqm > 0) handleRedo();
+      if ((roomHistory.nextRedo?.areaSqm ?? 0) > 0) handleRedo();
     }
   };
 
@@ -525,8 +491,8 @@ const RoomEditor: React.FC = () => {
                 onLightingTap={handleLightingTap}
                 onUndoLightingPoint={handleUndoLightingPoint}
                 onRedoLightingPoint={handleRedoLightingPoint}
-                canUndoLighting={lightingPathPts.length > 0 || (undoStack.length > 0 && (undoStack[undoStack.length - 1]?.areaSqm ?? 0) > 0)}
-                canRedoLighting={pathRedoStack.length > 0 || (redoStack.length > 0 && (redoStack[redoStack.length - 1]?.areaSqm ?? 0) > 0)}
+                canUndoLighting={lightingPathPts.length > 0 || (roomHistory.nextUndo?.areaSqm ?? 0) > 0}
+                canRedoLighting={pathRedoStack.length > 0 || (roomHistory.nextRedo?.areaSqm ?? 0) > 0}
                 placingNiche={placingNiche}
                 onNicheWallTap={handleNicheWallTap}
                 nicheCross={nicheCross}
@@ -537,8 +503,8 @@ const RoomEditor: React.FC = () => {
                 onNicheInsideTap={handleNicheInsideTap}
                 onUndo={handleUndo}
                 onRedo={handleRedo}
-                canUndo={undoStack.length > 0}
-                canRedo={redoStack.length > 0}
+                canUndo={roomHistory.canUndo}
+                canRedo={roomHistory.canRedo}
                 onVertexDragStart={handleVertexDragStart}
                 onVertexDragEnd={handleVertexDragEnd}
                 onOutOfBounds={() => presentToast({
@@ -664,7 +630,7 @@ const RoomEditor: React.FC = () => {
               {/* which niche is being placed — picked in the panel's «What to add», so just named here */}
               <div className="niche-picked">
                 <b>{placingNiche.title}</b>
-                <small>{placingNiche.price.toLocaleString('ru')} ₽/{t('unit.m')}</small>
+                <small>{fmtPrice(placingNiche.price)} ₽/{t('unit.m')}</small>
                 <button className="niche-picked__close" onClick={handleCancelPlacingNiche} aria-label={t('sp.close')}>
                   <IonIcon icon={closeOutline} />
                 </button>
@@ -753,7 +719,6 @@ const RoomEditor: React.FC = () => {
 
       {bluetoothOpen && room && canvasSize.width > 0 && (
         <BluetoothMeasureModal
-          room={room}
           canvasW={canvasSize.width}
           canvasH={canvasSize.height}
           onApply={(partial) => { updateRoom(partial); setCanvasKey(k => k + 1); }}
@@ -763,7 +728,6 @@ const RoomEditor: React.FC = () => {
 
       {manualMeasureOpen && room && canvasSize.width > 0 && (
         <ManualMeasureModal
-          room={room}
           canvasW={canvasSize.width}
           canvasH={canvasSize.height}
           onApply={(partial) => { updateRoom(partial); setCanvasKey(k => k + 1); }}

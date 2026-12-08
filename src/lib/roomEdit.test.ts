@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Room } from '../types';
-import { cornerAngle, squareCorner, cornerPointsAtAngle, deleteVertex, splitEdge, resizedPoints, wallCm, roundEdge, nudgeVertex, cmToPx } from './roomEdit';
+import { cornerAngle, squareCorner, cornerPointsAtAngle, deleteVertex, splitEdge, resizedPoints, wallCm, roundEdge, nudgeVertex, cmToPx, outlineRoom } from './roomEdit';
 
 const room = (points: { x: number; y: number }[]): Room => ({
   id: 'r', name: 'r', points, fabricId: null, fabric: null, profileSegments: [], lighting: [],
@@ -115,5 +115,14 @@ describe('hidden diagonals', () => {
   it('follow their corners when a corner is deleted; ones through it or now a wall go', () => {
     const r = deleteVertex({ ...room(penta), hiddenDiagonals: ['0-2', '1-3', '2-4'] }, 1)!;
     expect(hidden(r)).toEqual(['1-3']);
+  });
+});
+
+describe('outlineRoom', () => {
+  it('gives the outline its sizes and drops what hung on the old walls', () => {
+    const sq = [{ x: 0, y: 0 }, { x: cmToPx(400), y: 0 }, { x: cmToPx(400), y: cmToPx(300) }, { x: 0, y: cmToPx(300) }];
+    expect(outlineRoom(sq)).toEqual({
+      points: sq, areaSqm: 12, perimeterM: 14, profileSegments: [], lighting: [], hiddenDiagonals: [],
+    });
   });
 });

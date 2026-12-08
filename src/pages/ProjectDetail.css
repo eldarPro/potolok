@@ -348,22 +348,8 @@
 
 
 /* ── New room modal ── */
-.new-room-modal {
-  --height: auto;
-  --border-radius: 20px 20px 0 0;
-  --box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.12);
-}
-
 .new-room-modal__content {
   padding: 12px 16px calc(24px + env(safe-area-inset-bottom));
-}
-
-.new-room-modal__handle {
-  width: 36px;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--color-border);
-  margin: 0 auto 20px;
 }
 
 .new-room-modal__header {

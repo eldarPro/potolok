@@ -1,8 +1,6 @@
 /* Country list for phone fields: a bottom sheet with search */
 .phone-countries {
   --height: 88%;
-  --border-radius: 20px 20px 0 0;
-  --background: var(--color-surface);
 }
 
 .phone-countries::part(content) {
@@ -17,9 +15,6 @@
 
 .phone-countries__title {
   padding: 0 8px;
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--color-text);
 }
 
 .phone-countries__search {

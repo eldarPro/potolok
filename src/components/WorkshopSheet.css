@@ -1,3 +1,7 @@
+.ws-content {
+  padding: 12px 16px calc(24px + env(safe-area-inset-bottom));
+}
+
 .ws-title {
   font-size: 19px;
   font-weight: 700;

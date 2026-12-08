@@ -1,47 +1,20 @@
-import AdaptivePage from '../../components/AdaptivePage';
-import React, { useEffect, useState } from 'react';
-import {
-  IonHeader, IonToolbar, IonTitle, IonContent,
-  IonButtons, IonBackButton, IonFooter, IonList, IonItem, IonLabel, IonInput, IonTextarea,
-  IonSelect, IonSelectOption, IonText, useIonRouter,
-} from '@ionic/react';
-import { useParams } from 'react-router-dom';
-import { chevronBackOutline } from 'ionicons/icons';
+import React from 'react';
+import { IonList, IonItem, IonLabel, IonSelect, IonSelectOption, IonText } from '@ionic/react';
 import { LightingCatalogItem, LightingType } from '../../types';
-import ActionButton from '../../components/ActionButton';
-import PriceInput from '../../components/PriceInput';
 import { loadLightings, upsertLighting } from '../../lib/storage';
-import { uuid } from '../../lib/uuid';
 import { LIGHTING_TYPES, LIGHTING_META, POINT_SYMBOLS, UNIT_LABEL } from '../../lib/lighting';
 import { useT } from '../../lib/i18n';
+import { useCatalogForm } from './useCatalogForm';
+import { PriceFormPage, TitleField, PriceField, DescriptionField } from './PriceFormPage';
 
-type FormState = Omit<LightingCatalogItem, 'id'>;
-
-const empty = (): FormState => ({
+const empty = (): Omit<LightingCatalogItem, 'id'> => ({
   title: '', type: 'spot', placement: 'point', unit: 'pcs',
   symbol: '⊙', price: 0, priceInstall: 0, color: '#ffffff', description: '',
 });
 
 const LightingForm: React.FC = () => {
   const { t } = useT();
-  const { id } = useParams<{ id?: string }>();
-  const router = useIonRouter();
-  const isNew = !id;
-  const [form, setForm] = useState<FormState>(empty());
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (id) {
-      const found = loadLightings().find(i => i.id === id);
-      if (found) {
-        const { id: _id, ...rest } = found;
-        setForm({ ...empty(), ...rest });
-      }
-    }
-  }, [id]);
-
-  const set = <K extends keyof FormState>(field: K, value: FormState[K]) =>
-    setForm(prev => ({ ...prev, [field]: value }));
+  const { form, set, setForm, isNew, error, submit } = useCatalogForm({ load: loadLightings, save: upsertLighting, empty });
 
   const handleTypeChange = (type: LightingType) => {
     const meta = LIGHTING_META[type];
@@ -54,126 +27,76 @@ const LightingForm: React.FC = () => {
     }));
   };
 
-  const handleSave = () => {
-    if (!form.title.trim()) { setError(t('cf.errorTitle')); return; }
-    upsertLighting({ id: id ?? uuid(), ...form, title: form.title.trim() });
-    router.goBack();
-  };
-
   const unitLabel = t(UNIT_LABEL[form.unit]);
 
   return (
-    <AdaptivePage layout="form">
-      <IonHeader className="blue-header">
-        <IonToolbar>
-          <IonButtons slot="start">
-            <IonBackButton text="" icon={chevronBackOutline} defaultHref="/price-list/lightings" />
-          </IonButtons>
-          <IonTitle>{t(`prf.${isNew ? 'new' : 'edit'}.lighting`)}</IonTitle>
-        </IonToolbar>
-      </IonHeader>
+    <PriceFormPage kind="lighting" isNew={isNew} backHref="/price-list/lightings" error={error} onSave={submit}>
+      <IonList inset className="blue-hero-overlap">
+        <TitleField value={form.title} onChange={v => set('title', v)} />
 
-      <IonContent className="blue-page">
-        <div className="blue-hero" />
-        <IonList inset className="blue-hero-overlap">
-          <IonItem>
-            <IonLabel position="stacked">{t('cf.name')}</IonLabel>
-            <IonInput value={form.title} onIonInput={e => { set('title', e.detail.value ?? ''); setError(''); }} clearInput />
-          </IonItem>
+        <IonItem>
+          <IonLabel position="stacked">{t('lf.type')}</IonLabel>
+          <IonSelect value={form.type} onIonChange={e => handleTypeChange(e.detail.value)}>
+            {LIGHTING_TYPES.map(([type, meta]) => (
+              <IonSelectOption key={type} value={type}>{t(meta.label)}</IonSelectOption>
+            ))}
+          </IonSelect>
+        </IonItem>
 
-          <IonItem>
-            <IonLabel position="stacked">{t('lf.type')}</IonLabel>
-            <IonSelect value={form.type} onIonChange={e => handleTypeChange(e.detail.value)}>
-              {LIGHTING_TYPES.map(([type, meta]) => (
-                <IonSelectOption key={type} value={type}>{t(meta.label)}</IonSelectOption>
-              ))}
-            </IonSelect>
-          </IonItem>
+        <IonItem>
+          <IonLabel color="medium">{t('lf.placement')}</IonLabel>
+          <IonText slot="end" color="medium">
+            {form.placement === 'point' ? t('lf.placementPoint') : t('lf.placementPath')}
+          </IonText>
+        </IonItem>
 
-          <IonItem>
-            <IonLabel color="medium">{t('lf.placement')}</IonLabel>
-            <IonText slot="end" color="medium">
-              {form.placement === 'point' ? t('lf.placementPoint') : t('lf.placementPath')}
-            </IonText>
-          </IonItem>
+        <IonItem>
+          <IonLabel color="medium">{t('lf.unit')}</IonLabel>
+          <IonText slot="end" color="medium">{unitLabel}</IonText>
+        </IonItem>
 
-          <IonItem>
-            <IonLabel color="medium">{t('lf.unit')}</IonLabel>
-            <IonText slot="end" color="medium">{unitLabel}</IonText>
-          </IonItem>
+        <PriceField label={t('prf.client', { unit: unitLabel })} value={form.price} onChange={v => set('price', v)} />
+        <PriceField label={t('prf.crew', { unit: unitLabel })} value={form.priceInstall} onChange={v => set('priceInstall', v)} />
+        <DescriptionField value={form.description} onChange={v => set('description', v)} />
 
-          <IonItem>
-            <IonLabel position="stacked">{t('prf.client', { unit: unitLabel })}</IonLabel>
-            <PriceInput value={form.price} onChange={v => set('price', v)} />
-          </IonItem>
-
-          <IonItem>
-            <IonLabel position="stacked">{t('prf.crew', { unit: unitLabel })}</IonLabel>
-            <PriceInput value={form.priceInstall} onChange={v => set('priceInstall', v)} />
-          </IonItem>
-
-          <IonItem>
-            <IonLabel position="stacked">{t('sf.description')}</IonLabel>
-            <IonTextarea
-              value={form.description}
-              onIonInput={e => set('description', e.detail.value ?? '')}
-              rows={3}
-              placeholder={t('sf.optional')}
+        <IonItem>
+          <IonLabel>{t('lf.chartColor')}</IonLabel>
+          <div slot="end" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <input
+              type="color"
+              value={form.color}
+              onChange={e => set('color', e.target.value)}
+              style={{ width: 36, height: 28, border: 'none', background: 'none', cursor: 'pointer', padding: 0 }}
             />
-          </IonItem>
-
-          <IonItem>
-            <IonLabel>{t('lf.chartColor')}</IonLabel>
-            <div slot="end" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <input
-                type="color"
-                value={form.color}
-                onChange={e => set('color', e.target.value)}
-                style={{ width: 36, height: 28, border: 'none', background: 'none', cursor: 'pointer', padding: 0 }}
-              />
-            </div>
-          </IonItem>
-        </IonList>
-
-        {/* Symbol picker — только для point */}
-        {form.placement === 'point' && (
-          <div style={{ padding: '0 16px 8px' }}>
-            <IonText color="medium">
-              <p style={{ margin: '0 0 10px', fontSize: 13, fontWeight: 600 }}>{t('lf.chartSymbol')}</p>
-            </IonText>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {POINT_SYMBOLS.map(sym => (
-                <button
-                  key={sym}
-                  onClick={() => set('symbol', sym)}
-                  style={{
-                    width: 44, height: 44, fontSize: 22, borderRadius: 10,
-                    border: form.symbol === sym ? '2px solid var(--ion-color-primary)' : '2px solid var(--ion-color-light)',
-                    background: form.symbol === sym ? 'rgba(56,128,255,0.1)' : 'var(--ion-color-light)',
-                    cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  }}
-                >
-                  {sym}
-                </button>
-              ))}
-            </div>
           </div>
-        )}
+        </IonItem>
+      </IonList>
 
-        {error && (
-          <div style={{ padding: '0 32px' }}>
-            <IonText color="danger"><small>{error}</small></IonText>
+      {/* chart symbol — point lights only */}
+      {form.placement === 'point' && (
+        <div style={{ padding: '0 16px 8px' }}>
+          <IonText color="medium">
+            <p style={{ margin: '0 0 10px', fontSize: 13, fontWeight: 600 }}>{t('lf.chartSymbol')}</p>
+          </IonText>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {POINT_SYMBOLS.map(sym => (
+              <button
+                key={sym}
+                onClick={() => set('symbol', sym)}
+                style={{
+                  width: 44, height: 44, fontSize: 22, borderRadius: 10,
+                  border: form.symbol === sym ? '2px solid var(--ion-color-primary)' : '2px solid var(--ion-color-light)',
+                  background: form.symbol === sym ? 'rgba(56,128,255,0.1)' : 'var(--ion-color-light)',
+                  cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                }}
+              >
+                {sym}
+              </button>
+            ))}
           </div>
-        )}
-
-      </IonContent>
-
-      <IonFooter className="price-form-footer">
-        <ActionButton solid onClick={handleSave}>
-          {isNew ? t('common.add') : t('common.save')}
-        </ActionButton>
-      </IonFooter>
-    </AdaptivePage>
+        </div>
+      )}
+    </PriceFormPage>
   );
 };
 

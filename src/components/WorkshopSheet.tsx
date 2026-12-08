@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { IonIcon, IonModal, IonSpinner, useIonToast } from '@ionic/react';
+import { IonIcon, IonSpinner, useIonToast } from '@ionic/react';
 import { bulbOutline, checkmarkOutline, chevronDown, constructOutline, reorderThreeOutline, shareOutline } from 'ionicons/icons';
 import { Project, Room, Shrink } from '../types';
 import { loadMasterProfile } from '../lib/storage';
@@ -13,8 +13,10 @@ import { objectTotals } from '../lib/pricing';
 import { sharePdf } from '../lib/sharePdf';
 import { useT } from '../lib/i18n';
 import RoomThumb from './RoomThumb';
+import BottomSheet from './BottomSheet';
 import './WorkshopSheet.css';
 import { useBilling } from './BillingProvider';
+import { parseDecimal } from '../lib/format';
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -43,7 +45,7 @@ const PctField: React.FC<{ value: number; onChange: (v: number) => void; big?: b
           onChange={e => {
             const text = e.target.value.replace(/[^\d.,]/g, '').slice(0, 4);
             setDraft(text);
-            const v = parseFloat(text.replace(',', '.'));
+            const v = parseDecimal(text);
             if (Number.isFinite(v)) onChange(clampShrink(v));
           }}
           onBlur={() => setDraft(fmtPct(value))}
@@ -264,9 +266,9 @@ const WorkshopSheet: React.FC<Props> = ({ project, target, onClose, onChange }) 
   };
 
   return (
-    <IonModal isOpen={!!target} onDidDismiss={() => { saveNote(); onClose(); }} breakpoints={[0, 1]} initialBreakpoint={1} className="new-room-modal ws-modal">
-      <div className="new-room-modal__content">
-        <div className="new-room-modal__handle" />
+    <BottomSheet isOpen={!!target} onClose={() => { saveNote(); onClose(); }} className="ws-modal">
+      <div className="ws-content">
+        <div className="sheet__handle" />
         <div className="ws-title">{t('ws.title')}</div>
         <div className="ws-sub">{t('ws.sub')}</div>
 
@@ -335,18 +337,18 @@ const WorkshopSheet: React.FC<Props> = ({ project, target, onClose, onChange }) 
         </button>
       </div>
 
-      <IonModal isOpen={!!editingRoom} onDidDismiss={() => setEditing(null)} breakpoints={[0, 1]} initialBreakpoint={1} className="new-room-modal ws-modal">
+      <BottomSheet isOpen={!!editingRoom} onClose={() => setEditing(null)} className="ws-modal">
         {editingRoom && (
-          <div className="new-room-modal__content">
-            <div className="new-room-modal__handle" />
+          <div className="ws-content">
+            <div className="sheet__handle" />
             <div className="ws-title">{t('ws.roomShrink', { name: editingRoom.name })}</div>
             <div className="ws-sub">{editingRoom.fabric?.title ?? ''}</div>
             <RoomShrink room={editingRoom} order={order} own={editOwn} onOwn={setEditOwn} t={t} />
             <button className="ws-send" onClick={saveRoom}>{t('ws.done')}</button>
           </div>
         )}
-      </IonModal>
-    </IonModal>
+      </BottomSheet>
+    </BottomSheet>
   );
 };
 

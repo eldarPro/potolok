@@ -10,12 +10,12 @@ import { Room } from '../types/index';
 import { roomEstimate } from '../lib/pricing';
 import { useT } from '../lib/i18n';
 import './Statistics.css';
+import { fmtNum } from '../lib/format';
 
 // Catalog prices — statistics look across projects, so no project overrides
 const calcClient = (room: Room) => roomEstimate(room).client;
 const calcWorker = (room: Room) => roomEstimate(room).worker;
 
-const fmt = (n: number) => Math.round(n).toLocaleString('ru');
 const fmtDec = (n: number) => n.toFixed(1);
 
 const Statistics: React.FC = () => {
@@ -116,7 +116,7 @@ const Statistics: React.FC = () => {
               <div className="stats-hero-sep" />
               <div className="stats-hero-item">
                 <div className="stats-hero-value">{fmtDec(totalArea)}</div>
-                <div className="stats-hero-label">м²</div>
+                <div className="stats-hero-label">{t('unit.sqm')}</div>
               </div>
             </div>
           </div>
@@ -129,20 +129,20 @@ const Statistics: React.FC = () => {
                 <div className="stats-rows">
                   <div className="stats-row">
                     <span className="stats-row-label">{t('stat.fabricArea')}</span>
-                    <span className="stats-row-value">{fmtDec(totalArea)} м²</span>
+                    <span className="stats-row-value">{fmtDec(totalArea)} {t('unit.sqm')}</span>
                   </div>
                   <div className="stats-row">
                     <span className="stats-row-label">{t('stat.profilePerimeter')}</span>
-                    <span className="stats-row-value">{fmtDec(totalPerimeter)} м</span>
+                    <span className="stats-row-value">{fmtDec(totalPerimeter)} {t('unit.m')}</span>
                   </div>
                   <div className="stats-row">
                     <span className="stats-row-label">{t('stat.avgArea')}</span>
-                    <span className="stats-row-value">{fmtDec(avgArea)} м²</span>
+                    <span className="stats-row-value">{fmtDec(avgArea)} {t('unit.sqm')}</span>
                   </div>
                   {totalProfileM > 0 && (
                     <div className="stats-row">
                       <span className="stats-row-label">{t('stat.totalProfile')}</span>
-                      <span className="stats-row-value">{fmtDec(totalProfileM)} м</span>
+                      <span className="stats-row-value">{fmtDec(totalProfileM)} {t('unit.m')}</span>
                     </div>
                   )}
                 </div>
@@ -156,18 +156,18 @@ const Statistics: React.FC = () => {
                 <div className="stats-rows">
                   <div className="stats-row">
                     <span className="stats-row-label">{t('stat.totalBudget')}</span>
-                    <span className="stats-row-value stats-row-value--primary">{fmt(totalClient)} ₽</span>
+                    <span className="stats-row-value stats-row-value--primary">{fmtNum(totalClient)} ₽</span>
                   </div>
                   {totalWorker > 0 && (
                     <div className="stats-row">
                       <span className="stats-row-label">{t('stat.workerPay')}</span>
-                      <span className="stats-row-value">{fmt(totalWorker)} ₽</span>
+                      <span className="stats-row-value">{fmtNum(totalWorker)} ₽</span>
                     </div>
                   )}
                   {totalWorker > 0 && (
                     <div className="stats-row">
                       <span className="stats-row-label">{t('stat.markup')}</span>
-                      <span className="stats-row-value">{fmt(totalClient - totalWorker)} ₽</span>
+                      <span className="stats-row-value">{fmtNum(totalClient - totalWorker)} ₽</span>
                     </div>
                   )}
                 </div>
@@ -209,7 +209,7 @@ const Statistics: React.FC = () => {
                   {totalPathM > 0 && (
                     <div className="stats-row">
                       <span className="stats-row-label">{t('stat.tracks')}</span>
-                      <span className="stats-row-value">{fmtDec(totalPathM)} м</span>
+                      <span className="stats-row-value">{fmtDec(totalPathM)} {t('unit.m')}</span>
                     </div>
                   )}
                 </div>

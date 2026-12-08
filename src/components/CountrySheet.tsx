@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { IonIcon, IonModal, IonSearchbar } from '@ionic/react';
+import { IonIcon, IonSearchbar } from '@ionic/react';
 import { checkmarkOutline } from 'ionicons/icons';
 import { useT } from '../lib/i18n';
 import { COUNTRIES } from '../lib/countries';
 import { Country, countryName } from '../lib/phone';
 import Flag from './Flag';
+import BottomSheet from './BottomSheet';
 import './CountrySheet.css';
 
 interface Props {
@@ -33,15 +34,13 @@ const CountrySheet: React.FC<Props> = ({ isOpen, current, onPick, onClose }) => 
     : list;
 
   return (
-    <IonModal
+    <BottomSheet
       isOpen={isOpen}
-      onDidDismiss={() => { onClose(); setQuery(''); }}
-      breakpoints={[0, 1]}
-      initialBreakpoint={1}
+      onClose={() => { onClose(); setQuery(''); }}
       className="phone-countries"
     >
       <div className="phone-countries__head">
-        <div className="phone-countries__title">{t('phone.country')}</div>
+        <div className="sheet__title phone-countries__title">{t('phone.country')}</div>
         <IonSearchbar
           value={query}
           onIonInput={e => setQuery(e.detail.value ?? '')}
@@ -61,7 +60,7 @@ const CountrySheet: React.FC<Props> = ({ isOpen, current, onPick, onClose }) => 
         ))}
         {!shown.length && <div className="phone-countries__empty">{t('proj.noResults')}</div>}
       </div>
-    </IonModal>
+    </BottomSheet>
   );
 };
 

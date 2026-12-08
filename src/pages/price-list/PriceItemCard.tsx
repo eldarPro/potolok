@@ -3,13 +3,14 @@ import { IonIcon } from '@ionic/react';
 import { ellipsisVertical, createOutline, trashOutline } from 'ionicons/icons';
 import { useMenu } from '../../components/Dialogs';
 import { useT } from '../../lib/i18n';
+import { fmtPrice } from '../../lib/format';
 
 export interface PriceLine {
   value: number;
   unit?: string;
 }
 
-interface Props {
+export interface PriceItemCardProps {
   title: string;
   swatch?: React.ReactNode;
   tags?: React.ReactNode;
@@ -19,9 +20,6 @@ interface Props {
   onEdit: () => void;
   onDelete: () => void;
 }
-
-// «1 250,5» — prices may carry kopecks since the forms accept a decimal comma
-const fmtPrice = (v: number) => v.toLocaleString('ru', { maximumFractionDigits: 2 });
 
 const PriceColumn: React.FC<{ kind: 'client' | 'worker'; label: string; lines: PriceLine[] }> = ({ kind, label, lines }) => (
   <div className={`price-item-card__col price-item-card__col--${kind}`}>
@@ -35,7 +33,7 @@ const PriceColumn: React.FC<{ kind: 'client' | 'worker'; label: string; lines: P
   </div>
 );
 
-const PriceItemCard: React.FC<Props> = ({ title, swatch, tags, client, worker, description, onEdit, onDelete }) => {
+const PriceItemCard: React.FC<PriceItemCardProps> = ({ title, swatch, tags, client, worker, description, onEdit, onDelete }) => {
   const { t } = useT();
   const menu = useMenu();
 

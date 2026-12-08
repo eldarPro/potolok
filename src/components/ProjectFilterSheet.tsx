@@ -1,12 +1,13 @@
 import React from 'react';
-import { IonModal } from '@ionic/react';
 import {
   AdvanceFilter, DEFAULT_FILTERS, DrawingFilter, PeriodFilter, ProjectFilters, ProjectSort,
 } from '../lib/projectFilter';
 import { STATUSES, STATUS_COLORS, StatusTab } from '../lib/projectStatus';
 import { useT } from '../lib/i18n';
 import ActionButton from './ActionButton';
+import BottomSheet from './BottomSheet';
 import './ProjectFilterSheet.css';
+import { parseDecimal } from '../lib/format';
 
 interface Props {
   isOpen: boolean;
@@ -28,7 +29,7 @@ const STATUS_TABS: StatusTab[] = ['all', ...STATUSES];
 const SORTS: ProjectSort[] = ['new', 'old', 'sumDesc', 'sumAsc', 'name'];
 
 const parseSum = (s: string) => {
-  const v = parseFloat(s.replace(/\s/g, '').replace(',', '.'));
+  const v = parseDecimal(s.replace(/\s/g, ''));
   return Number.isFinite(v) && v >= 0 ? v : null;
 };
 
@@ -82,16 +83,10 @@ const ProjectFilterSheet: React.FC<Props> = ({ isOpen, filters, found, status, s
   );
 
   return (
-    <IonModal
-      isOpen={isOpen}
-      onDidDismiss={onClose}
-      breakpoints={[0, 1]}
-      initialBreakpoint={1}
-      className="filter-sheet"
-    >
-      <div className="filter-sheet__content">
+    <BottomSheet isOpen={isOpen} onClose={onClose} className="filter-sheet">
+      <div className="sheet__content filter-sheet__content">
         <div className="filter-sheet__head">
-          <div className="filter-sheet__title">{t('pf.title')}</div>
+          <div className="sheet__title">{t('pf.title')}</div>
           <button className="filter-sheet__reset" onClick={() => { onChange(DEFAULT_FILTERS); onStatus('all'); }}>
             {t('pf.reset')}
           </button>
@@ -132,7 +127,7 @@ const ProjectFilterSheet: React.FC<Props> = ({ isOpen, filters, found, status, s
           {found > 0 ? t('pf.show', { n: found }) : t('proj.noResults')}
         </ActionButton>
       </div>
-    </IonModal>
+    </BottomSheet>
   );
 };
 

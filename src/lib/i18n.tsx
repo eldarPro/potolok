@@ -33,6 +33,8 @@ interface I18nCtx {
   setLang: (lang: Lang) => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
   nRooms: (n: number) => string;
+  /** Count phrase by the language's plural rules: `${base}.one` / `.few` / `.many` / `.other`, with {n} filled in */
+  tn: (base: string, n: number) => string;
 }
 
 const Ctx = createContext<I18nCtx>(null!);
@@ -60,7 +62,13 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const nRooms = (n: number) => locale.roomsPlural(n);
 
-  return <Ctx.Provider value={{ lang, setLang, t, nRooms }}>{children}</Ctx.Provider>;
+  const tn = (base: string, n: number) => {
+    const form = new Intl.PluralRules(lang).select(n);
+    const key = [`${base}.${form}`, `${base}.other`, `${base}.many`].find(k => k in locale.strings) ?? base;
+    return t(key, { n });
+  };
+
+  return <Ctx.Provider value={{ lang, setLang, t, nRooms, tn }}>{children}</Ctx.Provider>;
 };
 
 export const useT = () => useContext(Ctx);

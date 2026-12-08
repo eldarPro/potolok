@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { IonIcon, IonModal, IonSpinner, useIonRouter } from '@ionic/react';
+import { IonIcon, IonSpinner, useIonRouter } from '@ionic/react';
 import { addOutline, caretDownOutline, locationOutline, peopleOutline } from 'ionicons/icons';
 import { Project } from '../types';
 import { createProject, loadProjects, upsertProject } from '../lib/storage';
@@ -10,6 +10,7 @@ import { useT } from '../lib/i18n';
 import ActionButton from './ActionButton';
 import CountrySheet from './CountrySheet';
 import Flag from './Flag';
+import BottomSheet from './BottomSheet';
 import './Field.css';
 import './ClientSheet.css';
 
@@ -146,17 +147,15 @@ const ClientSheet: React.FC<Props> = ({ isOpen, onClose, project, onSaved, onCre
   };
 
   return (
-    <IonModal
+    <BottomSheet
       isOpen={isOpen}
-      onDidDismiss={onClose}
+      onClose={onClose}
       onDidPresent={() => { if (!project) phoneRef.current?.focus(); }}
-      breakpoints={[0, 1]}
-      initialBreakpoint={1}
-      className="modal-sheet client-sheet"
+      className="client-sheet"
     >
-      <div className="client-sheet__content">
-        <div className="client-sheet__title">{t(project ? 'np.editTitle' : 'np.title')}</div>
-        {!project && <div className="client-sheet__sub">{t('np.phoneOnly')}</div>}
+      <div className="sheet__content client-sheet__content">
+        <div className="sheet__title">{t(project ? 'np.editTitle' : 'np.title')}</div>
+        {!project && <div className="sheet__sub">{t('np.phoneOnly')}</div>}
 
         {/* not a <label>: it would hand taps on empty space to the country button */}
         <div className={`client-field${phoneError ? ' client-field--err' : ''}`} onClick={e => { if (e.target === e.currentTarget) phoneRef.current?.focus(); }}>
@@ -280,7 +279,7 @@ const ClientSheet: React.FC<Props> = ({ isOpen, onClose, project, onSaved, onCre
         <ActionButton solid onClick={save}>{submitLabel ?? t(project ? 'common.save' : 'np.create')}</ActionButton>
       </div>
       <CountrySheet isOpen={countriesOpen} current={country} onPick={pickCountry} onClose={() => setCountriesOpen(false)} />
-    </IonModal>
+    </BottomSheet>
   );
 };
 

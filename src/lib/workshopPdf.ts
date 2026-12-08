@@ -5,6 +5,7 @@ import { ShrunkRoom, diagonalLabelSpots, fitBox, fmtPct, roomShrink, sameShrink,
 import { Point } from './geometry';
 import { fmtItemQty, workshopItems } from './workshopItems';
 import { objectTotals } from './pricing';
+import { decimalComma, fmtFixed2 } from './format';
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 type RGB = [number, number, number];
@@ -21,8 +22,6 @@ const BLUE: RGB = [37, 99, 235];
 const AMBER: RGB = [245, 158, 11];
 const AMBER_INK: RGB = [146, 64, 14];
 const PT = 0.3528; // mm per pt
-
-const num = (v: number) => v.toFixed(2).replace('.', ',');
 
 type Font = (size: number, bold?: boolean, color?: RGB) => void;
 
@@ -90,14 +89,14 @@ export async function buildWorkshopPdf(project: Project, rooms: Room[], order: S
     const all = objectTotals(items.map(x => x.sr));
     y = table(doc, M, y, W - 2 * M,
       [t('ws.no'), t('ws.room'), t('ws.fabric'), t('ws.shrink'), t('ws.perimCut'), t('ws.areaCut')],
-      items.map(({ room, sr }, i) => [String(i + 1), room.name, room.fabric?.title ?? '—', shrinkText(sr.pct, t), num(sr.perimeterM), num(sr.areaSqm)]),
+      items.map(({ room, sr }, i) => [String(i + 1), room.name, room.fabric?.title ?? '—', shrinkText(sr.pct, t), fmtFixed2(sr.perimeterM), fmtFixed2(sr.areaSqm)]),
       [0.05, 0.17, 0.19, 0.31, 0.14, 0.14], ['l', 'l', 'l', 'l', 'r', 'r'], font, [false, false, false, true, true, true],
-      false, ['', t('sum.total'), '', '', num(all.perimeterM), num(all.areaSqm)]);
+      false, ['', t('sum.total'), '', '', fmtFixed2(all.perimeterM), fmtFixed2(all.areaSqm)]);
     // and as measured, the figures the master and the estimate go by
     const real = objectTotals(items.map(x => ({ areaSqm: x.sr.realAreaSqm, perimeterM: x.sr.realPerimeterM })));
     y += 4.6;
     font(9, false, MUTED);
-    doc.text(t('ws.measuredAll', { area: num(real.areaSqm), per: num(real.perimeterM) }), W - M, y, { align: 'right' });
+    doc.text(t('ws.measuredAll', { area: fmtFixed2(real.areaSqm), per: fmtFixed2(real.perimeterM) }), W - M, y, { align: 'right' });
     y += 8;
   }
 
@@ -117,7 +116,7 @@ export async function buildWorkshopPdf(project: Project, rooms: Room[], order: S
         [false, ...names.map(() => false), true]);
     } else if (names.length > 4) {
       y = table(doc, M, y, W - 2 * M, [t('ws.item'), t('ws.where'), t('ws.total')],
-        extras.map(it => [it.title, names.map((n, i) => it.perRoom[i] ? `${n} ${String(it.perRoom[i]).replace('.', ',')}` : '').filter(Boolean).join(', '), qty(it.total, it.unit)]),
+        extras.map(it => [it.title, names.map((n, i) => it.perRoom[i] ? `${n} ${decimalComma(it.perRoom[i])}` : '').filter(Boolean).join(', '), qty(it.total, it.unit)]),
         [0.38, 0.47, 0.15], ['l', 'l', 'r'], font, [false, false, true]);
     } else {
       y = table(doc, M, y, W - 2 * M, [t('ws.item'), t('ws.total')],
@@ -177,8 +176,8 @@ export async function buildWorkshopPdf(project: Project, rooms: Room[], order: S
       x += 5;
     };
     if (room.fabric) fact(t('ws.fabric'), room.fabric.title);
-    fact(t('pdf.area'), `${num(sr.areaSqm)} м²`, `${t('ws.measured')} ${num(sr.realAreaSqm)} м²`);
-    fact(t('pdf.perimeter'), `${num(sr.perimeterM)} ${t('unit.m')}`, `${num(sr.realPerimeterM)} ${t('unit.m')}`);
+    fact(t('pdf.area'), `${fmtFixed2(sr.areaSqm)} ${t('unit.sqm')}`, `${t('ws.measured')} ${fmtFixed2(sr.realAreaSqm)} ${t('unit.sqm')}`);
+    fact(t('pdf.perimeter'), `${fmtFixed2(sr.perimeterM)} ${t('unit.m')}`, `${fmtFixed2(sr.realPerimeterM)} ${t('unit.m')}`);
     fact(t('pdf.corners'), String(sr.corners.length));
     y += 4;
 

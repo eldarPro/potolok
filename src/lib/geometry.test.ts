@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { polygonDiagonals, Point, dist, countRealCorners, totalFabricCorners, nicheFreeEnds, pathTurns, vertexLabels, nextVertexLabel, edgeLabel, liveCornerAngle, pointInPolygon } from './geometry';
+import { polygonDiagonals, Point, dist, countRealCorners, totalFabricCorners, nicheFreeEnds, pathTurns, vertexLabels, nextVertexLabel, edgeLabel, liveCornerAngle, pointInPolygon, signedArea, isSimpleRing } from './geometry';
 
 const pts = (arr: [number, number][]): Point[] => arr.map(([x, y]) => ({ x, y }));
 
@@ -222,5 +222,24 @@ describe('niche ends and turns', () => {
 
   it('a niche with a free end adds no fabric corners', () => {
     expect(totalFabricCorners(room, [[{ x: 0, y: 30 }, { x: 400, y: 30 }]])).toBe(4);
+  });
+});
+
+describe('signedArea', () => {
+  it('is positive clockwise on screen and negative the other way', () => {
+    const cw = pts([[0, 0], [400, 0], [400, 300], [0, 300]]);
+    expect(signedArea(cw)).toBe(120000);
+    expect(signedArea([...cw].reverse())).toBe(-120000);
+  });
+});
+
+describe('isSimpleRing', () => {
+  it('accepts a plain rectangle and an L', () => {
+    expect(isSimpleRing(pts([[0, 0], [400, 0], [400, 300], [0, 300]]))).toBe(true);
+    expect(isSimpleRing(pts([[0, 0], [400, 0], [400, 150], [250, 150], [250, 300], [0, 300]]))).toBe(true);
+  });
+  it('rejects walls that cross, touch or fold back', () => {
+    expect(isSimpleRing(pts([[0, 0], [400, 300], [400, 0], [0, 300]]))).toBe(false); // bow tie
+    expect(isSimpleRing(pts([[0, 0], [400, 0], [200, 0], [200, 300]]))).toBe(false);   // runs back over a wall
   });
 });

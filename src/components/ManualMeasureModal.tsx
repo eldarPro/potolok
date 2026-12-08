@@ -1,19 +1,22 @@
 import React, { useMemo, useState } from 'react';
 import { IonIcon } from '@ionic/react';
 import { chevronBackOutline, closeOutline } from 'ionicons/icons';
-import { polygonArea, polygonPerimeter, pxToMeters, pointLabel } from '../lib/geometry';
+import { polygonArea, polygonPerimeter, pointLabel, signedArea, isSimpleRing } from '../lib/geometry';
 import {
-  Direction, WallEntry, turnRight, turnLeft, mToPx,
-  wallPathCm, SHAPE_TEMPLATES, ShapeTemplate, rotatePts, mirrorPts,
+  Direction, WallEntry, turnRight, turnLeft,
+  wallPathCm, SHAPE_TEMPLATES, ShapeTemplate, rotatePts, mirrorPts, centredOnCanvas,
 } from '../lib/walls';
+import { outlineRoom } from '../lib/roomEdit';
+import { useT } from '../lib/i18n';
 import { Room } from '../types';
 import { NumInput, PadAction, useNumPadOpen } from './NumPad';
+import { MeasureSheet, Label, BigButton } from './MeasureSheet';
+import { decimalComma, fmtFixed2, parseDecimal } from '../lib/format';
 
 type Pt = { x: number; y: number };
 type Step = 'pick' | 'custom' | string; // shape picker, wall-by-wall, or template id
 
 interface Props {
-  room: Room;
   canvasW: number;
   canvasH: number;
   onApply: (partial: Partial<Room>) => void;
@@ -26,63 +29,19 @@ const GREEN = '#43A047';
 const WALL = '#3880ff';
 const DIAG = '#F9A825';
 
-const parseNum = (s: string): number => parseFloat(s.replace(',', '.'));
 
-// Shoelace area in cm² (positive = clockwise on screen)
-const signedAreaCm = (pts: Pt[]) => {
-  let s = 0;
-  for (let i = 0; i < pts.length; i++) {
-    const a = pts[i], b = pts[(i + 1) % pts.length];
-    s += a.x * b.y - b.x * a.y;
-  }
-  return s / 2;
-};
-
-// Closed outline with no wall crossing, touching or running over another one
-const isSimpleRing = (pts: Pt[]) => {
-  const n = pts.length;
-  const cross = (o: Pt, a: Pt, b: Pt) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-  const onSeg = (p: Pt, a: Pt, b: Pt) =>
-    Math.min(a.x, b.x) - 0.5 <= p.x && p.x <= Math.max(a.x, b.x) + 0.5 && Math.min(a.y, b.y) - 0.5 <= p.y && p.y <= Math.max(a.y, b.y) + 0.5;
-  const hits = (a: Pt, b: Pt, c: Pt, d: Pt) => {
-    const d1 = cross(c, d, a), d2 = cross(c, d, b), d3 = cross(a, b, c), d4 = cross(a, b, d);
-    if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true;
-    return (Math.abs(d1) < 1 && onSeg(a, c, d)) || (Math.abs(d2) < 1 && onSeg(b, c, d))
-      || (Math.abs(d3) < 1 && onSeg(c, a, b)) || (Math.abs(d4) < 1 && onSeg(d, a, b));
-  };
-  for (let i = 0; i < n; i++) {
-    const a = pts[i], b = pts[(i + 1) % n];
-    // the next wall must not fold back onto this one
-    const c = pts[(i + 2) % n];
-    if (Math.abs(cross(a, b, c)) < 1 && (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y) < 0) return false;
-    for (let j = i + 2; j < n; j++) {
-      if (i === 0 && j === n - 1) continue; // first and last walls meet at the start
-      if (hits(a, b, pts[j], pts[(j + 1) % n])) return false;
-    }
-  }
-  return true;
-};
-
-const perimeterCm = (pts: Pt[]) =>
-  pts.reduce((s, p, i) => s + Math.hypot(pts[(i + 1) % pts.length].x - p.x, pts[(i + 1) % pts.length].y - p.y), 0);
-
-const fmtArea = (cm2: number) => (Math.abs(cm2) / 1e4).toFixed(2).replace('.', ',');
-const fmtM = (cm: number) => String(+(cm / 100).toFixed(2)).replace('.', ',');
-
-const sizesCount = (n: number) => `${n} ${n === 1 ? 'размер' : n < 5 ? 'размера' : 'размеров'}`;
+// outline in cm → «12,00» m² and «14» m
+const fmtArea = (pts: Pt[]) => fmtFixed2(polygonArea(pts) / 1e4);
+const fmtM = (pts: Pt[]) => decimalComma(+(polygonPerimeter(pts) / 100).toFixed(2));
 
 const ManualMeasureModal: React.FC<Props> = ({ canvasW, canvasH, onApply, onClose }) => {
+  const { t, tn } = useT();
   const [step, setStep] = useState<Step>('pick');
-  const tpl = SHAPE_TEMPLATES.find(t => t.id === step);
+  const tpl = SHAPE_TEMPLATES.find(x => x.id === step);
 
   // Outline in cm → canvas pixels, centred
   const applyOutline = (cm: Pt[]) => {
-    const xs = cm.map(p => p.x), ys = cm.map(p => p.y);
-    const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-    const pts = cm.map(p => ({ x: canvasW / 2 + mToPx((p.x - cx) / 100), y: canvasH / 2 + mToPx((p.y - cy) / 100) }));
-    const areaSqm = parseFloat((pxToMeters(Math.sqrt(polygonArea(pts))) ** 2).toFixed(2));
-    const perimeterM = parseFloat(pxToMeters(polygonPerimeter(pts)).toFixed(2));
-    onApply({ points: pts, areaSqm, perimeterM, profileSegments: [], lighting: [], hiddenDiagonals: [] });
+    onApply(outlineRoom(centredOnCanvas(cm, canvasW, canvasH)));
     onClose();
   };
 
@@ -96,33 +55,19 @@ const ManualMeasureModal: React.FC<Props> = ({ canvasW, canvasH, onApply, onClos
   );
 
   return (
-    <div className="measure-overlay" style={{ position: 'fixed', inset: 0, zIndex: 9100, display: 'flex', alignItems: 'flex-end' }}>
-      <div onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.55)' }} />
-      <div className="measure-sheet numpad-reserve" style={{
-        position: 'relative', zIndex: 1, width: '100%',
-        background: '#16182a',
-        borderRadius: '20px 20px 0 0',
-        boxShadow: '0 -8px 40px rgba(0,0,0,0.7)',
-        paddingBottom: 'max(20px, env(safe-area-inset-bottom, 20px))',
-        maxHeight: '92vh', overflowY: 'auto',
-      }}>
-        {/* Handle */}
-        <div style={{ display: 'flex', justifyContent: 'center', padding: '10px 0 2px' }}>
-          <div style={{ width: 40, height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.2)' }} />
-        </div>
-
+    <MeasureSheet onClose={onClose} reserveNumPad>
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 16px 12px' }}>
           {step === 'pick' ? (
             <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 16, fontWeight: 800, color: '#fff' }}>Форма помещения</div>
+              <div style={{ fontSize: 16, fontWeight: 800, color: '#fff' }}>{t('meas.shape')}</div>
               <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.45)', marginTop: 2 }}>
-                Выберите похожую — размеры введёте дальше
+                {t('meas.pickSub')}
               </div>
             </div>
           ) : (
             <>
-              <button onClick={() => setStep('pick')} aria-label="Назад" style={{
+              <button onClick={() => setStep('pick')} aria-label={t('meas.back')} style={{
                 width: 34, height: 34, borderRadius: 10, border: 'none', cursor: 'pointer', flexShrink: 0,
                 background: 'rgba(255,255,255,0.07)', color: '#64b5f6',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -132,9 +77,9 @@ const ManualMeasureModal: React.FC<Props> = ({ canvasW, canvasH, onApply, onClos
               <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                 {tpl ? <ShapeThumb pts={tpl.build(defaults(tpl))!.pts} active size={[30, 22]} /> : <CustomThumb active size={[30, 22]} />}
                 <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', lineHeight: 1.15 }}>
-                  <span style={{ fontSize: 11, fontWeight: 600, color: 'rgba(255,255,255,0.45)' }}>Форма помещения</span>
+                  <span style={{ fontSize: 11, fontWeight: 600, color: 'rgba(255,255,255,0.45)' }}>{t('meas.shape')}</span>
                   <span style={{ fontSize: 16, fontWeight: 800, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {tpl ? tpl.name : 'Своя форма'}
+                    {tpl ? t(`shape.${tpl.id}`) : t('meas.custom')}
                   </span>
                 </div>
               </div>
@@ -146,12 +91,12 @@ const ManualMeasureModal: React.FC<Props> = ({ canvasW, canvasH, onApply, onClos
         <div style={{ padding: '0 16px' }}>
           {step === 'pick' && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
-              {SHAPE_TEMPLATES.map(t => (
-                <ShapeTile key={t.id} title={t.name} sub={sizesCount(t.params.length)} onClick={() => setStep(t.id)}>
-                  <ShapeThumb pts={t.build(defaults(t))!.pts} />
+              {SHAPE_TEMPLATES.map(x => (
+                <ShapeTile key={x.id} title={t(`shape.${x.id}`)} sub={tn('meas.sizes', x.params.length)} onClick={() => setStep(x.id)}>
+                  <ShapeThumb pts={x.build(defaults(x))!.pts} />
                 </ShapeTile>
               ))}
-              <ShapeTile title="Своя форма" sub="стена за стеной" dashed onClick={() => setStep('custom')}>
+              <ShapeTile title={t('meas.custom')} sub={t('meas.customSub')} dashed onClick={() => setStep('custom')}>
                 <CustomThumb />
               </ShapeTile>
             </div>
@@ -159,39 +104,13 @@ const ManualMeasureModal: React.FC<Props> = ({ canvasW, canvasH, onApply, onClos
           {step === 'custom' && <StepForm onApply={applyOutline} />}
           {tpl && <TemplateForm key={tpl.id} tpl={tpl} onApply={applyOutline} />}
         </div>
-      </div>
-    </div>
+    </MeasureSheet>
   );
 };
 
-const defaults = (t: ShapeTemplate) => Object.fromEntries(t.params.map(p => [p.key, p.def]));
+const defaults = (tpl: ShapeTemplate) => Object.fromEntries(tpl.params.map(p => [p.key, p.def]));
 
 // ── Shared bits ───────────────────────────────────────────────────────────
-
-const Label: React.FC<{ children: React.ReactNode; style?: React.CSSProperties }> = ({ children, style }) => (
-  <div style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: 0.6, ...style }}>
-    {children}
-  </div>
-);
-
-const BigButton: React.FC<{
-  children: React.ReactNode; onClick: () => void; color?: string; disabled?: boolean; style?: React.CSSProperties;
-}> = ({ children, onClick, color = ACCENT, disabled, style }) => (
-  <button
-    onClick={onClick}
-    disabled={disabled}
-    style={{
-      flex: 1, minHeight: 50, borderRadius: 14, padding: '6px 10px',
-      background: disabled ? 'rgba(255,255,255,0.08)' : color,
-      border: 'none', color: disabled ? 'rgba(255,255,255,0.3)' : '#fff',
-      fontSize: 15, fontWeight: 800, cursor: disabled ? 'default' : 'pointer',
-      display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', lineHeight: 1.2,
-      ...style,
-    }}
-  >
-    {children}
-  </button>
-);
 
 const Sub: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <span style={{ fontSize: 11, fontWeight: 600, opacity: 0.85 }}>{children}</span>
@@ -295,8 +214,9 @@ const PlanPreview: React.FC<{
   height: number;
   footer?: React.ReactNode;
 }> = ({ pts: path, closed, labels: rawLabels, ghost: rawGhost, closing: rawClosing, dims: rawDims, letters, height, footer }) => {
+  const { t } = useT();
   // Sizes come in as bare numbers — show them with units, like on the drawing
-  const cm = (t: string) => (/^\d+$/.test(t) ? `${t} см` : t);
+  const cm = (text: string) => (/^\d+$/.test(text) ? `${text} ${t('unit.cm')}` : text);
   const labels = rawLabels.map(l => l && { ...l, text: cm(l.text) });
   const dims = rawDims?.map(d => ({ ...d, text: cm(d.text) }));
   const ghost = rawGhost && { ...rawGhost, text: rawGhost.text && cm(rawGhost.text) };
@@ -317,7 +237,7 @@ const PlanPreview: React.FC<{
 
   // outward normal = left of travel for clockwise outlines
   const poly = closed ? pts : [...pts, ...(ghost ? [ghost.to] : [])];
-  const cw = poly.length < 3 || signedAreaCm(poly) >= 0;
+  const cw = poly.length < 3 || signedArea(poly) >= 0;
   const normal = (a: Pt, b: Pt) => {
     const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
     const nx = (b.y - a.y) / len, ny = -(b.x - a.x) / len;
@@ -445,7 +365,7 @@ const PlanPreview: React.FC<{
             ? <circle key={i} cx={p.x} cy={p.y} r={6.5} fill={WALL} stroke="#fff" strokeWidth={2} />
             : <circle key={i} cx={p.x} cy={p.y} r={4} fill="#fff" />)}
         {!closed && !letters && (
-          <text x={P[0].x - 10} y={P[0].y - 12} fill="#8fb4ff" fontSize={10.5} fontWeight={700} textAnchor="end">старт</text>
+          <text x={P[0].x - 10} y={P[0].y - 12} fill="#8fb4ff" fontSize={10.5} fontWeight={700} textAnchor="end">{t('meas.start')}</text>
         )}
       </svg>
       {footer && (
@@ -486,12 +406,13 @@ const Pill: React.FC<{ x: number; y: number; text: string; bg: string; fg?: stri
 // ── Template form (B) ─────────────────────────────────────────────────────
 
 const TemplateForm: React.FC<{ tpl: ShapeTemplate; onApply: (pts: Pt[]) => void }> = ({ tpl, onApply }) => {
+  const { t } = useT();
   const [values, setValues] = useState<Record<string, string>>({});
   const [focus, setFocus] = useState<string | null>(null);
   const [rot, setRot] = useState(0);
   const [mirrored, setMirrored] = useState(false);
 
-  const filled = tpl.params.every(p => parseNum(values[p.key] ?? '') > 0);
+  const filled = tpl.params.every(p => parseDecimal(values[p.key] ?? '') > 0);
 
   const orient = (pts: Pt[]) => {
     for (let i = 0; i < rot; i++) pts = rotatePts(pts);
@@ -502,7 +423,7 @@ const TemplateForm: React.FC<{ tpl: ShapeTemplate; onApply: (pts: Pt[]) => void 
   // entered (geometric mean of entered / default), so one small wall doesn't
   // clash with full-size defaults — «не сходятся» only when entries clash
   const blankDef = useMemo(() => {
-    const ratios = tpl.params.map(p => parseNum(values[p.key] ?? '') / p.def).filter(r => r > 0);
+    const ratios = tpl.params.map(p => parseDecimal(values[p.key] ?? '') / p.def).filter(r => r > 0);
     const k = ratios.length ? Math.exp(ratios.reduce((s, r) => s + Math.log(r), 0) / ratios.length) : 1;
     return Object.fromEntries(tpl.params.map(p => [p.key, Math.max(1, Math.round(p.def * k))]));
   }, [tpl, values]);
@@ -510,7 +431,7 @@ const TemplateForm: React.FC<{ tpl: ShapeTemplate; onApply: (pts: Pt[]) => void 
   // Entered sizes (blank → scaled default), and the template as drawn on the schematic
   const shape = useMemo(() => {
     const v = Object.fromEntries(tpl.params.map(p => {
-      const n = parseNum(values[p.key] ?? '');
+      const n = parseDecimal(values[p.key] ?? '');
       return [p.key, n > 0 ? n : blankDef[p.key]];
     }));
     return tpl.build(v);
@@ -520,7 +441,7 @@ const TemplateForm: React.FC<{ tpl: ShapeTemplate; onApply: (pts: Pt[]) => void 
   const shown = shape ?? schematic;
   const pts = orient(shown.pts);
   const isParam = (l: string) => tpl.params.some(p => p.key === l);
-  const isSet = (k: string) => parseNum(values[k] ?? '') > 0;
+  const isSet = (k: string) => parseDecimal(values[k] ?? '') > 0;
   // a computed wall ('= a−c') is known once every size it uses is entered
   const known = (l: string) => isParam(l) ? isSet(l) : (l.match(/[a-e]/g) ?? []).every(isSet) && /[a-e]/.test(l);
 
@@ -532,7 +453,7 @@ const TemplateForm: React.FC<{ tpl: ShapeTemplate; onApply: (pts: Pt[]) => void 
     const dim = shown.dims?.find(d => d.key === p.key);
     return e >= 0
       ? { ...p, name: `${letters[e]}–${letters[(e + 1) % n]}`, order: e, hint: '' }
-      : { ...p, name: `${letters[dim!.from]}–${letters[dim!.to]}`, order: n + 1, hint: p.hint };
+      : { ...p, name: `${letters[dim!.from]}–${letters[dim!.to]}`, order: n + 1, hint: t(`shape.hint.${p.hint}`) };
   }).sort((a, b) => a.order - b.order);
   const lenCm = (i: number) => String(Math.round(Math.hypot(pts[(i + 1) % n].x - pts[i].x, pts[(i + 1) % n].y - pts[i].y)));
 
@@ -561,12 +482,12 @@ const TemplateForm: React.FC<{ tpl: ShapeTemplate; onApply: (pts: Pt[]) => void 
         })}
         footer={<>
           <span>{shape
-            ? `${fmtArea(signedAreaCm(pts))} м² · периметр ${fmtM(perimeterCm(pts))} м`
-            : <span style={{ color: '#ff6b66', fontWeight: 700 }}>Размеры не сходятся</span>}</span>
+            ? t('meas.areaLine', { area: fmtArea(pts), per: fmtM(pts) })
+            : <span style={{ color: '#ff6b66', fontWeight: 700 }}>{t('meas.clash')}</span>}</span>
           <span style={{ display: 'flex', gap: 12 }}>
-            <a onClick={() => setRot(r => (r + 1) % 4)} style={{ color: '#64b5f6', fontWeight: 700, cursor: 'pointer' }}>⟳ Повернуть</a>
+            <a onClick={() => setRot(r => (r + 1) % 4)} style={{ color: '#64b5f6', fontWeight: 700, cursor: 'pointer' }}>⟳ {t('meas.rotate')}</a>
             {tpl.id !== 'rect' && (
-              <a onClick={() => setMirrored(m => !m)} style={{ color: '#64b5f6', fontWeight: 700, cursor: 'pointer' }}>⇅ Отразить</a>
+              <a onClick={() => setMirrored(m => !m)} style={{ color: '#64b5f6', fontWeight: 700, cursor: 'pointer' }}>⇅ {t('meas.mirror')}</a>
             )}
           </span>
         </>}
@@ -577,8 +498,8 @@ const TemplateForm: React.FC<{ tpl: ShapeTemplate; onApply: (pts: Pt[]) => void 
           <label key={p.key} style={fieldStyle(p.key)}>
             <WallBadge name={p.name} done={isSet(p.key)} />
             <NumInput
-              pinned autoFocus={fi === 0} enterLabel="Построить" enterDisabled={!filled || !shape}
-              decimal label={`Стена ${p.name}${p.hint ? ` · ${p.hint}` : ''}, см`}
+              pinned autoFocus={fi === 0} enterLabel={t('meas.build')} enterDisabled={!filled || !shape}
+              decimal label={`${t('meas.wall', { name: p.name })}${p.hint ? ` · ${p.hint}` : ''}, ${t('unit.cm')}`}
               value={values[p.key] ?? ''} placeholder={String(blankDef[p.key])}
               onChange={v => setValues(vs => ({ ...vs, [p.key]: v }))}
               onFocus={() => setFocus(p.key)}
@@ -590,7 +511,7 @@ const TemplateForm: React.FC<{ tpl: ShapeTemplate; onApply: (pts: Pt[]) => void 
               }}
             />
             <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', fontWeight: 600, textAlign: 'right', lineHeight: 1.15 }}>
-              {p.hint && <>{p.hint}<br /></>}см
+              {p.hint && <>{p.hint}<br /></>}{t('unit.cm')}
             </span>
           </label>
         ))}
@@ -599,11 +520,11 @@ const TemplateForm: React.FC<{ tpl: ShapeTemplate; onApply: (pts: Pt[]) => void 
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
         <GhostButton onClick={() => onApply(orient(schematic.pts))}>
           <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.15 }}>
-            Без размеров<span style={{ fontSize: 10, fontWeight: 600, color: 'rgba(255,255,255,0.4)' }}>как на схеме</span>
+            {t('meas.noSizes')}<span style={{ fontSize: 10, fontWeight: 600, color: 'rgba(255,255,255,0.4)' }}>{t('meas.asSchematic')}</span>
           </span>
         </GhostButton>
         <BigButton onClick={() => onApply(pts)} disabled={!filled || !shape}>
-          {filled ? 'Построить чертёж' : 'Введите размеры'}
+          {filled ? t('meas.buildDrawing') : t('meas.enterSizes')}
         </BigButton>
       </div>
     </div>
@@ -619,18 +540,19 @@ const DirArrow: React.FC<{ dir: Direction }> = ({ dir }) => (
     <path d="M4 12h15" /><path d="M13 6l6 6-6 6" />
   </svg>
 );
-const SCREEN_DIR: Record<Direction, string> = { E: 'Направо', S: 'Вниз', W: 'Налево', N: 'Вверх' };
 // Screen order of the two buttons: left before right, up before down
 const SCREEN_ORDER: Direction[] = ['W', 'N', 'S', 'E'];
 
 const StepForm: React.FC<{ onApply: (ring: Pt[]) => void }> = ({ onApply }) => {
+  const { t } = useT();
+  const screenDir = (d: Direction) => t(`meas.dir.${d}`);
   const [walls, setWalls] = useState<WallEntry[]>([]);
   const [curDir, setCurDir] = useState<Direction>('E');
   const [input, setInput] = useState('');
   const [editIdx, setEditIdx] = useState<number | null>(null);
   const [editVal, setEditVal] = useState('');
 
-  const typedCm = parseNum(input);
+  const typedCm = parseDecimal(input);
   const typed = typedCm > 0;
 
   const commit = (turn: (d: Direction) => Direction) => {
@@ -650,7 +572,7 @@ const StepForm: React.FC<{ onApply: (ring: Pt[]) => void }> = ({ onApply }) => {
   };
 
   const saveEdit = () => {
-    const cm = parseNum(editVal);
+    const cm = parseDecimal(editVal);
     if (editIdx == null || !(cm > 0)) return;
     setWalls(prev => prev.map((x, i) => (i === editIdx ? { ...x, lengthM: cm / 100 } : x)));
     setEditIdx(null);
@@ -665,7 +587,7 @@ const StepForm: React.FC<{ onApply: (ring: Pt[]) => void }> = ({ onApply }) => {
   const meets = Math.hypot(end.x, end.y) < 1;
   const ring = meets ? path.slice(0, -1) : path;
   const closeLen = Math.round(Math.hypot(end.x, end.y));
-  const enough = ring.length >= 3 && Math.abs(signedAreaCm(ring)) > 100;
+  const enough = ring.length >= 3 && polygonArea(ring) > 100;
   const canClose = enough && isSimpleRing(ring);
 
   const pts = wallPathCm(walls);
@@ -690,8 +612,8 @@ const StepForm: React.FC<{ onApply: (ring: Pt[]) => void }> = ({ onApply }) => {
     .sort((a, b) => SCREEN_ORDER.indexOf(a.dir) - SCREEN_ORDER.indexOf(b.dir));
   const arrow = { E: '→', S: '↓', W: '←', N: '↑' };
   const turnActions = [
-    ...turns.map(({ turn, dir }) => ({ icon: arrow[dir], label: SCREEN_DIR[dir], onClick: () => commit(turn), disabled: !typed, primary: true })),
-    { icon: '↩', label: 'Отменить', onClick: undo, disabled: n === 0 },
+    ...turns.map(({ turn, dir }) => ({ icon: arrow[dir], label: screenDir(dir), onClick: () => commit(turn), disabled: !typed, primary: true })),
+    { icon: '↩', label: t('meas.undo'), onClick: undo, disabled: n === 0 },
   ];
 
   const lenField = (
@@ -709,7 +631,7 @@ const StepForm: React.FC<{ onApply: (ring: Pt[]) => void }> = ({ onApply }) => {
         onEnter={onEnter}
         style={{ flex: 1, width: 0, minWidth: 0, background: 'none', border: 'none', outline: 'none', color: '#fff', fontSize: 24, fontWeight: 800, padding: 0 }}
       />
-      <span style={{ fontSize: 14, color: 'rgba(255,255,255,0.45)', fontWeight: 600 }}>см</span>
+      <span style={{ fontSize: 14, color: 'rgba(255,255,255,0.45)', fontWeight: 600 }}>{t('unit.cm')}</span>
     </div>
   );
 
@@ -724,9 +646,9 @@ const StepForm: React.FC<{ onApply: (ring: Pt[]) => void }> = ({ onApply }) => {
         ghost={editIdx == null ? { to: ghostTo, text: typed ? String(Math.round(typedCm)) : undefined } : undefined}
         closing={editIdx == null && canClose && !meets ? { pts: [end, path[0]], texts: [String(closeLen)] } : undefined}
         footer={<span>
-          {n === 0 ? 'Встаньте в угол и идите вдоль стен по часовой'
-            : canClose ? `≈ ${fmtArea(signedAreaCm(ring))} м² · периметр ${fmtM(perimeterCm(ring))} м`
-              : `Стен: ${n}`}
+          {n === 0 ? t('meas.startHint')
+            : canClose ? `≈ ${t('meas.areaLine', { area: fmtArea(ring), per: fmtM(ring) })}`
+              : t('meas.wallsCount', { n })}
         </span>}
       />
 
@@ -746,34 +668,34 @@ const StepForm: React.FC<{ onApply: (ring: Pt[]) => void }> = ({ onApply }) => {
 
       {editIdx != null ? (
         <>
-          <Label style={{ margin: '14px 0 7px' }}>Стена {wallName(editIdx)} — исправить длину</Label>
-          {lenField(editVal, setEditVal, saveEdit, true, `Стена ${wallName(editIdx)} — исправить, см`)}
+          <Label style={{ margin: '14px 0 7px' }}>{t('meas.fixLength', { name: wallName(editIdx) })}</Label>
+          {lenField(editVal, setEditVal, saveEdit, true, `${t('meas.fixLength', { name: wallName(editIdx) })}, ${t('unit.cm')}`)}
           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-            <GhostButton onClick={() => setEditIdx(null)}>Отмена</GhostButton>
-            <BigButton onClick={saveEdit} disabled={!(parseNum(editVal) > 0)}>Сохранить</BigButton>
+            <GhostButton onClick={() => setEditIdx(null)}>{t('common.cancel')}</GhostButton>
+            <BigButton onClick={saveEdit} disabled={!(parseDecimal(editVal) > 0)}>{t('common.save')}</BigButton>
           </div>
         </>
       ) : (
         <>
-          <Label style={{ margin: '14px 0 7px' }}>Стена {wallName(n)} — длина</Label>
-          {lenField(input, setInput, () => commit(turnRight), true, `Стена ${wallName(n)} — длина и куда дальше`, turnActions)}
+          <Label style={{ margin: '14px 0 7px' }}>{t('meas.wallLength', { name: wallName(n) })}</Label>
+          {lenField(input, setInput, () => commit(turnRight), true, t('meas.wallLengthPad', { name: wallName(n) }), turnActions)}
 
           {/* with the pad open the turns and undo are on it */}
           {!padOpen && <>
-            <Label style={{ margin: '12px 0 7px' }}>Следующая стена на схеме идёт</Label>
+            <Label style={{ margin: '12px 0 7px' }}>{t('meas.nextGoes')}</Label>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
               {turns.map(({ turn, dir }) => (
-                <TurnButton key={dir} onClick={() => commit(turn)} disabled={!typed} icon={<DirArrow dir={dir} />} title={SCREEN_DIR[dir]} />
+                <TurnButton key={dir} onClick={() => commit(turn)} disabled={!typed} icon={<DirArrow dir={dir} />} title={screenDir(dir)} />
               ))}
             </div>
           </>}
 
           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-            {!padOpen && <GhostButton onClick={undo} disabled={n === 0}>↩ Отменить</GhostButton>}
+            {!padOpen && <GhostButton onClick={undo} disabled={n === 0}>↩ {t('meas.undo')}</GhostButton>}
             <BigButton onClick={() => onApply(ring)} color={GREEN} disabled={!canClose}>
-              Замкнуть
-              <Sub>{canClose ? (meets ? 'контур сошёлся' : `последняя стена ${closeLen} — до точки a`)
-                : enough ? 'стены пересекутся' : 'нужно ≥ 2 стены'}</Sub>
+              {t('meas.close')}
+              <Sub>{canClose ? (meets ? t('meas.closedUp') : t('meas.lastWall', { n: closeLen }))
+                : enough ? t('meas.crosses') : t('meas.needWalls')}</Sub>
             </BigButton>
           </div>
         </>

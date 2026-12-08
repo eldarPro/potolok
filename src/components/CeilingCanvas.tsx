@@ -1,10 +1,10 @@
-import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useRef, useState, useEffect, useMemo } from 'react';
 import { IonIcon } from '@ionic/react';
 import { arrowUndoOutline, arrowRedoOutline, resizeOutline, scanOutline, createOutline, shapesOutline, bluetoothOutline, chevronForwardOutline, sunnyOutline, locateOutline } from 'ionicons/icons';
 import { Stage, Layer, Line, Circle, Text, Group, Rect, Wedge, Arc, Image as KImage } from 'react-konva';
 import Konva from 'konva';
 import {
-  Point, dist, polygonArea, polygonPerimeter, pxToMeters, pxToCm, fmtCm, vertexLabels,
+  Point, dist, pxToCm, fmtCm, vertexLabels,
   pointInPolygon, GRID_SIZE,
   edgeLen, arcHandlePoint, bulgeFromThreePoints, edgeWouldCrossRoom, sampleArc, tessellateRoom, liveCornerAngle, cornerWedge,
   nicheFreeEnds, distToSegment,
@@ -12,24 +12,23 @@ import {
 import { roomDiagonals } from '../lib/diagonals';
 import { layoutLabels, calloutJoin, LABEL } from '../lib/canvasLabels';
 
-// A wall can bow at most into a full semicircle. Capping here (rather than
-// higher) keeps the arc's projection onto its own chord monotonic, so the
-// edgeWouldCrossRoom check below can't be fooled by a reflex arc looping
-// around a shared corner without technically crossing a wall segment.
-const MAX_WALL_BULGE = 1;
-import { Room, LightingCatalogItem, RoomLightingPoint, RoomLightingPath, NicheItem, RoomNicheWall, RoomNicheCross, RoomNicheInside, InsideShape, WallPoint } from '../types';
-import { insideContour, newInsideNiche, moveInside, gapWalls, fitInside, insideFits } from '../lib/nicheInside';
+import { MAX_WALL_BULGE, NICHE_SNAP_PX, NICHE } from './canvas/drawingStyle';
+import { WallNicheHandles, InsideNicheHandles, CrossNicheHandles, MarkDrag } from './canvas/NicheHandles';
+import { Room, LightingCatalogItem, RoomLightingPoint, RoomLightingPath, NicheItem, RoomNicheInside, InsideShape, WallPoint } from '../types';
+import { insideContour, newInsideNiche, moveInside, fitInside } from '../lib/nicheInside';
 import {
-  nicheShape, nicheSpan, chainCmAt, pointAlongChain, inwardNormal, isStraightWall, chainLengthCm,
+  nicheShape, chainCmAt, isStraightWall,
   crossLine, crossBand, wallPointXY, wallLengthCm, snapWallCm, squareCmOn,
 } from '../lib/nicheGeometry';
-import { snapNicheEnd } from '../lib/nicheEdit';
 import { hasCornice } from '../lib/pricing';
+import { roomMetrics } from '../lib/roomEdit';
+import { normDeg } from '../lib/canvasView';
+import { useCanvasView } from './useCanvasView';
+import { capBar, insideGaps, nicheSizePills, lightPills as lightPillsOf, setOutChains } from '../lib/canvasMarks';
 import { useT } from '../lib/i18n';
-import { pointLightGuides, lightWallGuides, pathLabelAnchor } from '../lib/lightGuides';
-import { pickFrame, lightChains, chainLabels, chainOrdinates, snapLight, frameCentre, ScaleFrame, SnapKind, GapTone } from '../lib/lightScales';
+import { pointLightGuides, lightWallGuides } from '../lib/lightGuides';
+import { pickFrame, snapLight, frameCentre, ScaleFrame, SnapKind } from '../lib/lightScales';
 import { GLOW, BARE_TRACK, trackSpotAim, bareTracks, CHANDELIER_ARMS } from '../lib/lightGlow';
-import { lightColor } from '../lib/lighting';
 import { hexRgb } from '../lib/fabric';
 import { PointLightMark, PathLightMark, markUnit, GlowTint, PointGlow, PathGlow, GlowPointMark, GlowPathMark, ChandelierGlow, TrackBeam } from './LightMarks';
 import { useCeilingVisual } from './useCeilingVisual';
@@ -56,9 +55,6 @@ const SEL = '#F9A825';
 const CLOSE_THRESHOLD = 24;
 // How far (screen px) from a wall a tap still puts a niche on it
 const NICHE_WALL_REACH = 44;
-// How close (screen px) a dragged niche end must come to a magnet to stick
-const NICHE_SNAP_PX = 14;
-const NICHE = '#00ACC1';
 // How close (screen px) a new light must come to another's row to line up with it
 const SNAP_PX = 14;
 // Set-out scales: their numbers and the light they were just lined up for
@@ -91,34 +87,7 @@ const nicheHatch = () => {
   return hatch;
 };
 const flat = (ps: Point[]) => ps.flatMap(p => [p.x, p.y]);
-// Deep enough to pull apart corners a few cm apart — marks and text keep
-// their screen size at any zoom, so zooming in really does make room.
-const MAX_ZOOM = 20;
-// Zoom-out floor; a room too big to fit at it lowers the floor to half its
-// fit scale, so a pinch can always get back to (and past) the whole outline.
-const MIN_ZOOM = 0.2;
 const MIN_POINTS = 3;
-// A two-finger gesture is either a rotate or a zoom/pan, never both: it does
-// nothing until one movement clears its threshold, then stays locked to that
-// mode until the fingers lift — so a twist doesn't zoom when the fingers
-// drift apart a little, and a pinch doesn't wobble the drawing.
-const ROTATE_START_DEG = 8;
-const ZOOM_START_RATIO = 1.1;  // finger spread change (either way)
-const PAN_START_PX = 20;       // midpoint travel
-// While rotating, the drawing sticks to a multiple of 90° within this angle,
-// making it easy to get back to the original orientation.
-const ROTATE_SNAP_DEG = 4;
-
-const rotatePt = (p: Point, deg: number): Point => {
-  const r = deg * Math.PI / 180;
-  const c = Math.cos(r), s = Math.sin(r);
-  return { x: p.x * c - p.y * s, y: p.x * s + p.y * c };
-};
-
-const normDeg = (deg: number) => ((deg % 360) + 540) % 360 - 180;
-
-type Rotation = { angle: number; x: number; y: number };
-const NO_ROTATION: Rotation = { angle: 0, x: 0, y: 0 };
 
 interface Props {
   room: Room;
@@ -188,9 +157,6 @@ const ValuePill: React.FC<{
   );
 };
 
-/** Height of the toolbar over the drawing, plus a gap */
-const TOOLBAR_H = 88;
-
 const ToolBtn: React.FC<{
   icon: string; label: string; onClick?: () => void; disabled?: boolean;
   /** orange tool (diagonals); active — its panel is open */
@@ -249,14 +215,9 @@ const CeilingCanvas: React.FC<Props> = ({
   // nudged while the finger is on the glass.
   const [placingTouch, setPlacingTouch] = useState(false);
   const [tool, setTool] = useState<Tool>(room.points.length >= MIN_POINTS ? 'move' : 'draw');
-  const [viewport, setViewport] = useState({ x: 0, y: 0, scale: 1 });
-  const minZoomRef = useRef(MIN_ZOOM);
-  // Rotation of the drawing only — the grid lives outside the rotated group
-  // and stays put. In stage (pre-viewport) coordinates a world point p is
-  // drawn at R(angle)·p + (x, y), so it composes with pan/zoom untouched.
-  const [rotation, setRotation] = useState<Rotation>(NO_ROTATION);
-  const rotationRef = useRef(rotation);
-  rotationRef.current = rotation;
+  // Pan/zoom and the drawing's rotation; the gestures that change them
+  const view = useCanvasView(width, height, hideTools);
+  const { viewport, viewportRef, rotation, px, pinchRef, screenToWorld, worldToScreen, toStage, fitView, animateTo } = view;
   const prevRoomId = useRef(room.id);
   const [draggingPoint, setDraggingPoint] = useState<number | null>(null);
   const [drawRedoStack, setDrawRedoStack] = useState<Point[][]>([]);
@@ -290,18 +251,6 @@ const CeilingCanvas: React.FC<Props> = ({
   const isDraggingPoint = useRef(false);
   const lastTouch = useRef<Point | null>(null);
   const lastMouse = useRef<Point | null>(null);
-  const pinchRef = useRef<{
-    dist: number; mx: number; my: number;
-    // Finger spread and midpoint at touchdown — for deciding the mode.
-    dist0: number; mx0: number; my0: number;
-    mode: 'pending' | 'rotate' | 'zoom';
-    // Twist tracking: finger-line angle last frame, total twist so far, and
-    // the part of it eaten by the ROTATE_START_DEG dead zone.
-    lastAngle: number; twist: number; twistOffset: number;
-    // Rotation at gesture start and the pivot (drawing's centre, stage coords)
-    // it turns around — fixed for the whole gesture so the drawing stays put.
-    rot0: Rotation; pivot: Point;
-  } | null>(null);
   const isTouching = useRef(false);
   const wallDragOrigin = useRef<Point | null>(null);
   // The true (unsnapped) touch position for the point currently being
@@ -339,68 +288,6 @@ const CeilingCanvas: React.FC<Props> = ({
   });
   const [lightDrag, setLightDrag] = useState<{ id: string | null; at: Point; u: SnapKind; v: SnapKind } | null>(null);
 
-  // Current viewport for the fit animation, which starts from wherever the user left it
-  const viewportRef = useRef(viewport);
-  viewportRef.current = viewport;
-  const fitAnim = useRef<number | null>(null);
-  useEffect(() => () => { if (fitAnim.current !== null) cancelAnimationFrame(fitAnim.current); }, []);
-
-  /** The «Центр» button: glide to the fitted view; already there — a short
-   *  shrink-and-back pulse, so the tap visibly did something */
-  const animateTo = useCallback((to: { x: number; y: number; scale: number }) => {
-    if (fitAnim.current !== null) cancelAnimationFrame(fitAnim.current);
-    const from = viewportRef.current;
-    const settled = Math.abs(from.x - to.x) < 2 && Math.abs(from.y - to.y) < 2
-      && Math.abs(from.scale - to.scale) / to.scale < 0.01;
-    const dur = settled ? 320 : 280;
-    const t0 = performance.now();
-    const step = (now: number) => {
-      const k = Math.min(1, (now - t0) / dur);
-      if (settled) {
-        // zoom out by 6% around the screen centre and back
-        const z = 1 - 0.06 * Math.sin(Math.PI * k);
-        setViewport({ scale: to.scale * z, x: width / 2 - (width / 2 - to.x) * z, y: height / 2 - (height / 2 - to.y) * z });
-      } else {
-        const e = 1 - Math.pow(1 - k, 3);
-        setViewport({
-          scale: from.scale + (to.scale - from.scale) * e,
-          x: from.x + (to.x - from.x) * e,
-          y: from.y + (to.y - from.y) * e,
-        });
-      }
-      fitAnim.current = k < 1 ? requestAnimationFrame(step) : null;
-      if (k >= 1) setViewport(to);
-    };
-    fitAnim.current = requestAnimationFrame(step);
-  }, [width, height]);
-
-  const fitView = useCallback((pts: Point[], animate = false) => {
-    if (pts.length === 0) return;
-    const rot = rotationRef.current;
-    // Arced walls bow past their corners, so frame the sampled outline, not just the vertices.
-    const shown = tessellateRoom(pts, true).map(p => {
-      const q = rotatePt(p, rot.angle);
-      return { x: q.x + rot.x, y: q.y + rot.y };
-    });
-    const xs = shown.map(p => p.x);
-    const ys = shown.map(p => p.y);
-    const minX = Math.min(...xs), maxX = Math.max(...xs);
-    const minY = Math.min(...ys), maxY = Math.max(...ys);
-    const bw = maxX - minX || 1;
-    const bh = maxY - minY || 1;
-    // a canvas squeezed by the section panel keeps a smaller margin
-    const padX = Math.min(60, width * 0.15), padY = Math.min(60, height * 0.15);
-    // the toolbar over the drawing takes the top — keep the outline below it
-    const padTop = hideTools ? padY : Math.max(padY, TOOLBAR_H);
-    const scale = Math.min(MAX_ZOOM, (width - padX * 2) / bw, (height - padTop - padY) / bh);
-    minZoomRef.current = Math.min(MIN_ZOOM, scale / 2);
-    const cx = (minX + maxX) / 2;
-    const cy = (minY + maxY) / 2;
-    const to = { scale, x: width / 2 - cx * scale, y: (padTop + height - padY) / 2 - cy * scale };
-    if (animate) animateTo(to);
-    else setViewport(to);
-  }, [width, height, hideTools, animateTo]);
-
   // Re-sync whenever the outline itself changes — not just its point count or
   // perimeter: reshaping by a diagonal keeps both and only moves corners.
   const shapeKey = room.points.map(p => `${p.x},${p.y},${p.bulge ?? 0}`).join(';');
@@ -416,15 +303,10 @@ const CeilingCanvas: React.FC<Props> = ({
     // A different room (or a cleared one) starts unrotated.
     if (prevRoomId.current !== room.id || pts.length < MIN_POINTS) {
       prevRoomId.current = room.id;
-      rotationRef.current = NO_ROTATION;
-      setRotation(NO_ROTATION);
+      view.resetRotation();
     }
-    if (pts.length >= MIN_POINTS) {
-      fitView(pts);
-    } else {
-      minZoomRef.current = MIN_ZOOM;
-      setViewport({ x: 0, y: 0, scale: 1 });
-    }
+    if (pts.length >= MIN_POINTS) fitView(pts);
+    else view.resetZoom();
   }, [room.id, shapeKey, room.perimeterM, fitView]);
 
   useEffect(() => () => {
@@ -447,37 +329,8 @@ const CeilingCanvas: React.FC<Props> = ({
     onSelect?.(selectionKey(s) === selKey ? null : s);
   };
 
-  // Container-relative screen px → world (room) coordinates, undoing both the
-  // viewport pan/zoom and the drawing's rotation.
-  const screenToWorld = (sx: number, sy: number): Point => {
-    const stageX = (sx - viewport.x) / viewport.scale;
-    const stageY = (sy - viewport.y) / viewport.scale;
-    return rotatePt({ x: stageX - rotation.x, y: stageY - rotation.y }, -rotation.angle);
-  };
-
-  const worldToScreen = (p: Point): Point => {
-    const q = rotatePt(p, rotation.angle);
-    return {
-      x: (q.x + rotation.x) * viewport.scale + viewport.x,
-      y: (q.y + rotation.y) * viewport.scale + viewport.y,
-    };
-  };
-
-  // One screen pixel in drawing units: marks, strokes and text are sized in
-  // screen px times this, so they look the same at any zoom.
-  const px = 1 / viewport.scale;
-  const toStage = (p: Point): Point => ({ x: (p.x - viewport.x) * px, y: (p.y - viewport.y) * px });
-
-  const computeMetrics = (pts: Point[]) => {
-    const areaPx = polygonArea(pts);
-    const perimPx = polygonPerimeter(pts);
-    const areaSqm = parseFloat((pxToMeters(Math.sqrt(areaPx)) ** 2).toFixed(2));
-    const perimeterM = parseFloat(pxToMeters(perimPx).toFixed(2));
-    return { areaSqm, perimeterM };
-  };
-
   const finishPolygon = (pts: Point[]) => {
-    const metrics = computeMetrics(pts);
+    const metrics = roomMetrics(pts);
     setDrawRedoStack([]);
     setPoints(pts);
     setClosed(true);
@@ -621,9 +474,7 @@ const CeilingCanvas: React.FC<Props> = ({
 
   const handleStageMouseMove = (e: Konva.KonvaEventObject<MouseEvent>) => {
     if (tool === 'move' && lastMouse.current) {
-      const dx = e.evt.clientX - lastMouse.current.x;
-      const dy = e.evt.clientY - lastMouse.current.y;
-      setViewport(v => ({ ...v, x: v.x + dx, y: v.y + dy }));
+      view.panBy(e.evt.clientX - lastMouse.current.x, e.evt.clientY - lastMouse.current.y);
       lastMouse.current = { x: e.evt.clientX, y: e.evt.clientY };
       return;
     }
@@ -662,14 +513,7 @@ const CeilingCanvas: React.FC<Props> = ({
     const stage = stageRef.current;
     if (!stage) return;
     const rect = stage.container().getBoundingClientRect();
-    const mx = e.evt.clientX - rect.left;
-    const my = e.evt.clientY - rect.top;
-    const ratio = e.evt.deltaY < 0 ? 1.1 : 1 / 1.1;
-    setViewport(v => {
-      // at a zoom limit, anchor what the clamp actually applied
-      const scale = Math.min(MAX_ZOOM, Math.max(minZoomRef.current, v.scale * ratio)), r = scale / v.scale;
-      return { scale, x: mx - (mx - v.x) * r, y: my - (my - v.y) * r };
-    });
+    view.wheelZoom(e.evt.clientX - rect.left, e.evt.clientY - rect.top, e.evt.deltaY);
   };
 
   const handleTouchStart = (e: Konva.KonvaEventObject<TouchEvent>) => {
@@ -688,32 +532,14 @@ const CeilingCanvas: React.FC<Props> = ({
       stage?.find((n: Konva.Node) => n.isDragging()).forEach(n => n.stopDrag());
       isDraggingPoint.current = false;
       setDraggingPoint(null);
+      // fingers in canvas px; the drawing turns around its own centre
       const rect = stage?.container().getBoundingClientRect();
-      const mx = rect ? (touches[0].clientX + touches[1].clientX) / 2 - rect.left : 0;
-      const my = rect ? (touches[0].clientY + touches[1].clientY) / 2 - rect.top  : 0;
-      // Turn around the drawing's own centre (bbox of what's on screen) so it
-      // spins in place; with nothing drawn yet, fall back to the fingers.
-      let pivot: Point = { x: (mx - viewport.x) / viewport.scale, y: (my - viewport.y) / viewport.scale };
-      if (points.length > 0) {
-        const shown = points.map(p => {
-          const q = rotatePt(p, rotation.angle);
-          return { x: q.x + rotation.x, y: q.y + rotation.y };
-        });
-        const xs = shown.map(p => p.x), ys = shown.map(p => p.y);
-        pivot = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
-      }
-      const dist0 = Math.hypot(
-        touches[0].clientX - touches[1].clientX,
-        touches[0].clientY - touches[1].clientY,
+      const ox = rect?.left ?? 0, oy = rect?.top ?? 0;
+      view.beginPinch(
+        { x: touches[0].clientX - ox, y: touches[0].clientY - oy },
+        { x: touches[1].clientX - ox, y: touches[1].clientY - oy },
+        points,
       );
-      pinchRef.current = {
-        dist: dist0, mx, my,
-        dist0, mx0: mx, my0: my,
-        mode: 'pending',
-        lastAngle: Math.atan2(touches[1].clientY - touches[0].clientY, touches[1].clientX - touches[0].clientX) * 180 / Math.PI,
-        twist: 0, twistOffset: 0,
-        rot0: rotation, pivot,
-      };
       lastTouch.current = null;
       touchRawRef.current = null;
       setPlacingTouch(false);
@@ -781,56 +607,12 @@ const CeilingCanvas: React.FC<Props> = ({
     // the midpoint) + pans — whichever clears its threshold first wins ──
     if (touches.length === 2 && pinchRef.current) {
       e.evt.preventDefault();
-      const pinch = pinchRef.current;
-      const newDist = Math.hypot(
-        touches[0].clientX - touches[1].clientX,
-        touches[0].clientY - touches[1].clientY,
+      const rect = stageRef.current?.container().getBoundingClientRect();
+      const ox = rect?.left ?? 0, oy = rect?.top ?? 0;
+      view.updatePinch(
+        { x: touches[0].clientX - ox, y: touches[0].clientY - oy },
+        { x: touches[1].clientX - ox, y: touches[1].clientY - oy },
       );
-      const ratio = newDist / pinch.dist;
-
-      const stage = stageRef.current;
-      const rect = stage?.container().getBoundingClientRect();
-      const mx = rect ? (touches[0].clientX + touches[1].clientX) / 2 - rect.left : pinch.mx;
-      const my = rect ? (touches[0].clientY + touches[1].clientY) / 2 - rect.top  : pinch.my;
-
-      // Accumulate the twist frame by frame (so it can go past ±180°).
-      const angle = Math.atan2(touches[1].clientY - touches[0].clientY, touches[1].clientX - touches[0].clientX) * 180 / Math.PI;
-      const twist = pinch.twist + normDeg(angle - pinch.lastAngle);
-      let { mode, twistOffset } = pinch;
-      if (mode === 'pending') {
-        const spread = newDist / pinch.dist0;
-        if (Math.abs(twist) > ROTATE_START_DEG) {
-          mode = 'rotate';
-          // Measure from the dead zone's edge so the drawing doesn't jump.
-          twistOffset = Math.sign(twist) * ROTATE_START_DEG;
-        } else if (
-          spread > ZOOM_START_RATIO || spread < 1 / ZOOM_START_RATIO ||
-          Math.hypot(mx - pinch.mx0, my - pinch.my0) > PAN_START_PX
-        ) {
-          mode = 'zoom';
-        }
-      }
-
-      if (mode === 'rotate') {
-        const { rot0, pivot } = pinch;
-        let target = rot0.angle + twist - twistOffset;
-        const square = Math.round(target / 90) * 90;
-        if (Math.abs(target - square) < ROTATE_SNAP_DEG) target = square;
-        // Re-pivot: R(Δ)·(t0 − c) + c keeps the pivot (drawing centre) fixed.
-        const t = rotatePt({ x: rot0.x - pivot.x, y: rot0.y - pivot.y }, target - rot0.angle);
-        setRotation({ angle: normDeg(target), x: t.x + pivot.x, y: t.y + pivot.y });
-      } else if (mode === 'zoom' && pinch.mode === 'zoom') {
-        // Applied per frame from the previous one — skipped on the frame the
-        // mode locks in, so the movement spent deciding isn't applied as a jump.
-        const pdx = mx - pinch.mx;
-        const pdy = my - pinch.my;
-        setViewport(v => {
-          const scale = Math.min(MAX_ZOOM, Math.max(minZoomRef.current, v.scale * ratio)), r = scale / v.scale;
-          return { scale, x: mx - (mx - v.x) * r + pdx, y: my - (my - v.y) * r + pdy };
-        });
-      }
-
-      pinchRef.current = { ...pinch, dist: newDist, mx, my, mode, lastAngle: angle, twist, twistOffset };
       return;
     }
 
@@ -862,9 +644,7 @@ const CeilingCanvas: React.FC<Props> = ({
       touchRawRef.current = raw;
       setCursor(raw);
     } else if (tool === 'move' && lastTouch.current && touches.length === 1 && !isDraggingPoint.current) {
-      const ddx = touches[0].clientX - lastTouch.current.x;
-      const ddy = touches[0].clientY - lastTouch.current.y;
-      setViewport(v => ({ ...v, x: v.x + ddx, y: v.y + ddy }));
+      view.panBy(touches[0].clientX - lastTouch.current.x, touches[0].clientY - lastTouch.current.y);
       lastTouch.current = { x: touches[0].clientX, y: touches[0].clientY };
     }
   };
@@ -888,7 +668,7 @@ const CeilingCanvas: React.FC<Props> = ({
       touchRawRef.current = null;
       setCursor(null);
     }
-    pinchRef.current = null;
+    view.endPinch();
     lastTouch.current = null;
     isDraggingPoint.current = false;
     // small delay so the ghost mousedown that fires after touchend is still blocked
@@ -1043,7 +823,6 @@ const CeilingCanvas: React.FC<Props> = ({
     ? dist(cursor, points[0]) * viewport.scale < CLOSE_THRESHOLD
     : false;
 
-  const metrics = closed ? computeMetrics(points) : null;
 
   // Lighting path preview line
   const lastPathPt = inProgressLightingPath[inProgressLightingPath.length - 1];
@@ -1051,187 +830,28 @@ const CeilingCanvas: React.FC<Props> = ({
     ? [lastPathPt, cursor]
     : null;
 
-  // End cap of a niche end left free of a wall: a white bar across the line,
-  // as long as the line is wide
-  const capBar = (end: Point, toward: Point, width: number): number[] => {
-    const dx = toward.x - end.x, dy = toward.y - end.y;
-    const len = Math.hypot(dx, dy) || 1;
-    const nx = -dy / len * width / 2, ny = dx / len * width / 2;
-    return [end.x + nx, end.y + ny, end.x - nx, end.y - ny];
+  // How every draggable mark (corner, wall, light, niche) is grabbed and let go
+  const markDrag: MarkDrag = {
+    hold: e => { e.cancelBubble = true; isDraggingPoint.current = true; lastTouch.current = null; },
+    begin: e => {
+      if (pinchRef.current) { e.target.stopDrag(); return false; }
+      onVertexDragStart?.();
+      lastMouse.current = null; lastTouch.current = null; isDraggingPoint.current = true;
+      return true;
+    },
+    pinching: () => !!pinchRef.current,
+    end: () => { isDraggingPoint.current = false; onVertexDragEnd?.(); },
   };
-
-  // Ends of the selected wall niche, dragged along its walls. Each settles on
-  // a corner of its walls or the nearest 5 cm.
-  const nicheHandles = (el: RoomNicheWall, rail: Point[]) => {
-    const r = { ...room, points };
-    const handle = (which: 'start' | 'end', at: Point) => (
-      <Circle
-        key={which}
-        x={at.x} y={at.y} radius={10 * px}
-        fill="#fff" stroke={NICHE} strokeWidth={3 * px} hitStrokeWidth={16 * px}
-        draggable
-        onTouchStart={e => { e.cancelBubble = true; isDraggingPoint.current = true; lastTouch.current = null; }}
-        onDragStart={e => {
-          if (pinchRef.current) { e.target.stopDrag(); return; }
-          onVertexDragStart?.();
-          lastMouse.current = null; lastTouch.current = null; isDraggingPoint.current = true;
-        }}
-        onDragMove={e => {
-          if (pinchRef.current) return;
-          const { from, to, total } = nicheSpan(r, el);
-          const raw = chainCmAt(points, el.edges, e.target.position());
-          const snap = snapNicheEnd(r, el, raw, pxToCm(NICHE_SNAP_PX / viewport.scale), t('nc.snapCorner'));
-          const MIN = 10;
-          const cm = which === 'start' ? Math.min(snap.cm, to - MIN) : Math.max(snap.cm, from + MIN);
-          const next: RoomNicheWall = which === 'start'
-            ? { ...el, startCm: cm, endCm: total - to }
-            : { ...el, startCm: from, endCm: total - cm };
-          const { point, edge } = pointAlongChain(points, el.edges, cm);
-          const nr = inwardNormal(points, edge);
-          const half = cm2px(el.depthCm) / 2;
-          e.target.position({ x: point.x + nr.x * half, y: point.y + nr.y * half });
-          const gap = which === 'start' ? cm : total - cm;
-          const lift = 30 / viewport.scale;
-          setNicheDrag({ at: { x: point.x - nr.x * lift, y: point.y - nr.y * lift }, text: Math.round(gap) === 0 ? t('nc.snapCorner') : `${Math.round(gap)} ${t('re.cm')}` });
-          onChange({ selectedNiches: (room.selectedNiches ?? []).map(x => x.id === el.id ? next : x) });
-        }}
-        onDragEnd={() => { isDraggingPoint.current = false; setNicheDrag(null); onVertexDragEnd?.(); }}
-      />
-    );
-    return <>{handle('start', rail[0])}{handle('end', rail[rail.length - 1])}</>;
-  };
+  const handleProps = { room: { ...room, points }, px, drag: markDrag, onChange, onLabel: setNicheDrag };
   const cm2px = (cm: number) => cm / pxToCm(1);
 
-  // Contour of the selected niche inside the room: its points are dragged,
-  // the middle of a side bends it into an arc
-  const insideHandles = (el: RoomNicheInside) => {
-    const n = el.points.length;
-    const commit = (next: RoomNicheInside['points']) =>
-      onChange({ selectedNiches: (room.selectedNiches ?? []).map(x => x.id === el.id ? { ...el, points: next } : x) });
-    const drag = (key: string, at: Point, move: (p: Point) => RoomNicheInside['points'], small = false) => (
-      <Circle
-        key={key} x={at.x} y={at.y} radius={(small ? 7 : 10) * px}
-        fill={small ? NICHE : '#fff'} stroke={small ? '#fff' : NICHE} strokeWidth={(small ? 2 : 3) * px} hitStrokeWidth={16 * px}
-        draggable
-        onTouchStart={e => { e.cancelBubble = true; isDraggingPoint.current = true; lastTouch.current = null; }}
-        onDragStart={e => {
-          if (pinchRef.current) { e.target.stopDrag(); return; }
-          onVertexDragStart?.();
-          lastMouse.current = null; lastTouch.current = null; isDraggingPoint.current = true;
-        }}
-        onDragMove={e => {
-          if (pinchRef.current) return;
-          // held where it would go through a wall
-          const next = move(e.target.position());
-          if (insideFits({ ...room, points }, { ...el, points: next })) commit(next);
-        }}
-        onDragEnd={() => { isDraggingPoint.current = false; onVertexDragEnd?.(); }}
-      />
-    );
-    return <>
-      {el.points.map((p, i) => drag(`p${i}`, p, at => el.points.map((q, k) => k === i ? { ...q, x: at.x, y: at.y } : q)))}
-      {el.points.map((a, i) => {
-        const b = el.points[(i + 1) % n];
-        return drag(`m${i}`, arcHandlePoint(a, b, a.bulge), at => {
-          const bulge = bulgeFromThreePoints(a, b, at, MAX_WALL_BULGE);
-          // close to straight snaps straight
-          return el.points.map((q, k) => k === i ? { ...q, bulge: Math.abs(bulge) < 0.05 ? 0 : bulge } : q);
-        }, true);
-      })}
-    </>;
-  };
-
-  // Ends of the selected niche across the room, each dragged along its own
-  // wall — settling square across from the other end, a corner or 5 cm
-  const crossHandles = (el: RoomNicheCross, line: [Point, Point]) => {
-    const handle = (end: 'a' | 'b', at: Point) => (
-      <Circle
-        key={end}
-        x={at.x} y={at.y} radius={10 * px}
-        fill="#fff" stroke={NICHE} strokeWidth={3 * px} hitStrokeWidth={16 * px}
-        draggable
-        onTouchStart={e => { e.cancelBubble = true; isDraggingPoint.current = true; lastTouch.current = null; }}
-        onDragStart={e => {
-          if (pinchRef.current) { e.target.stopDrag(); return; }
-          onVertexDragStart?.();
-          lastMouse.current = null; lastTouch.current = null; isDraggingPoint.current = true;
-        }}
-        onDragMove={e => {
-          if (pinchRef.current) return;
-          const w = el[end], other = el[end === 'a' ? 'b' : 'a'];
-          const len = wallLengthCm(points, w.edge);
-          const snap = snapWallCm(len, chainCmAt(points, [w.edge], e.target.position()), pxToCm(NICHE_SNAP_PX / viewport.scale), squareCmOn(points, w.edge, other));
-          const wp = { edge: w.edge, cm: snap.cm };
-          const p = wallPointXY(points, wp);
-          e.target.position(p);
-          const nr = inwardNormal(points, w.edge), lift = 30 / viewport.scale;
-          setNicheDrag({
-            at: { x: p.x - nr.x * lift, y: p.y - nr.y * lift },
-            text: snap.square ? t('nc.square') : `${Math.round(Math.min(snap.cm, len - snap.cm))} ${t('re.cm')}`,
-          });
-          onChange({ selectedNiches: (room.selectedNiches ?? []).map(x => x.id === el.id ? { ...el, [end]: wp } : x) });
-        }}
-        onDragEnd={() => { isDraggingPoint.current = false; setNicheDrag(null); onVertexDragEnd?.(); }}
-      />
-    );
-    return <>{handle('a', line[0])}{handle('b', line[1])}</>;
-  };
-
-  // Size chain along the wall for the selected niche: the gap to
-  // each corner and its own length — the numbers the card edits
-  const sizeChain = (edges: number[], from: number, to: number): { at: Point; text: string; main: boolean }[] => {
-    const total = chainLengthCm(points, edges);
-    const out: { at: Point; text: string; main: boolean }[] = [];
-    const part = (a: number, b: number, main: boolean) => {
-      if (b - a < 0.5) return;
-      const { point, edge } = pointAlongChain(points, edges, (a + b) / 2);
-      const nr = inwardNormal(points, edge);
-      const off = 22 / viewport.scale;
-      out.push({ at: { x: point.x - nr.x * off, y: point.y - nr.y * off }, text: `${Math.round(b - a)}`, main });
-    };
-    part(0, from, false); part(from, to, true); part(to, total, false);
-    return out;
-  };
   // A niche inside the room moved by a finger shows where it is going
   const liveInside = (el: RoomNicheInside) => insideDrag?.id === el.id ? moveInside(el, insideDrag.dx, insideDrag.dy) : el;
-  // Its gaps to the two walls it's measured from: square from each wall to its nearest edge
-  const insideGaps = (raw: RoomNicheInside) => {
-    const el = liveInside(raw), r = { ...room, points };
-    const contour = insideContour(el);
-    return gapWalls(r, el).map(edge => {
-      const a = points[edge], nr = inwardNormal(points, edge);
-      const depth = (p: Point) => (p.x - a.x) * nr.x + (p.y - a.y) * nr.y;
-      const near = contour.reduce((b, p) => depth(p) < depth(b) ? p : b, contour[0]);
-      const d = depth(near), foot = { x: near.x - nr.x * d, y: near.y - nr.y * d };
-      return { edge, from: foot, to: near, mid: { x: (foot.x + near.x) / 2, y: (foot.y + near.y) / 2 }, cm: pxToCm(d) };
-    });
-  };
-  const sizePills = (() => {
-    if (!isClosed || nicheDrag) return [];
-    const r = { ...room, points };
-    const el = (room.selectedNiches ?? []).find(x => x.id === selectedNicheEl);
-    if (el?.kind === 'wall' && nicheShape(r, el)) {
-      const { from, to } = nicheSpan(r, el);
-      return sizeChain(el.edges, from, to);
-    }
-    if (el?.kind === 'inside') return insideGaps(el).map(g => {
-      // a short gap: its number sits on the wall, clear of the niche's handles
-      const text = `${Math.round(g.cm)}`;
-      const fits = dist(g.from, g.to) * viewport.scale > text.length * 7.5 + 28;
-      return { at: fits ? g.mid : g.from, text, main: false };
-    });
-    // across the room: each end's gaps to its wall's corners, and its length
-    const line = el?.kind === 'cross' ? crossLine(r, el) : null;
-    if (el?.kind === 'cross' && line) {
-      const mid = { x: (line[0].x + line[1].x) / 2, y: (line[0].y + line[1].y) / 2 };
-      return [
-        ...sizeChain([el.a.edge], el.a.cm, el.a.cm),
-        ...sizeChain([el.b.edge], el.b.cm, el.b.cm),
-        { at: mid, text: `${Math.round(pxToCm(dist(line[0], line[1])))}`, main: true },
-      ];
-    }
-    return [];
-  })();
+  // its gaps to the walls it's measured from, where it is going
+  const gapsOf = (raw: RoomNicheInside) => insideGaps({ ...room, points }, liveInside(raw));
+  const pickedNiche = (room.selectedNiches ?? []).find(x => x.id === selectedNicheEl);
+  const sizePills = !isClosed || nicheDrag ? [] : nicheSizePills(
+    { ...room, points }, pickedNiche?.kind === 'inside' ? liveInside(pickedNiche) : pickedNiche, viewport.scale);
 
   // Tracks a track spot can sit on, and the set-out of the selected point light
   const trackRuns = (room.lighting ?? []).flatMap(e => e.kind === 'path' && e.catalogItem.type === 'track' ? [e.points] : []);
@@ -1286,110 +906,19 @@ const CeilingCanvas: React.FC<Props> = ({
     }
     return lightWallGuides(points, at);
   })();
-  // Labels in screen space: set-out numbers of the selected light, and each light run's length
-  const lightPills: { at: Point; text: string; color: string; bold?: boolean; tone?: GapTone }[] = (() => {
-    if (showDiagonals || !isClosed) return [];
-    const out: { at: Point; text: string; color: string; bold?: boolean; tone?: GapTone }[] = lightGuides.map(g => ({
-      at: { x: (g.from.x + g.to.x) / 2, y: (g.from.y + g.to.y) / 2 }, text: `${Math.round(g.cm)}`, color: SEL, bold: true,
-      tone: g.centre ? 'snap' : 'active',
-    }));
-    for (const e of room.lighting ?? []) {
-      // a run's length only while it is picked — the «Свет» panel has the totals
-      if (e.kind !== 'path' || (e.id !== selectedLighting && e.catalogItemId !== selectedGroup)) continue;
-      const a = pathLabelAnchor(e.points);
-      if (!a) continue;
-      // beside the run, on the room's side — the other side is often the wall and its length
-      const off = 16 / viewport.scale;
-      const left = { x: a.at.x + a.dir.y * off, y: a.at.y - a.dir.x * off };
-      const right = { x: a.at.x - a.dir.y * off, y: a.at.y + a.dir.x * off };
-      out.push({
-        at: pointInPolygon(left, roomOutline) ? left : right,
-        text: `${e.lengthM.toFixed(1)} ${t('unit.m')}`,
-        color: e.catalogItem.type === 'line' ? '#fff' : lightColor(e.catalogItem.color),
-        bold: e.id === selectedLighting,
-      });
-    }
-    return out;
-  })();
+  // Labels: set-out numbers of the selected light, and each picked light run's length
+  const lightPills = showDiagonals || !isClosed ? [] : lightPillsOf(
+    lightGuides, room.lighting ?? [], { light: selectedLighting, group: selectedGroup }, roomOutline, viewport.scale,
+    { guide: SEL, unitM: t('unit.m') });
 
-  // Set-out chains: along two walls, just outside the room, a tick where each
-  // row of point lights meets the wall and the gap between ticks as a number,
-  // so they read wall → light → light → wall and add up to the wall. The
-  // light in hand — being placed, moved or picked — has its gaps lit:
-  // orange, or green when it keeps the step or stands midway.
-  type ScaleLine = { pts: Point[]; tone: GapTone | 'ext' | 'tick'; dash?: boolean; w: number };
-  const scaleView = (() => {
-    const none = { lines: [] as ScaleLine[], pills: [] as { at: Point; text: string; w: number; tone: GapTone }[], walls: [] as number[] };
-    const picked = scaleEls.find(e => e.id === selectedLighting);
-    if (!scaleFrame || showDiagonals || visualOn || !isClosed) return none;
-    const group = selectedGroup && !placingLighting && !lightDrag ? selectedGroup : null;
-    if (!(placingLighting || lightDrag || picked || group)) return none;
-    const f = scaleFrame;
-    // a picked group shows only its own numbers
-    const els = group ? scaleEls.filter(e => e.catalogItemId === group) : scaleEls;
-    if (group && !els.length) return none;
-    const lights = els.map(e => lightDrag?.id === e.id ? lightDrag.at : { x: e.x, y: e.y });
-    let active = -1;
-    if (lightDrag?.id === null) { lights.push(lightDrag.at); active = lights.length - 1; }
-    else if (lightDrag) active = els.findIndex(e => e.id === lightDrag.id);
-    else if (picked) active = els.indexOf(picked);
-    else if (placingLighting) {
-      // while placing, the last one put down keeps its numbers lit
-      const last = (room.lighting ?? []).at(-1);
-      active = last ? els.findIndex(e => e.id === last.id) : -1;
-    }
-    if (!lights.length) return none;
-    // the line clears the corner letters; a number clears the line
-    const OFF = 18, H = 18, n = points.length;
-    const lines: ScaleLine[] = [], pills: typeof none.pills = [], walls: number[] = [];
-    for (const chain of lightChains(f, lights)) {
-      const ss = chain.stops.map(st => worldToScreen(st.at));
-      const a = ss[0], b = ss[ss.length - 1];
-      const dl = Math.hypot(b.x - a.x, b.y - a.y) || 1, ux = (b.x - a.x) / dl, uy = (b.y - a.y) / dl;
-      // out of the room: away from the chain's other wall
-      const into = chain.wall === 'u' ? f.ev : f.eu;
-      const s0 = worldToScreen(f.o), si = worldToScreen({ x: f.o.x + into.x * 50, y: f.o.y + into.y * 50 });
-      const side = Math.sign((si.x - s0.x) * -uy + (si.y - s0.y) * ux) || 1;
-      const nx = uy * side, ny = -ux * side;
-      const off = (p: Point, d: number) => ({ x: p.x + nx * d, y: p.y + ny * d });
-      const lit = active < 0 ? -1 : chain.stops.findIndex(st => st.lights.includes(active));
-      const labels = fromCorner ? chainOrdinates(chain, active, scaleCentre?.[chain.wall]) : chainLabels(chain, active);
-      lines.push({ pts: [off(a, OFF), off(b, OFF)], tone: 'plain', w: 1 });
-      // lit: the gaps beside the light in hand, or the tape from the corner to it
-      for (const l of labels) {
-        if (l.tone !== 'plain') lines.push({ pts: [off(ss[fromCorner ? 0 : l.from], OFF), off(ss[l.to], OFF)], tone: l.tone, w: 2.2 });
-      }
-      chain.stops.forEach((st, i) => {
-        const p = ss[i];
-        const tone = i !== lit ? null : st.lights.length > 1 ? 'snap' : 'active';
-        // from the row's far light to the wall, through every light of the row
-        if (st.from) lines.push({ pts: [worldToScreen(st.from), p], tone: tone ?? 'ext', dash: true, w: tone ? 1.3 : 1 });
-        lines.push({ pts: [p, off(p, OFF + 5)], tone: tone ?? 'plain', w: 1 });
-        const c = off(p, OFF), tx = (ux + nx) * 3.5, ty = (uy + ny) * 3.5;
-        lines.push({ pts: [{ x: c.x - tx, y: c.y - ty }, { x: c.x + tx, y: c.y + ty }], tone: tone ?? 'tick', w: 1.6 });
-      });
-      // a number too wide for its gap (or running into the one before, read
-      // from the corner) steps out a tier, on a short leader
-      let prevTier = 0, prevEnd = -Infinity;
-      for (const l of labels) {
-        const p = ss[l.from], q = ss[l.to];
-        const w = l.text.length * 7 + 12;
-        const along = Math.abs(ux) * w + Math.abs(uy) * H, across = Math.abs(nx) * w + Math.abs(ny) * H;
-        const t = ((p.x + q.x) / 2 - a.x) * ux + ((p.y + q.y) / 2 - a.y) * uy;
-        const fits = fromCorner ? t - along / 2 >= prevEnd + 3 : along + 4 <= Math.hypot(q.x - p.x, q.y - p.y);
-        const tier = fits ? 0 : prevTier === 1 ? 2 : 1;
-        if (!tier) prevEnd = t + along / 2;
-        prevTier = tier;
-        const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
-        const d = OFF + 4 + across / 2 + tier * (across + 4);
-        if (tier) lines.push({ pts: [off(mid, OFF), off(mid, d - across / 2)], tone: 'plain', w: 1 });
-        pills.push({ at: off(mid, d), text: l.text, w, tone: l.tone });
-      }
-      // the chain adds up to the wall — its length label would sit under the chain
-      walls.push(chain.wall === 'u' ? f.corner : (f.corner - 1 + n) % n);
-    }
-    return { lines, pills, walls };
-  })();
+  // Set-out chains of point lights along two walls (lib/canvasMarks)
+  const scaleView = !scaleFrame || showDiagonals || visualOn || !isClosed
+    ? { lines: [], pills: [], walls: [] }
+    : setOutChains({
+      frame: scaleFrame, points, els: scaleEls,
+      pickedId: selectedLighting, groupId: selectedGroup, lastPlacedId: (room.lighting ?? []).at(-1)?.id,
+      placing: !!placingLighting, drag: lightDrag, fromCorner, centre: scaleCentre, toScreen: worldToScreen,
+    });
 
   // Screen point the selection is about — kept clear of the element card
   const selectionAnchor = (): Point | null => {
@@ -1662,10 +1191,8 @@ const CeilingCanvas: React.FC<Props> = ({
               onTap={e => pick(e, { kind: 'wall', index: w.i })}
               onTouchStart={() => { isDraggingPoint.current = true; lastTouch.current = null; }}
               onDragStart={e => {
-                if (pinchRef.current) { e.target.stopDrag(); return; }
-                onVertexDragStart?.();
+                if (!markDrag.begin(e)) return;
                 setCursor(null);
-                lastMouse.current = null; lastTouch.current = null; isDraggingPoint.current = true;
                 wallDragOrigin.current = getPointerPos(e);
               }}
               onDragMove={e => {
@@ -1678,12 +1205,11 @@ const CeilingCanvas: React.FC<Props> = ({
                 if (edgeWouldCrossRoom(points, w.i, bulge)) return;
                 const newPts = points.map((p, idx) => idx === w.i ? { ...p, bulge } : p);
                 setPoints(newPts);
-                const m = computeMetrics(newPts);
+                const m = roomMetrics(newPts);
                 onChange({ points: newPts, ...m });
               }}
               onDragEnd={e => {
-                isDraggingPoint.current = false;
-                onVertexDragEnd?.();
+                markDrag.end();
                 wallDragOrigin.current = null;
                 e.target.position({ x: 0, y: 0 }); // reset so the next drag's delta starts fresh
               }}
@@ -1758,8 +1284,8 @@ const CeilingCanvas: React.FC<Props> = ({
                   name="vertex"
                   listening={canDragVertex}
                   draggable={canDragVertex}
-                  onTouchStart={e => { e.cancelBubble = true; isDraggingPoint.current = true; lastTouch.current = null; }}
-                  onDragStart={e => { if (pinchRef.current) { e.target.stopDrag(); return; } onVertexDragStart?.(); setCursor(null); lastMouse.current = null; lastTouch.current = null; isDraggingPoint.current = true; setDraggingPoint(i); }}
+                  onTouchStart={markDrag.hold}
+                  onDragStart={e => { if (!markDrag.begin(e)) return; setCursor(null); setDraggingPoint(i); }}
                   onDragMove={e => {
                     if (pinchRef.current) return;
                     const newPts = [...points];
@@ -1769,13 +1295,13 @@ const CeilingCanvas: React.FC<Props> = ({
                     // while still mid-draw, keep the update local so this
                     // doesn't trip the "already closed" check elsewhere.
                     if (closed) {
-                      const m = computeMetrics(newPts);
+                      const m = roomMetrics(newPts);
                       onChange({ points: newPts, ...m });
                     } else {
                       onChange({ points: newPts });
                     }
                   }}
-                  onDragEnd={() => { isDraggingPoint.current = false; setDraggingPoint(null); onVertexDragEnd?.(); }}
+                  onDragEnd={() => { setDraggingPoint(null); markDrag.end(); }}
                   onClick={e => { if (closed) pick(e, { kind: 'corner', index: i }); }}
                   onTap={e => { if (closed) pick(e, { kind: 'corner', index: i }); }}
                 />
@@ -1845,11 +1371,9 @@ const CeilingCanvas: React.FC<Props> = ({
                   name="light"
                   listening={canMove}
                   draggable={canMove}
-                  onTouchStart={e => { e.cancelBubble = true; isDraggingPoint.current = true; lastTouch.current = null; }}
+                  onTouchStart={markDrag.hold}
                   onDragStart={e => {
-                    if (pinchRef.current) { e.target.stopDrag(); return; }
-                    onVertexDragStart?.();
-                    lastMouse.current = null; lastTouch.current = null; isDraggingPoint.current = true;
+                    if (!markDrag.begin(e)) return;
                     setLightDrag({ id: placed.id, at: { x: placed.x, y: placed.y }, u: null, v: null });
                   }}
                   onDragMove={e => {
@@ -1996,7 +1520,7 @@ const CeilingCanvas: React.FC<Props> = ({
                   {edgeLine(cb.edges[0])}
                   {edgeLine(cb.edges[1])}
                   {rail(cb.line)}
-                  {isSel && listen && crossHandles(el, cb.line)}
+                  {isSel && listen && <CrossNicheHandles {...handleProps} el={el} line={cb.line} />}
                 </React.Fragment>
               );
             }
@@ -2007,17 +1531,13 @@ const CeilingCanvas: React.FC<Props> = ({
               const contour = insideContour(el);
               const pattern = nicheHatch();
               const off = insideDrag?.id === el.id ? insideDrag : { dx: 0, dy: 0 };
-              const gaps = isSel && listen ? insideGaps(el) : [];
+              const gaps = isSel && listen ? gapsOf(el) : [];
               return (
                 <React.Fragment key={el.id}>
                   <Group
                     x={off.dx} y={off.dy} draggable={isSel && listen}
-                    onTouchStart={e => { if (isSel) { e.cancelBubble = true; isDraggingPoint.current = true; lastTouch.current = null; } }}
-                    onDragStart={e => {
-                      if (pinchRef.current) { e.target.stopDrag(); return; }
-                      onVertexDragStart?.();
-                      lastMouse.current = null; lastTouch.current = null; isDraggingPoint.current = true;
-                    }}
+                    onTouchStart={e => { if (isSel) markDrag.hold(e); }}
+                    onDragStart={markDrag.begin}
                     onDragMove={e => { if (!pinchRef.current) setInsideDrag({ id: el.id, dx: e.target.x(), dy: e.target.y() }); }}
                     onDragEnd={e => {
                       isDraggingPoint.current = false;
@@ -2040,7 +1560,7 @@ const CeilingCanvas: React.FC<Props> = ({
                     {edgeLine(contour)}
                     {rail(contour)}
                   </Group>
-                  {isSel && listen && el.shape === 'points' && insideHandles(el)}
+                  {isSel && listen && el.shape === 'points' && <InsideNicheHandles {...handleProps} el={el} />}
                   {gaps.map(g => (
                     <Line key={g.edge} points={flat([g.from, g.to])} stroke="#80deea" strokeWidth={1.5 * px} dash={[5 * px, 4 * px]} listening={false} />
                   ))}
@@ -2080,7 +1600,7 @@ const CeilingCanvas: React.FC<Props> = ({
                 {rail(shape.rail)}
                 {shape.freeStart && cap(shape.wall[0], shape.inner[0], 's')}
                 {shape.freeEnd && cap(shape.wall[last], shape.inner[shape.inner.length - 1], 'e')}
-                {isSel && listen && nicheHandles(el, shape.rail)}
+                {isSel && listen && <WallNicheHandles {...handleProps} el={el} rail={shape.rail} />}
               </React.Fragment>
             );
           })}
@@ -2237,7 +1757,7 @@ const CeilingCanvas: React.FC<Props> = ({
             <div style={{ textAlign: 'center', marginBottom: 16 }}>
               <div style={{ fontSize: 30, marginBottom: 8 }}>📐</div>
               <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12, marginTop: 3 }}>
-                Выберите способ построения помещения
+                {t('cc.startPick')}
               </div>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -2245,24 +1765,24 @@ const CeilingCanvas: React.FC<Props> = ({
                 <StartOption
                   icon={shapesOutline}
                   color="#8E24AA"
-                  title="Форма и размеры"
-                  subtitle="Г, П, трапеция… или стена за стеной"
+                  title={t('cc.startShape')}
+                  subtitle={t('cc.startShapeSub')}
                   onClick={onOpenManualMeasure}
                 />
               )}
               <StartOption
                 icon={createOutline}
                 color="#1E88E5"
-                title="Начертить самому"
-                subtitle="Ставьте точки на холсте вручную"
+                title={t('cc.startDraw')}
+                subtitle={t('cc.startDrawSub')}
                 onClick={() => setManualStarted(true)}
               />
               {onOpenBluetooth && (
                 <StartOption
                   icon={bluetoothOutline}
                   color="#2E7D32"
-                  title="Через дальномер"
-                  subtitle="Обмерить стены лазерным дальномером"
+                  title={t('cc.startLaser')}
+                  subtitle={t('cc.startLaserSub')}
                   onClick={onOpenBluetooth}
                 />
               )}

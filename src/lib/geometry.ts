@@ -244,6 +244,45 @@ export function polygonArea(pts: Point[]): number {
   return Math.abs(area) / 2;
 }
 
+/** Shoelace area with its sign: positive when the outline runs clockwise on screen (y down) */
+export function signedArea(pts: { x: number; y: number }[]): number {
+  let s = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    s += a.x * b.y - b.x * a.y;
+  }
+  return s / 2;
+}
+
+/**
+ * A closed outline with no wall crossing, touching or running back over another one.
+ * Tolerances (1 unit) suit outlines in cm.
+ */
+export function isSimpleRing(pts: { x: number; y: number }[]): boolean {
+  type P = { x: number; y: number };
+  const n = pts.length;
+  const cross = (o: P, a: P, b: P) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const onSeg = (p: P, a: P, b: P) =>
+    Math.min(a.x, b.x) - 0.5 <= p.x && p.x <= Math.max(a.x, b.x) + 0.5 && Math.min(a.y, b.y) - 0.5 <= p.y && p.y <= Math.max(a.y, b.y) + 0.5;
+  const hits = (a: P, b: P, c: P, d: P) => {
+    const d1 = cross(c, d, a), d2 = cross(c, d, b), d3 = cross(a, b, c), d4 = cross(a, b, d);
+    if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true;
+    return (Math.abs(d1) < 1 && onSeg(a, c, d)) || (Math.abs(d2) < 1 && onSeg(b, c, d))
+      || (Math.abs(d3) < 1 && onSeg(c, a, b)) || (Math.abs(d4) < 1 && onSeg(d, a, b));
+  };
+  for (let i = 0; i < n; i++) {
+    const a = pts[i], b = pts[(i + 1) % n];
+    // the next wall must not fold back onto this one
+    const c = pts[(i + 2) % n];
+    if (Math.abs(cross(a, b, c)) < 1 && (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y) < 0) return false;
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue; // first and last walls meet at the start
+      if (hits(a, b, pts[j], pts[(j + 1) % n])) return false;
+    }
+  }
+  return true;
+}
+
 /** Polygon perimeter in canvas px (arc-aware via per-point bulge) */
 export function polygonPerimeter(pts: Point[]): number {
   let perim = 0;
@@ -346,10 +385,6 @@ export function edgeLengthCm(pts: Point[], edgeIndex: number): number {
   return pxToCm(edgeLen(a, b, a.bulge));
 }
 
-/** Format meters nicely */
-export function fmtM(m: number): string {
-  return m.toFixed(2) + ' м';
-}
 
 /** Format centimeters nicely */
 export function fmtCm(cm: number): string {

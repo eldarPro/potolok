@@ -93,6 +93,16 @@ export function saveProjectPricing(project: Project, pricing: ProjectPricing): P
   return updated;
 }
 
+/** The project with this room put in: replaces the room with the same id, else adds it at the end */
+export function withRoom(project: Project, room: Room): Project {
+  const has = project.rooms.some(r => r.id === room.id);
+  return {
+    ...project,
+    rooms: has ? project.rooms.map(r => r.id === room.id ? room : r) : [...project.rooms, room],
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 export function deleteProject(id: string): void {
   saveProjects(loadProjects().filter(p => p.id !== id));
 }

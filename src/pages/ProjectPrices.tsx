@@ -10,7 +10,8 @@ import { getProject, saveProjectPricing } from '../lib/storage';
 import { uuid } from '../lib/uuid';
 import { EstimateAdjustment, Project, ProjectPricing } from '../types';
 import { EstimateItem, ItemPrices, changedFor, projectEstimate, projectItems, resetSideAll, roomsUsing, withPrices } from '../lib/pricing';
-import { KIND_CATALOG_KEY, fmtRub, itemTitle, unitLabel } from '../lib/estimateFormat';
+import { KIND_CATALOG_KEY, itemTitle, unitLabel } from '../lib/estimateFormat';
+import { fmtRub, parseDecimal } from '../lib/format';
 import PriceEditSheet from '../components/PriceEditSheet';
 import { useT } from '../lib/i18n';
 import { useConfirm, usePrompt } from '../components/Dialogs';
@@ -53,12 +54,12 @@ const ProjectPrices: React.FC = () => {
 
   const saveDiscount = (raw: string) => {
     setDiscountDraft(raw);
-    const v = parseFloat(raw.replace(',', '.'));
+    const v = parseDecimal(raw);
     save({ ...pricing, discountPct: Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 0 });
   };
 
   const saveLine = (key: LinesKey, line: EstimateAdjustment | null, title: string, amountRaw: string) => {
-    const amount = parseFloat(amountRaw.replace(',', '.').replace('−', '-'));
+    const amount = parseDecimal(amountRaw.replace('−', '-'));
     if (!title.trim() || !Number.isFinite(amount)) return;
     const next = { id: line?.id ?? uuid(), title: title.trim(), amount };
     const lines = line ? pricing[key].map(l => l.id === line.id ? next : l) : [...pricing[key], next];

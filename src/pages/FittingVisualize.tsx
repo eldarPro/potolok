@@ -7,7 +7,7 @@ import {
 } from '@ionic/react';
 import { chevronBackOutline, addOutline, addCircleOutline, folderOpenOutline } from 'ionicons/icons';
 import { useLocation, useParams } from 'react-router-dom';
-import { getFitting, upsertFitting, deleteFitting, loadProjects, upsertProject, createRoom } from '../lib/storage';
+import { getFitting, upsertFitting, deleteFitting, loadProjects, upsertProject, createRoom, withRoom } from '../lib/storage';
 import { Fitting, Project, Room, RoomVisualization } from '../types';
 import VisualizeWorkspace from '../components/VisualizeWorkspace';
 import { useT } from '../lib/i18n';
@@ -53,13 +53,9 @@ const FittingVisualize: React.FC = () => {
   };
 
   /** The fitting moves into the room (it is not copied — photos are large), then the room opens. */
-  const moveTo = (project: Project, room: Room, isNewRoom: boolean) => {
+  const moveTo = (project: Project, room: Room) => {
     const filled: Room = { ...room, visualization: fitting.visualization };
-    const updated: Project = {
-      ...project,
-      rooms: isNewRoom ? [...project.rooms, filled] : project.rooms.map(r => r.id === room.id ? filled : r),
-      updatedAt: new Date().toISOString(),
-    };
+    const updated = withRoom(project, filled);
     try {
       upsertProject(updated);
     } catch {
@@ -75,7 +71,7 @@ const FittingVisualize: React.FC = () => {
   // a new project comes from the same client sheet as on the Projects tab: the phone is required
   const saveToNewProject = (project: Project) => {
     setClientOpen(false);
-    moveTo(project, createRoom(roomName.trim() || t('fit.defaultRoom')), true);
+    moveTo(project, createRoom(roomName.trim() || t('fit.defaultRoom')));
   };
 
   // the client already has a project: put the fitting into one of its rooms instead of a duplicate
@@ -173,14 +169,14 @@ const FittingVisualize: React.FC = () => {
           ) : (
             <IonList>
               {pickedProject.rooms.map(r => (
-                <IonItem key={r.id} button detail onClick={() => moveTo(pickedProject, r, false)}>
+                <IonItem key={r.id} button detail onClick={() => moveTo(pickedProject, r)}>
                   <IonLabel>
                     <h2>{r.name}</h2>
                     {r.visualization && <p className="fitting-picker__warn">{t('fit.replaces')}</p>}
                   </IonLabel>
                 </IonItem>
               ))}
-              <IonItem button onClick={() => moveTo(pickedProject, createRoom(roomName.trim() || t('fit.defaultRoom')), true)}>
+              <IonItem button onClick={() => moveTo(pickedProject, createRoom(roomName.trim() || t('fit.defaultRoom')))}>
                 <IonIcon slot="start" icon={addOutline} color="primary" />
                 <IonLabel color="primary">{t('pd.newRoom')}</IonLabel>
               </IonItem>

@@ -4,6 +4,7 @@ import {
 } from './geometry';
 import { roomDiagonals } from './diagonals';
 import { notifyChanged } from './dataEvents';
+import { decimalComma } from './format';
 
 // The workshop cuts PVC film smaller than the room: heated on the job it
 // stretches onto the profile and pulls tight as it cools. The workshop gets
@@ -60,7 +61,7 @@ export const sameShrink = (a: Shrink, b: Shrink) => {
 export const shrinkCm = (cm: number, pct: number) => Math.round(cm * (1 - pct / 100));
 
 /** Shown with a comma, as the masters write it: 7 → "7", 7.5 → "7,5" */
-export const fmtPct = (pct: number) => String(pct).replace('.', ',');
+export const fmtPct = (pct: number) => decimalComma(pct);
 
 export interface ShrunkWall {
   /** corner letters, e.g. "AB" */

@@ -30,6 +30,7 @@ import { nicheLight, nicheStripLine, setNicheLight, setNicheLightLength, default
 import { useT } from '../lib/i18n';
 import { LightIcon } from './LightMarks';
 import { wallArcIcon, wallLineIcon } from '../lib/icons';
+import { fmtRub, parseDecimal } from '../lib/format';
 import './ElementCard.css';
 
 interface Props {
@@ -48,7 +49,6 @@ interface Props {
   onHeight: (px: number) => void;
 }
 
-const rub = (n: number) => `${Math.round(n).toLocaleString('ru')} ₽`;
 const NICHE_COLOR = '#00ACC1';
 // A sharper corner sends the point far off along a near-flat arc
 const MIN_ANGLE = 30;
@@ -229,7 +229,7 @@ const ElementCard: React.FC<Props> = props => {
       sub: `${wallM.toFixed(2)} ${t('unit.m')}`,
       options: props.profiles.map(p => ({
         id: p.id, title: p.title, mark: swatch(p.color),
-        price: `${priceOf(p)} ₽/${t('unit.m')}`, total: `≈ ${rub(priceOf(p) * wallM)}`,
+        price: `${priceOf(p)} ₽/${t('unit.m')}`, total: `≈ ${fmtRub(priceOf(p) * wallM)}`,
       })),
       selectedId: seg?.profileId ?? null,
       noneLabel: t('mat.noProfileBtn'),
@@ -349,7 +349,7 @@ const ElementCard: React.FC<Props> = props => {
       sub: isPath ? `${qty.toFixed(2)} ${t('unit.m')}` : undefined,
       options: same.map(l => ({
         id: l.id, title: l.title, mark: lightMark(l),
-        price: `${priceOf(l)} ₽/${unit}`, total: isPath ? `≈ ${rub(priceOf(l) * qty)}` : undefined,
+        price: `${priceOf(l)} ₽/${unit}`, total: isPath ? `≈ ${fmtRub(priceOf(l) * qty)}` : undefined,
       })),
       selectedId: el.catalogItemId,
       onPick: id => { const l = same.find(x => x.id === id); if (l) replace(l); },
@@ -360,7 +360,7 @@ const ElementCard: React.FC<Props> = props => {
       {same.length > 1 && selectRow(t('ec.type'), lightMark(item), item.title, `${priceOf(item)} ₽/${unit}`)}
       <div className="ecard__price">
         <span>{isPath ? `${qty.toFixed(2)} ${t('unit.m')} × ${priceOf(item)} ₽` : `1 ${t('mc.pcs')} × ${priceOf(item)} ₽`}</span>
-        <b>{rub(priceOf(item) * qty)}</b>
+        <b>{fmtRub(priceOf(item) * qty)}</b>
       </div>
       {!isPath && <>
         {(() => {
@@ -436,7 +436,7 @@ const ElementCard: React.FC<Props> = props => {
       sub: `${(light?.lengthM ?? lengthM).toFixed(2)} ${t('unit.m')}`,
       options: strips.map(l => ({
         id: l.id, title: l.title, mark: stripMark(l),
-        price: `${priceOf(l)} ₽/${t('unit.m')}`, total: `≈ ${rub(priceOf(l) * (light?.lengthM ?? lengthM))}`,
+        price: `${priceOf(l)} ₽/${t('unit.m')}`, total: `≈ ${fmtRub(priceOf(l) * (light?.lengthM ?? lengthM))}`,
       })),
       selectedId: light?.catalogItemId ?? null,
       noneLabel: t('nc.noLight'),
@@ -463,7 +463,7 @@ const ElementCard: React.FC<Props> = props => {
       sub: `${lengthM.toFixed(2)} ${t('unit.m')}`,
       options: same.map(x => ({
         id: x.id, title: x.title, mark: lineMark(NICHE_COLOR),
-        price: `${priceOf(x)} ₽/${t('unit.m')}`, total: `≈ ${rub(priceOf(x) * lengthM)}`,
+        price: `${priceOf(x)} ₽/${t('unit.m')}`, total: `≈ ${fmtRub(priceOf(x) * lengthM)}`,
       })),
       selectedId: el.nicheId,
       onPick: id => {
@@ -628,14 +628,14 @@ const ElementCard: React.FC<Props> = props => {
       </>}
       {light ? (
         <div className="ecard__price ecard__price--lines">
-          <div><span>{t('nc.nichePart')} · {cost.parts.map(partText).join(' + ')}</span><span>{rub(cost.total)}</span></div>
-          <div><span>{light.catalogItem.title} · {light.lengthM.toFixed(2)} {t('unit.m')} × {priceOf(light.catalogItem)} ₽</span><span>{rub(lightCost)}</span></div>
-          <div className="ecard__price-sum"><span>{t('nc.total')}</span><b>{rub(cost.total + lightCost)}</b></div>
+          <div><span>{t('nc.nichePart')} · {cost.parts.map(partText).join(' + ')}</span><span>{fmtRub(cost.total)}</span></div>
+          <div><span>{light.catalogItem.title} · {light.lengthM.toFixed(2)} {t('unit.m')} × {priceOf(light.catalogItem)} ₽</span><span>{fmtRub(lightCost)}</span></div>
+          <div className="ecard__price-sum"><span>{t('nc.total')}</span><b>{fmtRub(cost.total + lightCost)}</b></div>
         </div>
       ) : (
         <div className="ecard__price">
           <span>{cost.parts.map(partText).join(' + ')}</span>
-          <b>{rub(cost.total)}</b>
+          <b>{fmtRub(cost.total)}</b>
         </div>
       )}
       {actions([
@@ -658,27 +658,27 @@ const ElementCard: React.FC<Props> = props => {
     const fabric = room.fabric;
     pick = {
       title: t('ec.fabric'),
-      sub: `${room.areaSqm.toFixed(2)} м²`,
+      sub: `${room.areaSqm.toFixed(2)} ${t('unit.sqm')}`,
       options: props.fabrics.map(f => ({
         id: f.id, title: f.title, mark: swatch(f.color),
-        price: `${priceOf(f)} ₽/м²`, total: `≈ ${rub(priceOf(f) * room.areaSqm)}`,
+        price: `${priceOf(f)} ₽/${t('unit.sqm')}`, total: `≈ ${fmtRub(priceOf(f) * room.areaSqm)}`,
       })),
       selectedId: room.fabricId,
       onPick: id => { const f = props.fabrics.find(x => x.id === id); if (f) onChange({ fabricId: f.id, fabric: { ...f } }); },
     };
     body = <>
       {head(layersOutline, '#4C9AFF', fabric ? fabric.title : t('mat.tabFabric'),
-        `${room.areaSqm.toFixed(2)} м² · ${room.perimeterM.toFixed(2)} ${t('unit.m')} · ${t('re.corners')}: ${countRealCorners(pts)}`)}
+        `${room.areaSqm.toFixed(2)} ${t('unit.sqm')} · ${room.perimeterM.toFixed(2)} ${t('unit.m')} · ${t('re.corners')}: ${countRealCorners(pts)}`)}
       {props.fabrics.length > 0 && selectRow(
         t('ec.fabric'),
         fabric ? swatch(fabric.color) : null,
         fabric ? fabric.title : t('rs.notSelected'),
-        fabric ? `${priceOf(fabric)} ₽/м²` : '',
+        fabric ? `${priceOf(fabric)} ₽/${t('unit.sqm')}` : '',
       )}
       {fabric && (
         <div className="ecard__price">
-          <span>{room.areaSqm.toFixed(2)} м² × {priceOf(fabric)} ₽</span>
-          <b>{rub(priceOf(fabric) * room.areaSqm)}</b>
+          <span>{room.areaSqm.toFixed(2)} {t('unit.sqm')} × {priceOf(fabric)} ₽</span>
+          <b>{fmtRub(priceOf(fabric) * room.areaSqm)}</b>
         </div>
       )}
     </>;
@@ -707,7 +707,7 @@ const NumField: React.FC<{
   const shown = Math.round(value);
   const commit = () => {
     if (draft == null) return;
-    const v = parseFloat(draft.replace(',', '.'));
+    const v = parseDecimal(draft);
     setDraft(null);
     if (Number.isFinite(v) && v >= 0 && Math.round(v) !== shown) onCommit(v);
   };
