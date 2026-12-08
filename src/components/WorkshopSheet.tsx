@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { IonIcon, IonModal, IonSpinner, useIonToast } from '@ionic/react';
-import { bulbOutline, checkmarkOutline, chevronDown, constructOutline, shareOutline } from 'ionicons/icons';
+import { bulbOutline, checkmarkOutline, chevronDown, constructOutline, reorderThreeOutline, shareOutline } from 'ionicons/icons';
 import { Project, Room, Shrink } from '../types';
 import { loadMasterProfile } from '../lib/storage';
 import {
@@ -9,6 +9,7 @@ import {
 } from '../lib/shrink';
 import { buildWorkshopPdf } from '../lib/workshopPdf';
 import { fmtItemQty, workshopItems } from '../lib/workshopItems';
+import { objectTotals } from '../lib/pricing';
 import { sharePdf } from '../lib/sharePdf';
 import { useT } from '../lib/i18n';
 import RoomThumb from './RoomThumb';
@@ -218,6 +219,7 @@ const WorkshopSheet: React.FC<Props> = ({ project, target, onClose, onChange }) 
 
   const rooms = drawn.filter(r => picked.has(r.id));
   const extras = useMemo(() => workshopItems(rooms), [project, picked]);
+  const all = objectTotals(rooms);
   const saveNote = (p: Project = project): Project => {
     const text = note.trim();
     if (text === (p.workshopNote ?? '')) return p;
@@ -297,6 +299,12 @@ const WorkshopSheet: React.FC<Props> = ({ project, target, onClose, onChange }) 
             );
           })}
         </div>
+        {rooms.length > 1 && (
+          <div className="ws-sum">
+            <span>{t('sum.object')}</span>
+            <b>{t('sum.objectDims', { area: all.areaSqm.toFixed(2), per: all.perimeterM.toFixed(2) })}</b>
+          </div>
+        )}
 
         {extras.length > 0 && (
           <>
@@ -306,7 +314,7 @@ const WorkshopSheet: React.FC<Props> = ({ project, target, onClose, onChange }) 
                 const where = rooms.filter((_, i) => it.perRoom[i] > 0).map(r => r.name).join(', ');
                 return (
                   <div key={it.key} className="ws-extra">
-                    <IonIcon icon={it.key.startsWith('l:') ? bulbOutline : constructOutline} />
+                    <IonIcon icon={it.key.startsWith('l:') ? bulbOutline : it.key.startsWith('p:') ? reorderThreeOutline : constructOutline} />
                     <span><b>{it.title}</b><small>{where}</small></span>
                     <em>{fmtItemQty(it.total, it.unit, t)}</em>
                   </div>

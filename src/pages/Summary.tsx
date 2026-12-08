@@ -10,7 +10,7 @@ import { useLocation, useParams } from 'react-router-dom';
 import { getProject, loadMasterProfile, saveProjectPricing } from '../lib/storage';
 import { Project } from '../types';
 import {
-  EstimateItem, EstimateSide, ItemPrices, changedFor, lineTotal, projectEstimate, roomCorners, roomsUsing, withPrices,
+  EstimateItem, EstimateSide, ItemPrices, changedFor, lineTotal, objectTotals, projectEstimate, roomCorners, roomsUsing, withPrices,
 } from '../lib/pricing';
 import { fmtRub, itemTitle, lineCalc, sectionedItems } from '../lib/estimateFormat';
 import { buildEstimatePdf, loadPdfFonts } from '../lib/estimatePdf';
@@ -65,6 +65,14 @@ const Summary: React.FC = () => {
   const { pricing } = est;
   const worker = side === 'worker';
   const totalSqm = est.rooms.reduce((s, r) => s + r.room.areaSqm, 0);
+  const all = objectTotals(est.rooms.map(r => r.room));
+  // the whole object: area and perimeter summed, on both sides of the estimate
+  const objectRow = all.rooms > 1 && (
+    <div className="summary-sums__row summary-sums__row--object">
+      <span>{t('sum.object')}</span>
+      <span>{t('sum.objectDims', { area: all.areaSqm.toFixed(2), per: all.perimeterM.toFixed(2) })}</span>
+    </div>
+  );
   const advance = advanceOf(project);
   const left = remainingAfter(est.clientTotal, advance);
   const total = worker ? est.workerTotal : advance ? left : est.clientTotal;
@@ -238,6 +246,7 @@ const Summary: React.FC = () => {
           {/* ── The sums: rooms, discount (rooms only), extra, advance ── */}
           {!worker ? (
             <div className="card summary-sums">
+              {objectRow}
               {(est.discount > 0 || lines.length > 0) && (
                 <>
                   <div className="summary-sums__row"><span>{t('sum.rooms')}</span><span>{fmtRub(est.clientSubtotal)}</span></div>
@@ -275,6 +284,7 @@ const Summary: React.FC = () => {
             </div>
           ) : (
             <div className="card summary-sums">
+              {objectRow}
               {lines.length > 0 && (
                 <>
                   <div className="summary-sums__row"><span>{t('sum.rooms')}</span><span>{fmtRub(est.workerSubtotal)}</span></div>

@@ -233,6 +233,23 @@ export const projectItems = (est: ProjectEstimate): EstimateItem[] => {
   return out.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
 };
 
+/** The whole object at a glance: area and perimeter summed over the given rooms */
+export interface ObjectTotals {
+  rooms: number;
+  areaSqm: number;
+  perimeterM: number;
+}
+
+export const objectTotals = (rooms: Pick<Room, 'areaSqm' | 'perimeterM'>[]): ObjectTotals => {
+  const drawn = rooms.filter(r => r.areaSqm > 0);
+  const round2 = (v: number) => Math.round(v * 100) / 100;
+  return {
+    rooms: drawn.length,
+    areaSqm: round2(drawn.reduce((s, r) => s + r.areaSqm, 0)),
+    perimeterM: round2(drawn.reduce((s, r) => s + r.perimeterM, 0)),
+  };
+};
+
 /** Rooms of the project that use a given item */
 export const roomsUsing = (est: ProjectEstimate, itemId: string) =>
   est.rooms.filter(r => r.items.some(i => i.itemId === itemId)).length;

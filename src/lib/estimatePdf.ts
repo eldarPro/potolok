@@ -3,7 +3,7 @@ import { accessLine } from './clientContact';
 import { MasterProfile, Project } from '../types';
 import { letterhead } from './letterhead';
 import { advanceOf, fmtAdvanceDate, remainingAfter } from './advance';
-import { EstimateSide, ProjectEstimate, lineTotal, roomCorners } from './pricing';
+import { EstimateSide, ProjectEstimate, lineTotal, objectTotals, roomCorners } from './pricing';
 import { fmtRub, itemTitle, lineCalc, sectionedItems } from './estimateFormat';
 import regularUrl from '../assets/fonts/NotoSans-Regular.ttf?url';
 import boldUrl from '../assets/fonts/NotoSans-Bold.ttf?url';
@@ -151,6 +151,16 @@ export async function buildEstimatePdf(project: Project, est: ProjectEstimate, s
   }
 
   rule(); y += 7;
+  // the whole object: area and perimeter summed over the rooms
+  const all = objectTotals(est.rooms.map(r => r.room));
+  if (all.rooms > 1) {
+    ensure(8);
+    font(10.5, false, DARK);
+    doc.text(t('sum.object'), MARGIN, y);
+    font(10.5, true, DARK);
+    right(t('sum.objectDims', { area: all.areaSqm.toFixed(2), per: all.perimeterM.toFixed(2) }), y);
+    y += 8;
+  }
   if (side === 'client') {
     const p = est.pricing;
     if (est.discount > 0 || lines.length > 0) {
@@ -168,9 +178,11 @@ export async function buildEstimatePdf(project: Project, est: ProjectEstimate, s
     } else {
       row(t('sum.totalLabel'), fmtRub(est.clientTotal), 15, true);
     }
-    font(10, false, GREY);
-    const sqm = est.rooms.reduce((s, r) => s + r.room.areaSqm, 0);
-    doc.text(`(${sqm.toFixed(2)} м² ${t('pdf.totalArea')})`, MARGIN, y);
+    // one room: its area under the total (more rooms have the object line above)
+    if (all.rooms <= 1) {
+      font(10, false, GREY);
+      doc.text(`(${all.areaSqm.toFixed(2)} м² ${t('pdf.totalArea')})`, MARGIN, y);
+    }
   } else {
     if (lines.length > 0) {
       row(t('sum.rooms'), fmtRub(est.workerSubtotal));

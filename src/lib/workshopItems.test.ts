@@ -41,6 +41,14 @@ describe('workshopItems', () => {
     expect(workshopItems([r])).toEqual([{ key: 'l:led', title: 'Светодиодная лента', unit: 'm', perRoom: [3.3], total: 3.3 }]);
   });
 
+  it('sums wall profile per profile in metres', () => {
+    const prof = { id: 'pr', title: 'Багет ПВХ', price: 0, priceCorner: 0, priceInstall: 0, priceInstallCorner: 0, isDefault: false, color: '', description: '' };
+    const seg = (edgeIndex: number, lengthM: number) => ({ edgeIndex, profileId: 'pr', profile: prof, lengthM });
+    const a = room('Зал', { profileSegments: [seg(0, 4), seg(1, 3.25)] });
+    const b = room('Кухня', { profileSegments: [seg(0, 2.5)] });
+    expect(workshopItems([a, b])).toEqual([{ key: 'p:pr', title: 'Багет ПВХ', unit: 'm', perRoom: [7.25, 2.5], total: 9.75 }]);
+  });
+
   it('formats quantities', () => {
     const t = (k: string) => ({ 'unit.pcs': 'шт', 'unit.m': 'м' }[k] ?? k);
     expect(fmtItemQty(8, 'pcs', t)).toBe('8 шт');

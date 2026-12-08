@@ -346,6 +346,21 @@
 .project-detail-workshop small { font-weight: 500; color: var(--color-text-muted); font-size: 13px; }
 .project-detail-workshop:disabled { opacity: 0.5; }
 
+/* ── the picked rooms summed: area and perimeter of the whole object ── */
+.ws-sum {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  background: var(--color-bg);
+  border-radius: 14px;
+  font-size: 14px;
+  color: var(--color-text-secondary);
+}
+.ws-sum b { color: var(--color-text); font-size: 15px; font-weight: 700; white-space: nowrap; }
+
 /* ── «Для цеха»: fixtures and services from the estimate, and a note ── */
 .ws-label--gap { margin-top: 16px; }
 

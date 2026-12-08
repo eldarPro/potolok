@@ -1,9 +1,9 @@
 import { Room } from '../types';
 
 /**
- * What else the workshop prepares besides the sheet: fixtures (rings, mounts)
- * and pipe bypasses and the like — the room's lighting, accessories and
- * services, counted per room straight from the estimate.
+ * What else the workshop prepares besides the sheet: fixtures (rings, mounts),
+ * wall profile and pipe bypasses and the like — the room's lighting, profiles,
+ * accessories and services, counted per room straight from the estimate.
  */
 export interface WorkshopItem {
   key: string;
@@ -34,6 +34,8 @@ export function workshopItems(rooms: Room[]): WorkshopItem[] {
       if (l.kind === 'path') add(`l:${l.catalogItemId}`, l.catalogItem.title, 'm', i, l.lengthM);
       else add(`l:${l.catalogItemId}`, l.catalogItem.title, 'pcs', i, 1);
     }
+    // wall profiles (baguette): running metres per profile, as measured
+    for (const s of r.profileSegments ?? []) add(`p:${s.profileId}`, s.profile.title, 'm', i, s.lengthM);
     for (const a of r.selectedAccessories ?? []) add(`a:${a.accessoryId}`, a.accessory.title, a.accessory.unit || 'pcs', i, a.quantity);
     for (const s of r.selectedServices ?? []) add(`s:${s.serviceId}`, s.service.title, 'pcs', i, s.quantity);
   });

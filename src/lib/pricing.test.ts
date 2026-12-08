@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { CatalogItem, NicheItem, Project, Room, RoomNichePath } from '../types';
-import { changedFor, emptyPricing, lineTotal, projectEstimate, resetSide, resetSideAll, roomItems, withPrices } from './pricing';
+import { changedFor, emptyPricing, lineTotal, objectTotals, projectEstimate, resetSide, resetSideAll, roomItems, withPrices } from './pricing';
 
 const fabric: CatalogItem = { id: 'f1', title: 'Матовое белое', price: 500, priceCorner: 150, priceInstall: 200, priceInstallCorner: 50, isDefault: true, color: '', description: '' };
 const profile: CatalogItem = { id: 'p1', title: 'ПВХ', price: 150, priceCorner: 80, priceInstall: 60, priceInstallCorner: 30, isDefault: true, color: '', description: '' };
@@ -128,5 +128,21 @@ describe('niches', () => {
   it('a curtain-track niche brings no cornice', () => {
     const items = roomItems(withNiche({ ...path, niche: { ...niche, type: 'curtain' } }));
     expect(items.some(i => i.part === 'cornice')).toBe(false);
+  });
+});
+
+describe('objectTotals', () => {
+  it('sums area and perimeter over drawn rooms only', () => {
+    const rooms = [
+      { areaSqm: 18.5, perimeterM: 17.4 },
+      { areaSqm: 12.25, perimeterM: 14.1 },
+      { areaSqm: 0, perimeterM: 0 },
+      { areaSqm: 9.1, perimeterM: 12.05 },
+    ];
+    expect(objectTotals(rooms)).toEqual({ rooms: 3, areaSqm: 39.85, perimeterM: 43.55 });
+  });
+
+  it('is zero for no rooms', () => {
+    expect(objectTotals([])).toEqual({ rooms: 0, areaSqm: 0, perimeterM: 0 });
   });
 });

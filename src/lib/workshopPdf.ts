@@ -4,6 +4,7 @@ import { loadPdfFonts } from './estimatePdf';
 import { ShrunkRoom, diagonalLabelSpots, fitBox, fmtPct, roomShrink, sameShrink, shrinkRoom, uprightDeg } from './shrink';
 import { Point } from './geometry';
 import { fmtItemQty, workshopItems } from './workshopItems';
+import { objectTotals } from './pricing';
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 type RGB = [number, number, number];
@@ -85,10 +86,18 @@ export async function buildWorkshopPdf(project: Project, rooms: Room[], order: S
   y += 19;
 
   if (items.length > 1) {
+    // the whole object in the last row: the cut perimeter and area summed
+    const all = objectTotals(items.map(x => x.sr));
     y = table(doc, M, y, W - 2 * M,
-      [t('ws.no'), t('ws.room'), t('ws.fabric'), t('ws.shrink'), t('ws.areaCut')],
-      items.map(({ room, sr }, i) => [String(i + 1), room.name, room.fabric?.title ?? '—', shrinkText(sr.pct, t), num(sr.areaSqm)]),
-      [0.06, 0.2, 0.25, 0.33, 0.16], ['l', 'l', 'l', 'l', 'r'], font, [false, false, false, true, true]);
+      [t('ws.no'), t('ws.room'), t('ws.fabric'), t('ws.shrink'), t('ws.perimCut'), t('ws.areaCut')],
+      items.map(({ room, sr }, i) => [String(i + 1), room.name, room.fabric?.title ?? '—', shrinkText(sr.pct, t), num(sr.perimeterM), num(sr.areaSqm)]),
+      [0.05, 0.17, 0.19, 0.31, 0.14, 0.14], ['l', 'l', 'l', 'l', 'r', 'r'], font, [false, false, false, true, true, true],
+      false, ['', t('sum.total'), '', '', num(all.perimeterM), num(all.areaSqm)]);
+    // and as measured, the figures the master and the estimate go by
+    const real = objectTotals(items.map(x => ({ areaSqm: x.sr.realAreaSqm, perimeterM: x.sr.realPerimeterM })));
+    y += 4.6;
+    font(9, false, MUTED);
+    doc.text(t('ws.measuredAll', { area: num(real.areaSqm), per: num(real.perimeterM) }), W - M, y, { align: 'right' });
     y += 8;
   }
 
@@ -299,20 +308,22 @@ function drawRoom(doc: jsPDF, sr: ShrunkRoom, bx: number, by: number, bw: number
 function table(
   doc: jsPDF, x: number, y: number, w: number, head: string[], rows: string[][],
   frac: number[], align: ('l' | 'r')[], font: Font, bold: boolean[], greyFirstNumbers = false,
+  /** a closing totals row, shaded and bold */
+  foot?: string[],
 ): number {
   const rh = 5.6;
   const xs = frac.reduce<number[]>((acc, f, i) => [...acc, acc[i] + f * w], [x]);
   let yy = y;
-  const row = (cells: string[], header: boolean) => {
-    const h = header ? rh + 1 : rh;
+  const row = (cells: string[], header: boolean, total = false) => {
+    const h = header || total ? rh + 1 : rh;
     if (yy + h > BOTTOM) { doc.addPage(); yy = 20; }
-    if (header) { doc.setFillColor(243, 244, 246); doc.rect(x, yy, w, h, 'F'); }
+    if (header || total) { doc.setFillColor(243, 244, 246); doc.rect(x, yy, w, h, 'F'); }
     doc.setDrawColor(209, 213, 219); doc.setLineWidth(0.25);
     doc.rect(x, yy, w, h, 'S');
     xs.slice(1, -1).forEach(cx => doc.line(cx, yy, cx, yy + h));
     cells.forEach((c, i) => {
       const grey = !header && greyFirstNumbers && i === 1;
-      font(header ? 8.5 : 9.5, header || bold[i], grey ? MUTED : INK);
+      font(header ? 8.5 : total ? 10 : 9.5, header || total || bold[i], grey ? MUTED : INK);
       const right = align[i] === 'r';
       const text = (doc.splitTextToSize(c, xs[i + 1] - xs[i] - 4) as string[])[0];
       doc.text(text, right ? xs[i + 1] - 2.2 : xs[i] + 2.2, yy + h / 2 + 1.2, { align: right ? 'right' : 'left' });
@@ -321,5 +332,6 @@ function table(
   };
   row(head, true);
   rows.forEach(r => row(r, false));
+  if (foot) row(foot, false, true);
   return yy;
 }
