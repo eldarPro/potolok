@@ -48,8 +48,11 @@ export function setNicheLightLength(room: Room, lightId: string, lengthM: number
   });
 }
 
-const sameLine = (a: Point[], b: Point[]) =>
-  a.length === b.length && a.every((p, i) => Math.abs(p.x - b[i].x) < 0.5 && Math.abs(p.y - b[i].y) < 0.5);
+const sameLine = (a: Point[] | undefined, b: Point[]) =>
+  Array.isArray(a) && a.length === b.length && a.every((p, i) => Math.abs(p.x - b[i].x) < 0.5 && Math.abs(p.y - b[i].y) < 0.5);
+
+/** A niche stored in an older shape can't be measured: it counts as having no line */
+const attempt = <T>(f: () => T): T | null => { try { return f(); } catch { return null; } };
 
 /**
  * Strips tied to a niche follow it: the line and (unless typed by hand) the length
@@ -62,8 +65,11 @@ export function syncNicheLights(room: Room): Room {
   const lighting = lights.flatMap(l => {
     if (l.kind !== 'path' || !l.nicheElementId) return [l];
     const n = (room.selectedNiches ?? []).find(x => x.id === l.nicheElementId);
-    const line = n ? nicheStripLine(room, n) : null;
-    const m = n ? nicheMetrics(room, n) : null;
+    let line: Point[] | null, m: ReturnType<typeof nicheMetrics>;
+    try {
+      line = n ? nicheStripLine(room, n) : null;
+      m = n ? nicheMetrics(room, n) : null;
+    } catch { return [l]; } // a niche in an older shape: its strip stays as it was
     if (!line || !m) { changed = true; return []; }
     const lengthM = l.lengthSet ? l.lengthM : m.lengthM;
     if (sameLine(l.points, line) && Math.abs(l.lengthM - lengthM) < 1e-9) return [l];
@@ -86,7 +92,7 @@ export function linkNicheLights(room: Room): Room {
     if (l.kind !== 'path' || l.nicheElementId) return l;
     const n = (room.selectedNiches ?? []).find(x => {
       if (taken.has(x.id)) return false;
-      const line = nicheStripLine(room, x);
+      const line = attempt(() => nicheStripLine(room, x));
       return !!line && sameLine(l.points, line);
     });
     if (!n) return l;

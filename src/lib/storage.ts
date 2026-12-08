@@ -33,24 +33,43 @@ function migrateRoomScale(room: any): Room {
   };
 }
 
-export function loadProjects(): Project[] {
+// One room the newer load steps can't read stays as it is stored, instead of
+// taking every project with it: an empty list here gets saved over the real one
+// by the next edit.
+function loadRoom(r: any, fabrics: CatalogItem[], lightings: LightingCatalogItem[], profiles: CatalogItem[]): Room {
+  let room: Room;
+  try { room = refreshLooks(migrateRoomScale(r), fabrics, lightings, profiles); } catch { return r; }
+  // strips added in a niche before they were tied to it get tied now
+  try { return syncNicheLights(linkNicheLights(room)); } catch { return room; }
+}
+
+/** Where projects that couldn't be read go before anything is saved over them */
+export const BROKEN_KEY = 'ceiling_projects_broken';
+
+function readProjects(): any[] {
+  const raw = localStorage.getItem(KEY);
+  if (!raw) return [];
   try {
-    const raw = localStorage.getItem(KEY);
-    const projects = raw ? JSON.parse(raw) : [];
-    // rooms show the price list's current look of what they use (their prices stay their own)
-    const fabrics = loadFabrics(), lightings = loadLightings(), profiles = loadProfiles();
-    return projects.map((p: any) => ({
-      ...p,
-      // strips added in a niche before they were tied to it get tied now
-      rooms: (p.rooms ?? []).map((r: any) =>
-        syncNicheLights(linkNicheLights(refreshLooks(migrateRoomScale(r), fabrics, lightings, profiles)))),
-    }));
-  } catch {
-    return [];
-  }
+    const list = JSON.parse(raw);
+    if (Array.isArray(list)) return list;
+  } catch { /* kept below */ }
+  if (!localStorage.getItem(BROKEN_KEY)) localStorage.setItem(BROKEN_KEY, raw);
+  return [];
+}
+
+export function loadProjects(): Project[] {
+  const projects = readProjects();
+  // rooms show the price list's current look of what they use (their prices stay their own)
+  const fabrics = loadFabrics(), lightings = loadLightings(), profiles = loadProfiles();
+  return projects.filter(p => p && typeof p === 'object').map((p: any) => ({
+    ...p,
+    rooms: Array.isArray(p.rooms) ? p.rooms.map((r: any) => loadRoom(r, fabrics, lightings, profiles)) : [],
+  }));
 }
 
 export function saveProjects(projects: Project[]): void {
+  // a stored list that can't be read is kept aside, never silently replaced
+  readProjects();
   localStorage.setItem(KEY, JSON.stringify(projects));
   notifyChanged();
 }
