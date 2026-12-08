@@ -1,4 +1,4 @@
-System.register(["./index-legacy-6Pw-_dc9.js"],function(t,e){"use strict";var n,i,r,a,s,o,l,c,h;return{setters:[t=>{n=t.h,i=t.j,r=t.k,a=t.n,s=t.p,o=t.q,l=t.G,c=t.C,h=t.r}],execute:function(){t("v",Mc);
+System.register(["./index-legacy-BP_YVD24.js"],function(t,e){"use strict";var n,i,r,a,s,o,l,c,h;return{setters:[t=>{n=t.h,i=t.j,r=t.k,a=t.n,s=t.p,o=t.q,l=t.G,c=t.C,h=t.r}],execute:function(){t("v",Mc);
 /**
 			 * @license
 			 * Copyright 2010-2024 Three.js Authors
