@@ -45,3 +45,22 @@ export async function api<T>(path: string, { method = 'GET', body, token }: ApiO
   if (!res.ok) throw errorFor(res.status);
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
+
+/** An image from the backend (a file, an AI variant) as a data URL, the way the app keeps images. */
+export async function apiDataUrl(path: string, token: string): Promise<string> {
+  if (!API_URL) throw new ApiError('network');
+  let res: Response;
+  try {
+    res = await fetch(API_URL + path, { headers: apiHeaders(token) });
+  } catch {
+    throw new ApiError('network');
+  }
+  if (!res.ok) throw errorFor(res.status);
+  const blob = await res.blob();
+  return new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(new ApiError('server'));
+    r.readAsDataURL(blob);
+  });
+}

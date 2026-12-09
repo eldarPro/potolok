@@ -13,7 +13,7 @@
 
 import type { LayoutBox } from './roomScene';
 import { AUTH_MODE, loadSession } from './auth';
-import { ApiError, api } from './api';
+import { ApiError, api, apiDataUrl } from './api';
 
 const PROXY_URL = import.meta.env.VITE_IMAGE_EDIT_PROXY_URL;
 
@@ -65,7 +65,7 @@ export async function generateCeilingImages(
   return images;
 }
 
-type AiEdit = { id: string; status: 'queued' | 'running' | 'done' | 'blocked' | 'failed'; images?: string[] };
+type AiEdit = { id: string; status: 'queued' | 'running' | 'done' | 'blocked' | 'failed'; image_paths?: string[] };
 
 async function generateViaServer(
   token: string, image: string, prompt: string, n: number, layout?: LayoutBox[],
@@ -86,9 +86,14 @@ async function generateViaServer(
   while (job.status === 'queued' || job.status === 'running') {
     if (Date.now() > deadline) throw new ImageEditError('timed out', 'http');
     await new Promise(r => setTimeout(r, AI_POLL_MS));
-    job = await call<AiEdit>(`/ai/edits/${encodeURIComponent(job.id)}`);
+    // inline=0: the variants come as paths, not megabytes of base64 in every reply
+    job = await call<AiEdit>(`/ai/edits/${encodeURIComponent(job.id)}?inline=0`);
   }
   if (job.status === 'blocked') throw new ImageEditError('blocked', 'blocked');
-  if (job.status !== 'done' || !job.images?.length) throw new ImageEditError('generation failed', 'no-image');
-  return job.images;
+  if (job.status !== 'done' || !job.image_paths?.length) throw new ImageEditError('generation failed', 'no-image');
+  try {
+    return await Promise.all(job.image_paths.map(p => apiDataUrl(p, token)));
+  } catch (e) {
+    throw new ImageEditError('download failed', e instanceof ApiError && e.code === 'network' ? 'network' : 'http');
+  }
 }

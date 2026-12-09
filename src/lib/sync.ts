@@ -8,7 +8,7 @@
 // uploaded files, so documents stay small and another device downloads them.
 
 import { Project } from '../types';
-import { API_URL, ApiError, api, apiHeaders, errorFor } from './api';
+import { ApiError, api, apiDataUrl } from './api';
 import { projectEstimate } from './pricing';
 
 /** Format of stored documents. Bump together with a migration in storage.ts. */
@@ -432,21 +432,6 @@ export function httpTransport(token: string): Transport {
     push: async changes => (await api<{ results: PushResult[] }>('/sync/push', { method: 'POST', body: { changes }, token })).results,
     pull: since => api(`/sync/pull?since=${encodeURIComponent(since)}`, { token }),
     upload: async dataUrl => (await api<{ id: string }>('/files', { method: 'POST', body: { data_url: dataUrl }, token })).id,
-    download: async id => {
-      let res: Response;
-      try {
-        res = await fetch(`${API_URL}/files/${encodeURIComponent(id)}`, { headers: apiHeaders(token) });
-      } catch {
-        throw new ApiError('network');
-      }
-      if (!res.ok) throw errorFor(res.status);
-      const blob = await res.blob();
-      return new Promise<string>((resolve, reject) => {
-        const r = new FileReader();
-        r.onload = () => resolve(String(r.result));
-        r.onerror = () => reject(new ApiError('server'));
-        r.readAsDataURL(blob);
-      });
-    },
+    download: id => apiDataUrl(`/files/${encodeURIComponent(id)}`, token),
   };
 }
