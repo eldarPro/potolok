@@ -17,9 +17,16 @@ export type PaidAction = 'newProject' | 'pdf' | 'workshop' | 'ai';
 
 export const POLL_MS = 3000;
 
+/**
+ * No subscription to speak of: turned off for everyone in /admin, or this account has
+ * the unlimited plan. Then the app shows no trial, no plans and locks nothing.
+ */
+export const noSubscription = (session: AuthSession | null) =>
+  !!session && (session.billingEnabled === false || !!session.unlimited);
+
 /** Locked = signed in, trial over and nothing paid. No sign-in (a build without a server) locks nothing. */
 export function isLocked(session: AuthSession | null, now = new Date()): boolean {
-  if (!session || AUTH_MODE === 'off') return false;
+  if (!session || AUTH_MODE === 'off' || noSubscription(session)) return false;
   if (session.paidUntil && new Date(session.paidUntil) > now) return false;
   return trialDaysLeft(session.trialEndsAt, now) === 0;
 }
@@ -44,6 +51,27 @@ export const defaultPlan = (plans: Plan[]) => [...plans].sort((a, b) => b.months
 
 // a build without a server (dev stub): the same flow, paid at once
 const STUB_PLANS: Plan[] = [{ code: 'month', price: 990, months: 1 }, { code: 'year', price: 7900, months: 12 }];
+
+// Whether subscriptions are on, before sign-in (the welcome screen speaks of the trial
+// only then). The last answer is kept for offline starts; unknown = say nothing.
+const BILLING_KEY = 'billing_enabled';
+
+export function cachedBillingEnabled(): boolean | null {
+  if (AUTH_MODE !== 'server') return true;
+  const v = localStorage.getItem(BILLING_KEY);
+  return v === null ? null : v === '1';
+}
+
+export async function fetchBillingEnabled(): Promise<boolean | null> {
+  if (AUTH_MODE !== 'server') return true;
+  try {
+    const r = await api<{ billing_enabled: boolean }>('/billing/config');
+    localStorage.setItem(BILLING_KEY, r.billing_enabled ? '1' : '0');
+    return r.billing_enabled;
+  } catch {
+    return cachedBillingEnabled();
+  }
+}
 
 export async function fetchPlans(token: string): Promise<Plan[]> {
   if (AUTH_MODE !== 'server') return STUB_PLANS;
@@ -75,7 +103,7 @@ export async function checkPayment(token: string, id: string, session?: AuthSess
     return {
       status: 'succeeded',
       access: { trialEndsAt: session?.trialEndsAt ?? new Date().toISOString(), paidUntil: from.toISOString(), state: 'paid',
-        plan: plan.code, autoRenew: true, paymentMethod: 'Карта *4242' },
+        plan: plan.code, autoRenew: true, paymentMethod: 'Карта *4242', unlimited: false, billingEnabled: true },
     };
   }
   const r = await api<{ status: PaymentState['status']; access: ServerAccess }>(`/billing/payments/${encodeURIComponent(id)}`, { token });

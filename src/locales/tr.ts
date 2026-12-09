@@ -905,6 +905,7 @@ const s: Record<string, string> = {
   'cab.subscription': 'Abonelik',
   'cab.subNone': 'Aktif değil',
   'cab.subTrial': '{date} tarihine kadar ücretsiz',
+  'cab.subUnlimited': 'Sınırsız',
   'cab.subPaidShort': '{plan} · {date} tarihine kadar',
   'cab.subUntilRenew': '{date} tarihine kadar · kendiliğinden yenilenir',
   'cab.subUntil': '{date} tarihine kadar · yenilenmeyecek',

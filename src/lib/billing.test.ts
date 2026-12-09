@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultPlan, isLocked, isPaid, perMonth, savingPct, Plan } from './billing';
+import { defaultPlan, isLocked, isPaid, noSubscription, perMonth, savingPct, Plan } from './billing';
 import { AuthSession } from './auth';
 
 const plans: Plan[] = [{ code: 'month', price: 990, months: 1 }, { code: 'year', price: 7900, months: 12 }];
@@ -19,6 +19,13 @@ describe('what is locked', () => {
     expect(isLocked(s, now)).toBe(false);
     expect(isPaid(s, now)).toBe(true);
     expect(isLocked(s, new Date('2026-12-26T00:00:00Z'))).toBe(true);
+  });
+  it('nothing while subscriptions are off, nor with the unlimited plan', () => {
+    const over = { trialEndsAt: '2026-11-24T10:00:00Z' };
+    expect(isLocked(session({ ...over, billingEnabled: false }), now)).toBe(false);
+    expect(isLocked(session({ ...over, unlimited: true }), now)).toBe(false);
+    expect(noSubscription(session({ unlimited: true }))).toBe(true);
+    expect(noSubscription(session())).toBe(false);
   });
   it('nothing without sign-in', () => {
     expect(isLocked(null, now)).toBe(false);

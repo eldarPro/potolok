@@ -9,6 +9,7 @@ import {
   AUTH_MODE, AuthError, AuthSession, CallRequest, POLL_MS, STUB_CONFIRM_MS,
   checkCall, requestCall,
 } from '../lib/auth';
+import { cachedBillingEnabled, fetchBillingEnabled } from '../lib/billing';
 import { countryByIso, defaultCountryIso, formatE164, formatIntl, isValidLocal, toE164 } from '../lib/phone';
 import PhoneInput from '../components/PhoneInput';
 import brandMark from '../assets/brand/mark.svg';
@@ -34,6 +35,13 @@ const Welcome: React.FC<Props> = ({ onSignedIn }) => {
   const { t, lang } = useT();
   const track = useRef<HTMLDivElement>(null);
   const [slide, setSlide] = useState(0);
+  // «7 дней бесплатно» only while subscriptions are on (switched in /admin)
+  const [billingEnabled, setBillingEnabled] = useState(cachedBillingEnabled);
+  useEffect(() => {
+    let alive = true;
+    void fetchBillingEnabled().then(v => { if (alive) setBillingEnabled(v); });
+    return () => { alive = false; };
+  }, []);
   const [country, setCountry] = useState(() => countryByIso(defaultCountryIso(navigator.languages ?? [navigator.language], lang)));
   const [local, setLocal] = useState('');
   const [call, setCall] = useState<CallRequest | null>(null);
@@ -141,7 +149,7 @@ const Welcome: React.FC<Props> = ({ onSignedIn }) => {
         <section className="welcome__slide welcome__slide--login">
           <img className="welcome__logo" src={brandMark} alt="RoomLine" />
           <h1>{t('auth.startTitle')}</h1>
-          <p>{t('auth.trial')}</p>
+          {billingEnabled && <p>{t('auth.trial')}</p>}
           <form className="welcome__form" onSubmit={e => { e.preventDefault(); start(); }}>
             <label className="welcome__label" htmlFor="welcome-phone">{t('auth.phone')}</label>
             <PhoneInput

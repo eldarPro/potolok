@@ -33,6 +33,10 @@ export interface AuthSession {
   /** «Карта *4242» — what auto-renewal charges */
   paymentMethod?: string | null;
   signedInAt: string;
+  /** the unlimited plan given in /admin: everything open, no subscription shown */
+  unlimited?: boolean;
+  /** false = subscriptions are off on the server: no trial, no plans, nothing locked */
+  billingEnabled?: boolean;
   /** the master closed the trial banner on the project list */
   bannerHidden?: boolean;
 }
@@ -134,25 +138,31 @@ export async function checkCall(requestId: string, phone: string): Promise<CallS
 export interface Access {
   trialEndsAt: string;
   paidUntil: string | null;
-  state: 'trial' | 'paid' | 'expired';
+  state: 'trial' | 'paid' | 'expired' | 'unlimited';
   plan: string | null;
   autoRenew: boolean;
   paymentMethod: string | null;
+  unlimited: boolean;
+  billingEnabled: boolean;
 }
 
 export interface ServerAccess {
   trial_ends_at: string; paid_until: string | null; state: Access['state'];
   plan?: string | null; auto_renew?: boolean; payment_method?: string | null;
+  unlimited?: boolean; billing_enabled?: boolean;
 }
 
 export const toAccess = (a: ServerAccess): Access => ({
   trialEndsAt: a.trial_ends_at, paidUntil: a.paid_until, state: a.state,
   plan: a.plan ?? null, autoRenew: !!a.auto_renew, paymentMethod: a.payment_method ?? null,
+  // an older server sends neither: subscriptions on, nothing unlimited
+  unlimited: !!a.unlimited, billingEnabled: a.billing_enabled !== false,
 });
 
 /** The part of the session that mirrors the server's access */
 export const accessPatch = (a: Access): Partial<AuthSession> => ({
   trialEndsAt: a.trialEndsAt, paidUntil: a.paidUntil, plan: a.plan, autoRenew: a.autoRenew, paymentMethod: a.paymentMethod,
+  unlimited: a.unlimited, billingEnabled: a.billingEnabled,
 });
 
 /**

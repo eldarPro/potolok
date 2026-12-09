@@ -15,7 +15,7 @@ import { useT, LANGS } from '../lib/i18n';
 import { useConfirm, useMenu } from '../components/Dialogs';
 import { useAuth } from '../components/AuthProvider';
 import { accessPatch } from '../lib/auth';
-import { isPaid, setAutoRenew } from '../lib/billing';
+import { isPaid, noSubscription, setAutoRenew } from '../lib/billing';
 import { useBilling } from '../components/BillingProvider';
 import { formatE164 } from '../lib/phone';
 import './Cabinet.css';
@@ -118,11 +118,19 @@ const Cabinet: React.FC = () => {
                 <IonLabel>{t('cab.handbook')}</IonLabel>
               </IonItem>
             )}
-            <IonItem button detail onClick={openLangPicker} lines={session ? 'full' : 'none'}>
+            <IonItem button detail onClick={openLangPicker} lines={session && session.billingEnabled !== false ? 'full' : 'none'}>
               <IonIcon icon={languageOutline} slot="start" className="cabinet-menu-icon" />
               <IonLabel>{t('lang.changeItem')}</IonLabel>
             </IonItem>
-            {session && <>
+            {/* unlimited plan: the state only, nothing to buy or renew */}
+            {session?.unlimited && session.billingEnabled !== false && (
+              <IonItem lines="none">
+                <IonIcon icon={cardOutline} slot="start" className="cabinet-menu-icon" />
+                <IonLabel>{t('cab.subscription')}</IonLabel>
+                <span slot="end" className="cabinet-sub-state cabinet-sub-state--paid">{t('cab.subUnlimited')}</span>
+              </IonItem>
+            )}
+            {session && !noSubscription(session) && <>
               {/* one line like the other rows: the state on the right, the whole row opens it */}
               <IonItem button detail onClick={paid ? subscriptionMenu : () => billing.open()} lines="none">
                 <IonIcon icon={cardOutline} slot="start" className="cabinet-menu-icon" />

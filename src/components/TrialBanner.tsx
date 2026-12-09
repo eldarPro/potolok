@@ -3,7 +3,7 @@ import { IonIcon } from '@ionic/react';
 import { closeOutline, giftOutline, hourglassOutline } from 'ionicons/icons';
 import { useAuth } from './AuthProvider';
 import { trialDaysLeft } from '../lib/auth';
-import { isPaid } from '../lib/billing';
+import { isPaid, noSubscription } from '../lib/billing';
 import { useBilling } from './BillingProvider';
 import { useT } from '../lib/i18n';
 import './TrialBanner.css';
@@ -15,7 +15,7 @@ export const trialDate = (endsAt: string, lang: string) =>
 export const useTrialBannerVisible = () => {
   const { session } = useAuth();
   const { locked } = useBilling();
-  if (!session) return false;
+  if (!session || noSubscription(session)) return false;
   if (locked) return true;
   return !(session.bannerHidden || isPaid(session) || trialDaysLeft(session.trialEndsAt) === 0);
 };

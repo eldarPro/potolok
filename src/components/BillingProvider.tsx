@@ -6,7 +6,7 @@ import {
 } from 'ionicons/icons';
 import { accessPatch } from '../lib/auth';
 import {
-  PaidAction, Plan, POLL_MS, checkPayment, defaultPlan, fetchPlans, isLocked, openPaymentPage, perMonth, savingPct, startPayment,
+  PaidAction, Plan, POLL_MS, checkPayment, defaultPlan, fetchPlans, isLocked, noSubscription, openPaymentPage, perMonth, savingPct, startPayment,
 } from '../lib/billing';
 import { fmtRub } from '../lib/format';
 import { useT } from '../lib/i18n';
@@ -37,6 +37,7 @@ const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const { t, lang } = useT();
   const { session, update } = useAuth();
   const locked = isLocked(session);
+  const hidden = noSubscription(session);
 
   const [isOpen, setOpen] = useState(false);
   const [reason, setReason] = useState<PaidAction | undefined>();
@@ -49,12 +50,13 @@ const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const payment = useRef<{ id: string; since: number } | null>(null);
 
   const open = useCallback((why?: PaidAction, then?: () => void) => {
+    if (hidden) { then?.(); return; } // nothing to subscribe to
     setReason(why);
     onContinue.current = then;
     setStep('plans');
     setError('');
     setOpen(true);
-  }, []);
+  }, [hidden]);
 
   const requirePaid = useCallback((why: PaidAction, then?: () => void) => {
     if (!locked) return true;

@@ -932,6 +932,7 @@ const s: Record<string, string> = {
   'cab.subscription': 'Subscription',
   'cab.subNone': 'Not active',
   'cab.subTrial': 'Free until {date}',
+  'cab.subUnlimited': 'Unlimited',
   'cab.subPaidShort': '{plan} · until {date}',
   'cab.subUntilRenew': 'until {date} · renews automatically',
   'cab.subUntil': 'until {date} · won\'t renew',
