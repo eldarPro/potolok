@@ -45,3 +45,26 @@ export function accessLine(p: Partial<Record<AccessField, string>>, label: (f: A
     .map(([f, v]) => `${label(f)} ${v}`)
     .join(', ');
 }
+
+/** International digits of a phone («79123456789») for messenger links; empty for partial numbers */
+const intlDigits = (raw: string | undefined) => phoneKey(raw).replace(/\D/g, '');
+
+export const whatsappUrl = (raw: string | undefined) => {
+  const d = intlDigits(raw);
+  return d ? `https://wa.me/${d}` : '';
+};
+
+export const telegramUrl = (raw: string | undefined) => {
+  const d = intlDigits(raw);
+  return d ? `https://t.me/+${d}` : '';
+};
+
+/** Opens the address in the phone's own maps app; a browser gets Google Maps */
+export function mapsUrl(address: string, platform: string): string {
+  const q = encodeURIComponent(address);
+  switch (platform) {
+    case 'android': return `geo:0,0?q=${q}`;
+    case 'ios': return `maps://?q=${q}`;
+    default: return `https://www.google.com/maps/search/?api=1&query=${q}`;
+  }
+}

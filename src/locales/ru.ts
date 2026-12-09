@@ -474,6 +474,8 @@ const s: Record<string, string> = {
   'pd.call': 'Позвонить',
   'pd.message': 'Написать',
   'pd.route': 'Маршрут',
+  'pd.copy': 'Копировать',
+  'pd.copied': 'Скопировано',
   'pd.drawnOf': '{n} из {total} начерчено',
   'pd.empty': 'Пусто',
   'pd.noDrawing': 'Нет чертежа',

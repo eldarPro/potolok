@@ -436,6 +436,8 @@ const s: Record<string, string> = {
   'pd.call': 'Ara',
   'pd.message': 'Yaz',
   'pd.route': 'Yol tarifi',
+  'pd.copy': 'Kopyala',
+  'pd.copied': 'Kopyalandı',
   'pd.drawnOf': '{n}/{total} çizildi',
   'pd.empty': 'Boş',
   'pd.noDrawing': 'Çizim yok',

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Project } from '../types';
-import { accessLine, coordsText, findByPhone, phoneKey, projectTitle } from './clientContact';
+import { accessLine, coordsText, findByPhone, mapsUrl, phoneKey, projectTitle, telegramUrl, whatsappUrl } from './clientContact';
 
 const proj = (id: string, phone: string, updatedAt: string, clientName = ''): Project =>
   ({ id, clientName, address: '', phone, notes: '', createdAt: updatedAt, updatedAt, rooms: [] });
@@ -58,4 +58,23 @@ describe('accessLine', () => {
 
 it('coordsText rounds to about a metre', () => {
   expect(coordsText(55.7510123, 37.6180987)).toBe('55.75101, 37.61810');
+});
+
+describe('messenger links', () => {
+  it('use the international number whatever way it was typed', () => {
+    expect(whatsappUrl('8 913 000-11-22')).toBe('https://wa.me/79130001122');
+    expect(telegramUrl('+7 (913) 000-11-22')).toBe('https://t.me/+79130001122');
+  });
+  it('are empty for a partial number', () => {
+    expect(whatsappUrl('913')).toBe('');
+    expect(telegramUrl('')).toBe('');
+  });
+});
+
+describe('mapsUrl', () => {
+  it('opens the phone maps app, or Google Maps in a browser', () => {
+    expect(mapsUrl('ул. Ленина, 24', 'android')).toBe('geo:0,0?q=%D1%83%D0%BB.%20%D0%9B%D0%B5%D0%BD%D0%B8%D0%BD%D0%B0%2C%2024');
+    expect(mapsUrl('a b', 'ios')).toBe('maps://?q=a%20b');
+    expect(mapsUrl('a b', 'web')).toBe('https://www.google.com/maps/search/?api=1&query=a%20b');
+  });
 });

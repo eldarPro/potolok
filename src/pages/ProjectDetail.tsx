@@ -7,9 +7,8 @@ import {
 import {
   chevronBackOutline, addOutline,
   documentTextOutline, ellipsisVerticalOutline, readerOutline,
-  callOutline, locationOutline, chatbubbleOutline, navigateOutline, createOutline, trashOutline, sparklesOutline,
+  callOutline, locationOutline, chevronForwardOutline, createOutline, trashOutline, sparklesOutline,
 } from 'ionicons/icons';
-import { Capacitor } from '@capacitor/core';
 import { useParams } from 'react-router-dom';
 import { getProject, upsertProject, createRoom, deleteProject } from '../lib/storage';
 import { useConfirm, useMenu } from '../components/Dialogs';
@@ -19,6 +18,7 @@ import ActionButton from '../components/ActionButton';
 import RoomThumb from '../components/RoomThumb';
 import WorkshopSheet from '../components/WorkshopSheet';
 import ClientSheet from '../components/ClientSheet';
+import ContactSheet from '../components/ContactSheet';
 import { accessLine, projectTitle } from '../lib/clientContact';
 import { workshopIcon } from '../lib/icons';
 import { isDrawn } from '../lib/shrink';
@@ -32,15 +32,6 @@ import './ProjectDetail.css';
 import DesktopNav from '../components/DesktopNav';
 import { fmtNum, fmtRub } from '../lib/format';
 
-
-const mapsUrl = (address: string) => {
-  const q = encodeURIComponent(address);
-  switch (Capacitor.getPlatform()) {
-    case 'android': return `geo:0,0?q=${q}`;
-    case 'ios': return `maps://?q=${q}`;
-    default: return `https://www.google.com/maps/search/?api=1&query=${q}`;
-  }
-};
 
 const ProjectDetail: React.FC = () => {
   const { t } = useT();
@@ -56,6 +47,7 @@ const ProjectDetail: React.FC = () => {
   const statusMenu = useStatusMenu();
   const confirm = useConfirm();
   const [showEdit, setShowEdit] = useState(false);
+  const [showContact, setShowContact] = useState(false);
   const [workshop, setWorkshop] = useState<'all' | string | null>(null);
   const [showAdvance, setShowAdvance] = useState(false);
 
@@ -147,6 +139,7 @@ const ProjectDetail: React.FC = () => {
   );
 
   const access = accessLine(project, f => t(`np.${f}`).toLowerCase());
+  const place = [project.address, access].filter(Boolean).join(' · ');
 
   return (
     <IonPage className="project-detail-page">
@@ -179,37 +172,20 @@ const ProjectDetail: React.FC = () => {
             />
             <AdvanceChip project={project} onClick={() => setShowAdvance(true)} />
           </div>
-          {(project.phone || project.address || access) && (
-            <div className="project-detail-hero__info">
-              {project.phone && <span><IonIcon icon={callOutline} />{project.phone}</span>}
-              {(project.address || access) && (
-                <span><IonIcon icon={locationOutline} />{[project.address, access].filter(Boolean).join(' · ')}</span>
-              )}
-            </div>
+          {/* Phone and address shown once; tapping opens call / messengers / route */}
+          {(tel || project.address) && (
+            <button type="button" className="project-detail-hero__contact" onClick={() => setShowContact(true)}>
+              <span className="project-detail-hero__contact-text">
+                {project.phone && <span><IonIcon icon={callOutline} /><span>{project.phone}</span></span>}
+                {place && <span><IonIcon icon={locationOutline} /><span>{place}</span></span>}
+              </span>
+              <IonIcon icon={chevronForwardOutline} className="project-detail-hero__contact-chevron" />
+            </button>
           )}
           {project.notes && (
             <div className="project-detail-hero__notes">
               <IonIcon icon={readerOutline} />
               {project.notes}
-            </div>
-          )}
-          {(tel || project.address) && (
-            <div className="project-detail-hero__actions">
-              {tel && (
-                <a className="project-detail-hero__action" href={`tel:${tel}`}>
-                  <IonIcon icon={callOutline} />{t('pd.call')}
-                </a>
-              )}
-              {tel && (
-                <a className="project-detail-hero__action" href={`sms:${tel}`}>
-                  <IonIcon icon={chatbubbleOutline} />{t('pd.message')}
-                </a>
-              )}
-              {project.address && (
-                <a className="project-detail-hero__action" href={mapsUrl(project.address)} target="_blank" rel="noopener noreferrer">
-                  <IonIcon icon={navigateOutline} />{t('pd.route')}
-                </a>
-              )}
             </div>
           )}
         </div>
@@ -364,6 +340,7 @@ const ProjectDetail: React.FC = () => {
 
       <WorkshopSheet project={project} target={workshop} onClose={() => setWorkshop(null)} onChange={p => { upsertProject(p); setProject(p); }} />
 
+      <ContactSheet isOpen={showContact} project={project} place={place} onClose={() => setShowContact(false)} />
       <ClientSheet isOpen={showEdit} onClose={() => setShowEdit(false)} project={project} onSaved={setProject} />
       <IonFooter className="project-detail-footer">{totals}</IonFooter>
     </IonPage>
