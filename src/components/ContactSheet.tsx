@@ -1,7 +1,6 @@
 import React from 'react';
 import { IonIcon, useIonToast } from '@ionic/react';
-import { callOutline, chatbubbleOutline, logoWhatsapp, navigateOutline, paperPlaneOutline } from 'ionicons/icons';
-import { Capacitor } from '@capacitor/core';
+import { callOutline, chatbubbleOutline, locationOutline, logoWhatsapp, navigateOutline, paperPlaneOutline, readerOutline } from 'ionicons/icons';
 import { Project } from '../types';
 import { mapsUrl, projectTitle, telegramUrl, whatsappUrl } from '../lib/clientContact';
 import { useT } from '../lib/i18n';
@@ -33,7 +32,16 @@ const ContactSheet: React.FC<Props> = ({ isOpen, project, place, onClose }) => {
     } catch { /* clipboard blocked: nothing to do */ }
   };
 
-  const row = (icon: string, label: React.ReactNode, href: string, cls = '', copyText?: string, external = false) => (
+  // Card header: what it is, the value itself, and Copy on the same line
+  const head = (icon: string, label: string, value: string, copyText: string) => (
+    <div className="contact-sheet__head">
+      <IonIcon icon={icon} />
+      <div><small>{label}</small>{value}</div>
+      <button type="button" className="contact-sheet__copy" onClick={() => copy(copyText)}>{t('pd.copy')}</button>
+    </div>
+  );
+
+  const row = (icon: string, label: React.ReactNode, href: string, cls = '', external = false) => (
     <div className="contact-sheet__row">
       <a
         className="contact-sheet__link"
@@ -44,9 +52,6 @@ const ContactSheet: React.FC<Props> = ({ isOpen, project, place, onClose }) => {
         <span className={`contact-sheet__icon ${cls}`}><IonIcon icon={icon} /></span>
         <span className="contact-sheet__label">{label}</span>
       </a>
-      {copyText && (
-        <button type="button" className="contact-sheet__copy" onClick={() => copy(copyText)}>{t('pd.copy')}</button>
-      )}
     </div>
   );
 
@@ -54,24 +59,29 @@ const ContactSheet: React.FC<Props> = ({ isOpen, project, place, onClose }) => {
     <BottomSheet isOpen={isOpen} onClose={onClose} className="contact-sheet">
       <div className="sheet__content">
         <div className="sheet__title">{projectTitle(project) || t('pd.project')}</div>
+        {project.notes && (
+          <div className="contact-sheet__note">
+            <IonIcon icon={readerOutline} />
+            <span>{project.notes}</span>
+          </div>
+        )}
         {tel && (
-          <div>
-            <div className="contact-sheet__head">{project.phone}</div>
-            {row(callOutline, t('pd.call'), `tel:${tel}`, '', project.phone)}
-            {wa && row(logoWhatsapp, 'WhatsApp', wa, 'contact-sheet__icon--wa', undefined, true)}
-            {tg && row(paperPlaneOutline, 'Telegram', tg, 'contact-sheet__icon--tg', undefined, true)}
+          <div className="contact-sheet__group">
+            {head(callOutline, t('np.phone'), project.phone, project.phone)}
+            {row(callOutline, t('pd.call'), `tel:${tel}`)}
+            {wa && row(logoWhatsapp, 'WhatsApp', wa, 'contact-sheet__icon--wa', true)}
+            {tg && row(paperPlaneOutline, 'Telegram', tg, 'contact-sheet__icon--tg', true)}
             {row(chatbubbleOutline, 'SMS', `sms:${tel}`)}
           </div>
         )}
         {address && (
-          <div>
-            <div className="contact-sheet__head">{address}</div>
+          <div className="contact-sheet__group">
+            {head(locationOutline, t('np.address'), address, place)}
             {row(
               navigateOutline,
               <>{t('pd.route')}{access && <small>{access}</small>}</>,
-              mapsUrl(address, Capacitor.getPlatform()),
+              mapsUrl(address),
               '',
-              place,
               true,
             )}
           </div>

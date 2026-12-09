@@ -59,12 +59,9 @@ export const telegramUrl = (raw: string | undefined) => {
   return d ? `https://t.me/+${d}` : '';
 };
 
-/** Opens the address in the phone's own maps app; a browser gets Google Maps */
-export function mapsUrl(address: string, platform: string): string {
-  const q = encodeURIComponent(address);
-  switch (platform) {
-    case 'android': return `geo:0,0?q=${q}`;
-    case 'ios': return `maps://?q=${q}`;
-    default: return `https://www.google.com/maps/search/?api=1&query=${q}`;
-  }
-}
+/**
+ * Route to the address in Yandex Maps, the only maps the app uses: a car route from where the master is.
+ * The https link opens the Yandex Maps app when it is installed, the site otherwise.
+ */
+export const mapsUrl = (address: string) =>
+  `https://yandex.ru/maps/?rtext=~${encodeURIComponent(address)}&rtt=auto`;

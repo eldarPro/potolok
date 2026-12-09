@@ -44,21 +44,6 @@
   height: 8px;
 }
 
-.project-detail-hero__notes {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  margin-top: 10px;
-  font-size: 13px;
-  opacity: 0.8;
-}
-
-.project-detail-hero__notes ion-icon {
-  font-size: 15px;
-  flex-shrink: 0;
-}
-
 /* Phone and address in one plaque; tap opens the contact sheet (call, messengers, route) */
 .project-detail-hero__contact {
   display: flex;
@@ -76,6 +61,11 @@
   text-align: left;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Contacts sit right under the name; status and advance follow */
+.project-detail-hero__contact + .project-detail-hero__chips {
+  margin-top: 12px;
 }
 
 .project-detail-hero__contact:active {
@@ -485,6 +475,13 @@
 .project-detail-footer { display: none; }
 
 @media (min-width: 700px) {
+  /* Full width only on a phone; wider, the plaque hugs its text so the chevron stays near it */
+  .project-detail-hero__contact {
+    width: fit-content;
+    min-width: 320px;
+    max-width: min(100%, 520px);
+  }
+
   .project-detail-rooms {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 18px;

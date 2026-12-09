@@ -164,6 +164,17 @@ const ProjectDetail: React.FC = () => {
       <IonContent className="project-detail-content">
         {/* ── Client ── */}
         <div className="blue-hero project-detail-hero">
+          {/* Client card: phone, address, note shown once; tapping opens call / messengers / route */}
+          {(tel || project.address || project.notes) && (
+            <button type="button" className="project-detail-hero__contact" onClick={() => setShowContact(true)}>
+              <span className="project-detail-hero__contact-text">
+                {project.phone && <span><IonIcon icon={callOutline} /><span>{project.phone}</span></span>}
+                {place && <span><IonIcon icon={locationOutline} /><span>{place}</span></span>}
+                {project.notes && <span><IonIcon icon={readerOutline} /><span>{project.notes}</span></span>}
+              </span>
+              <IonIcon icon={chevronForwardOutline} className="project-detail-hero__contact-chevron" />
+            </button>
+          )}
           <div className="project-detail-hero__chips">
             <StatusPill
               status={statusOf(project)}
@@ -172,22 +183,6 @@ const ProjectDetail: React.FC = () => {
             />
             <AdvanceChip project={project} onClick={() => setShowAdvance(true)} />
           </div>
-          {/* Phone and address shown once; tapping opens call / messengers / route */}
-          {(tel || project.address) && (
-            <button type="button" className="project-detail-hero__contact" onClick={() => setShowContact(true)}>
-              <span className="project-detail-hero__contact-text">
-                {project.phone && <span><IonIcon icon={callOutline} /><span>{project.phone}</span></span>}
-                {place && <span><IonIcon icon={locationOutline} /><span>{place}</span></span>}
-              </span>
-              <IonIcon icon={chevronForwardOutline} className="project-detail-hero__contact-chevron" />
-            </button>
-          )}
-          {project.notes && (
-            <div className="project-detail-hero__notes">
-              <IonIcon icon={readerOutline} />
-              {project.notes}
-            </div>
-          )}
         </div>
 
         {/* ── Totals ── */}

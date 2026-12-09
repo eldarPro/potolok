@@ -72,9 +72,8 @@ describe('messenger links', () => {
 });
 
 describe('mapsUrl', () => {
-  it('opens the phone maps app, or Google Maps in a browser', () => {
-    expect(mapsUrl('ул. Ленина, 24', 'android')).toBe('geo:0,0?q=%D1%83%D0%BB.%20%D0%9B%D0%B5%D0%BD%D0%B8%D0%BD%D0%B0%2C%2024');
-    expect(mapsUrl('a b', 'ios')).toBe('maps://?q=a%20b');
-    expect(mapsUrl('a b', 'web')).toBe('https://www.google.com/maps/search/?api=1&query=a%20b');
+  it('builds a Yandex Maps car route to the address', () => {
+    expect(mapsUrl('ул. Ленина, 24'))
+      .toBe('https://yandex.ru/maps/?rtext=~%D1%83%D0%BB.%20%D0%9B%D0%B5%D0%BD%D0%B8%D0%BD%D0%B0%2C%2024&rtt=auto');
   });
 });
