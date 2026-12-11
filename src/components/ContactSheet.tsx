@@ -80,7 +80,7 @@ const ContactSheet: React.FC<Props> = ({ isOpen, project, place, onClose }) => {
             {row(
               navigateOutline,
               <>{t('pd.route')}{access && <small>{access}</small>}</>,
-              mapsUrl(address),
+              mapsUrl(address, project.geo),
               '',
               true,
             )}

@@ -32,8 +32,8 @@ export function useCeilingVisual(
   // what the picture depends on — not the lights (drawn over it), prices or anything else
   const key = useMemo(() => on ? JSON.stringify([
     points, room.fabric?.color, room.fabric?.title, room.fabric?.finish,
-    (room.profileSegments ?? []).map(s => [s.edgeIndex, s.profile.color, s.profile.title, s.profile.profileKind]),
-    room.selectedNiches, defaultProfile && [defaultProfile.color, defaultProfile.title, defaultProfile.profileKind],
+    (room.profileSegments ?? []).map(s => [s.edgeIndex, s.profile.color, s.profile.title, s.profile.profileKind, s.profile.insertGroove]),
+    room.selectedNiches, defaultProfile && [defaultProfile.color, defaultProfile.title, defaultProfile.profileKind, defaultProfile.insertGroove],
   ]) : '', [on, points, room, defaultProfile]);
 
   // the renderer's code, fetched ahead so the first tap doesn't wait for it

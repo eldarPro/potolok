@@ -33,6 +33,22 @@ describe('roomItems', () => {
     expect(lineTotal(p, 'worker')).toBe(60 * 18 + 30 * 4);
   });
 
+  it('bills the room\'s insert by the metre of standard-profile walls', () => {
+    const r = rect('r', 5, 4, 0);
+    expect(roomItems(r).some(i => i.kind === 'insert')).toBe(false); // switched off — no line
+    r.insertId = 'i1';
+    r.insert = { id: 'i1', title: 'Вставка чёрная', color: '#1c1c1c', price: 40, priceInstall: 20, isDefault: false, description: '' };
+    const ins = roomItems(r).find(i => i.kind === 'insert')!;
+    expect(ins).toMatchObject({ itemId: 'i1', title: 'Вставка чёрная', qty: 18, corners: 0 });
+    expect(lineTotal(ins, 'client')).toBe(720);
+    expect(lineTotal(ins, 'worker')).toBe(360);
+    // a shadow wall takes no insert
+    r.profileSegments = r.profileSegments.map(s => s.edgeIndex === 3 ? { ...s, profile: { ...s.profile, profileKind: 'shadow' as const } } : s);
+    expect(roomItems(r).find(i => i.kind === 'insert')!.qty).toBe(14);
+    // the project's own price wins
+    expect(lineTotal(roomItems(r, { ...emptyPricing(), overrides: { i1: { price: 50 } } }).find(i => i.kind === 'insert')!, 'client')).toBe(700);
+  });
+
   it('bills no fabric corners for a plain rectangle', () => {
     const f = roomItems(rect('r', 5, 4, 0)).find(i => i.kind === 'fabric')!;
     expect(f.corners).toBe(0);

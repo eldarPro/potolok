@@ -89,8 +89,7 @@ const VisualizeWorkspace: React.FC<Props> = ({ visualization, onChange, room, fi
   const billing = useBilling();
   const generateFrom = async (base: VisualizationVersion[], text: string, request = text, layout?: LayoutBox[]) => {
     try {
-      const raw = await generateCeilingImages(base[base.length - 1].image, request, VARIANTS, layout);
-      const images = await Promise.all(raw.map(img => downscaleDataUrl(img)));
+      const images = await generateCeilingImages(base[base.length - 1].image, request, VARIANTS, layout);
       setPending({ base, prompt: text, images, selected: 0 });
       setPrompt('');
     } catch (e) {
@@ -100,7 +99,10 @@ const VisualizeWorkspace: React.FC<Props> = ({ visualization, onChange, room, fi
       if (code === 'expired') { billing.open('ai'); return; }
       const key = code === 'blocked' ? 'viz.errorBlocked'
         : code === 'limit' ? 'viz.errorLimit' : 'viz.error';
-      presentToast({ message: t(key), duration: 3000, color: 'danger', position: 'bottom' });
+      console.error('generation failed', e);
+      // the reason in brackets («HTTP 502», «network») tells a server fault from a bad connection
+      const why = key === 'viz.error' ? ` (${e instanceof ImageEditError ? e.message : 'network'})` : '';
+      presentToast({ message: t(key) + why, duration: 4000, color: 'danger', position: 'bottom' });
     }
   };
 

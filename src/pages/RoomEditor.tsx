@@ -9,20 +9,22 @@ import {
   createOutline, sparklesOutline, refreshOutline, trashOutline,
 } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
-import { getProject, upsertProject, withRoom, loadProfiles, loadLightings, loadNiches, loadFabrics, loadAccessories, loadServices, upsertAccessory, upsertService } from '../lib/storage';
+import { getProject, upsertProject, withRoom, loadProfiles, loadInserts, loadLightings, loadNiches, loadFabrics, loadAccessories, loadServices, upsertAccessory, upsertService } from '../lib/storage';
 import { syncNicheLights } from '../lib/nicheLight';
 import { uuid } from '../lib/uuid';
-import { Project, Room, CatalogItem, RoomProfileSegment, LightingCatalogItem, RoomLightingPoint, RoomLightingPath, NicheItem, RoomNicheElement, WallPoint, InsideShape, Accessory, AdditionalService } from '../types';
+import { Project, Room, CatalogItem, RoomProfileSegment, LightingCatalogItem, RoomLightingPoint, RoomLightingPath, NicheItem, RoomNicheElement, WallPoint, InsideShape, Accessory, AdditionalService, InsertItem } from '../types';
 import CeilingCanvas, { CanvasSelection, selectionKey } from '../components/CeilingCanvas';
 import ElementCard from '../components/ElementCard';
 import RoomSheet from '../components/RoomSheet';
 import SectionPanel, { PanelSection } from '../components/SectionPanel';
+import { useBilling } from '../components/BillingProvider';
+import { changesDrawing } from '../lib/billing';
 import BluetoothMeasureModal from '../components/BluetoothMeasureModal';
 import ManualMeasureModal from '../components/ManualMeasureModal';
 import { edgeLengthM, dist, pxToMeters, Point } from '../lib/geometry';
 import { isStraightWall } from '../lib/nicheGeometry';
 import { newWallNiche, newCrossNiche } from '../lib/nicheEdit';
-import { newInsideNiche, newPointsNiche, fitInside } from '../lib/nicheInside';
+import { newInsideNiche, newPointsNiche, newLineNiche, fitInsideShrunk } from '../lib/nicheInside';
 import { roomDiagonals, diagonalKey } from '../lib/diagonals';
 import { useT } from '../lib/i18n';
 import { useConfirm, usePrompt } from '../components/Dialogs';
@@ -49,6 +51,7 @@ const RoomEditor: React.FC = () => {
   const [project, setProject] = useState<Project | null>(null);
   const [room, setRoom] = useState<Room | null>(null);
   const [profiles, setProfiles] = useState<CatalogItem[]>([]);
+  const [inserts, setInserts] = useState<InsertItem[]>([]);
   const [lightings, setLightings] = useState<LightingCatalogItem[]>([]);
   const [fabrics, setFabrics] = useState<CatalogItem[]>([]);
   const [niches, setNiches] = useState<NicheItem[]>([]);
@@ -58,6 +61,10 @@ const RoomEditor: React.FC = () => {
   // `focus` is what's highlighted there, `preview` the typed, unapplied shape
   const [section, setSection] = useState<PanelSection | null>(null);
   const [focus, setFocus] = useState<CanvasSelection | null>(null);
+  // when the diagonals panel last opened by itself after an outline was closed
+  const diagAutoOpened = useRef(0);
+  // the diagonals panel was opened by finishing an outline (not by the button): it shows «Все верно» once
+  const [diagAfterDraw, setDiagAfterDraw] = useState(false);
   const [preview, setPreview] = useState<Point[] | null>(null);
   const [panelExpanded, setPanelExpanded] = useState(false);
   // a not-yet-applied change beyond the outline (a wall split: new corner + profiles)
@@ -67,6 +74,7 @@ const RoomEditor: React.FC = () => {
   useEffect(() => {
     setFocus(null); setPreview(null); setPreviewRoom(null);
     if (section !== 'profile') setSplitWall(null);
+    if (section !== 'diagonals') setDiagAfterDraw(false);
   }, [section]);
 
   // The element picked on the drawing — its card replaces the room panel
@@ -102,6 +110,9 @@ const RoomEditor: React.FC = () => {
   const confirm = useConfirm();
   const [bluetoothOpen, setBluetoothOpen] = useState(false);
   const [manualMeasureOpen, setManualMeasureOpen] = useState(false);
+  // after the trial an old room keeps its outline: lights, fabric and the rest still change
+  const { locked, open: openPlans } = useBilling();
+  const refuseDrawing = () => openPlans('editDrawing');
 
   const canvasContainerRef = useRef<HTMLDivElement>(null);
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
@@ -113,6 +124,7 @@ const RoomEditor: React.FC = () => {
     setProject(p);
     setRoom(p.rooms.find(r => r.id === roomId) ?? null);
     setProfiles(loadProfiles());
+    setInserts(loadInserts());
     setLightings(loadLightings());
     setFabrics(loadFabrics());
     setNiches(loadNiches());
@@ -184,7 +196,7 @@ const RoomEditor: React.FC = () => {
   })();
   // Part of the canvas the card hides: everything above the room panel it covers
   const panelHeight = (bodyRef.current?.clientHeight ?? 0) - canvasSize.height;
-  const obscuredBottom = liveSelection ? Math.max(0, cardHeight - panelHeight) : 0;
+  const obscuredBottom = liveSelection && !wideLayout ? Math.max(0, cardHeight - panelHeight) : 0;
 
   const handleVertexDragStart = () => roomHistory.beginGesture(room);
   const handleVertexDragEnd = () => roomHistory.endGesture();
@@ -197,6 +209,7 @@ const RoomEditor: React.FC = () => {
 
   const showSnapshot = (r: Room | null) => {
     if (!r) return;
+    if (locked && changesDrawing(room, r)) { refuseDrawing(); return; }
     setRoom(r);
     saveToProject(r);
   };
@@ -204,6 +217,8 @@ const RoomEditor: React.FC = () => {
   const handleRedo = () => showSnapshot(roomHistory.redo(room));
 
   const updateRoom = (partial: Partial<Room>) => {
+    // the canvas refuses on its own; this catches wall lengths, measures and anything else
+    if (locked && changesDrawing(room, partial)) { refuseDrawing(); setCanvasKey(k => k + 1); return; }
     if (!roomHistory.inGesture()) {
       // When committing a new polygon (points arrive from local canvas state),
       // push an "open polygon" snapshot so undo goes back to editable outline,
@@ -215,8 +230,8 @@ const RoomEditor: React.FC = () => {
         room.areaSqm === 0
       ) {
         undoTarget = { ...room, points: partial.points, areaSqm: 0, perimeterM: 0, profileSegments: [] };
-        // the next step after closing the outline: check its diagonals
-        if (partial.points.length >= 4) { setSelection(null); setSection('diagonals'); }
+        // the next step after closing the outline: check its diagonals, none of them picked
+        if (partial.points.length >= 4) { setSelection(null); setSection('diagonals'); setDiagAfterDraw(true); diagAutoOpened.current = performance.now(); }
       }
       roomHistory.record(undoTarget);
     }
@@ -255,6 +270,7 @@ const RoomEditor: React.FC = () => {
   };
 
   const clearDrawing = async () => {
+    if (locked && room.points.length) { refuseDrawing(); return; }
     const ok = await confirm({
       title: t('re.clearTitle'), message: t('re.clearMsg'), confirmText: t('re.clearConfirm'), tone: 'warning', dark: true,
     });
@@ -415,7 +431,7 @@ const RoomEditor: React.FC = () => {
   const handleNicheInsideTap = (pt: { x: number; y: number }, closing: boolean) => {
     if (!placingNiche || !nicheInside) return;
     if (nicheInside !== 'points') {
-      const fitted = fitInside(room, newInsideNiche(room, placingNiche, nicheInside, pt));
+      const fitted = fitInsideShrunk(room, newInsideNiche(room, placingNiche, nicheInside, pt));
       if (fitted) putNiche(fitted);
       else presentToast({ message: t('nc.noFit'), duration: 2000, position: 'top' });
       return;
@@ -426,6 +442,10 @@ const RoomEditor: React.FC = () => {
   const closeContour = () => {
     if (placingNiche && insidePts.length >= 3) putNiche(newPointsNiche(placingNiche, insidePts));
   };
+  // ...or left open: a line of any shape, from wall to wall or stopping short (a cap there)
+  const finishLine = () => {
+    if (placingNiche && insidePts.length >= 2) putNiche(newLineNiche(room.points, placingNiche, insidePts));
+  };
 
   const handleCancelPlacingNiche = () => { setPlacingNiche(null); setCrossStart(null); setInsidePts([]); };
 
@@ -435,6 +455,8 @@ const RoomEditor: React.FC = () => {
   const handleCanvasSelect = (s: CanvasSelection | null) => {
     if (section) {
       if (s && ((section === 'profile' && s.kind === 'wall') || (section === 'diagonals' && s.kind === 'diagonal'))) {
+        // the tap that finished the outline must not land on a diagonal of the panel it opened
+        if (s.kind === 'diagonal' && performance.now() - diagAutoOpened.current < 700) return;
         setFocus(s);
         return;
       }
@@ -448,8 +470,138 @@ const RoomEditor: React.FC = () => {
     setSelection(s);
   };
 
+  const placementBar = (
+    <div className="room-editor-placement" style={{
+      background: 'rgba(8, 12, 22, 0.94)',
+      backdropFilter: 'blur(20px)',
+      borderTop: '1px solid rgba(255,255,255,0.06)',
+      padding: '12px 16px',
+      paddingBottom: 'max(20px, env(safe-area-inset-bottom, 20px))',
+    }}>
+
+      {/* Lighting placing bar: how many so far */}
+      {placingLighting && (
+        <div style={{
+          marginBottom: 12, padding: '10px 14px',
+          background: 'rgba(249,168,37,0.12)',
+          borderRadius: 14,
+          border: '1px solid rgba(249,168,37,0.3)',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ flex: 1, fontSize: 13, color: 'rgba(255,255,255,0.7)' }}>
+              {isPlacingPath
+                ? `${t('re.lineHint')} · ${lightingPathPts.length} ${t('re.points')}`
+                : `${t('re.spotHint')} · ${placedNow} ${t('mc.pcs')}`}
+            </span>
+            <button
+              onClick={handleCancelPlacingLighting}
+              style={{
+                background: 'none', border: 'none', padding: 4,
+                cursor: 'pointer', color: 'rgba(255,255,255,0.35)', flexShrink: 0,
+              }}
+            >
+              <IonIcon icon={closeOutline} style={{ fontSize: 20, display: 'block' }} />
+            </button>
+            <button
+              onClick={handleFinishPlacingLighting}
+              style={{
+                padding: '6px 14px', borderRadius: 10,
+                background: '#F9A825', border: 'none',
+                color: '#000', fontSize: 13, fontWeight: 700, cursor: 'pointer', flexShrink: 0,
+              }}
+            >
+              {t('re.done')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Niche placing bar: which niche, along a wall or across the room,
+          then the tap(s) on the walls */}
+      {placingNiche && (
+        <div style={{
+          marginBottom: 12, padding: '10px 14px',
+          background: 'rgba(0,131,143,0.12)',
+          borderRadius: 14,
+          border: '1px solid rgba(0,131,143,0.35)',
+        }}>
+        {/* which niche is being placed — picked in the panel's «What to add», so just named here */}
+        <div className="niche-picked">
+          <b>{placingNiche.title}</b>
+          <small>{fmtPrice(placingNiche.price)} ₽/{t('unit.m')}</small>
+          <button className="niche-picked__close" onClick={handleCancelPlacingNiche} aria-label={t('sp.close')}>
+            <IonIcon icon={closeOutline} />
+          </button>
+        </div>
+        {/* what to do, above the choice it refers to */}
+        <div className="niche-hint">
+          {nicheInside === 'points' ? t('nc.pointsHint')
+            : nicheInside ? t('nc.insideTap')
+            : !nicheCross ? t('re.nicheTapWall') : !crossStart ? t('nc.crossFirst') : t('nc.crossSecond')}
+        </div>
+        <div className="niche-modes">
+          <button className={`niche-modes__btn${!nicheCross && !nicheInside ? ' niche-modes__btn--on' : ''}`} onClick={() => setNicheMode('along')}>
+            {t('nc.modeAlong')}
+          </button>
+          <button className={`niche-modes__btn${nicheCross ? ' niche-modes__btn--on' : ''}`} onClick={() => setNicheMode('across')}>
+            {t('nc.modeAcross')}
+          </button>
+          <button className={`niche-modes__btn${nicheInside ? ' niche-modes__btn--on' : ''}`} onClick={() => setNicheMode(nicheInside ?? 'circle')}>
+            {t('nc.modeInside')}
+          </button>
+        </div>
+        {/* inside the room: which shape — then a tap on the drawing */}
+        {nicheInside && (
+          <div className="niche-shapes">
+            {(['circle', 'rect', 'points'] as const).map(sh => (
+              <button key={sh} className={`niche-shapes__btn${nicheInside === sh ? ' niche-shapes__btn--on' : ''}`} onClick={() => setNicheMode(sh)}>
+                <ShapeMark shape={sh} />
+                {t(`nc.shape_${sh}`)}
+              </button>
+            ))}
+          </div>
+        )}
+        {/* always there while drawing by points, so the bar (and the drawing above it) doesn't jump on the first tap */}
+        {nicheInside === 'points' && (
+          <div className="niche-shapes">
+            <button className="niche-shapes__btn niche-shapes__btn--row" disabled={!insidePts.length} onClick={() => setInsidePts(ps => ps.slice(0, -1))}>
+              ↶ {t('nc.pointBack')}
+            </button>
+            <button className="niche-shapes__btn niche-shapes__btn--row niche-shapes__btn--go" disabled={insidePts.length < 2} onClick={finishLine}>
+              {t('nc.finishLine')}
+            </button>
+            <button className="niche-shapes__btn niche-shapes__btn--row niche-shapes__btn--go" disabled={insidePts.length < 3} onClick={closeContour}>
+              {t('nc.closeContour')}
+            </button>
+          </div>
+        )}
+        </div>
+      )}
+
+    </div>
+  );
+
+  const elementCard = liveSelection && (
+    <ElementCard
+      key={selectionKey(liveSelection)}
+      room={room}
+      selection={liveSelection}
+      pricing={project.pricing}
+      fabrics={fabrics}
+      profiles={profiles}
+      lightings={lightings}
+      niches={niches}
+      onChange={updateRoom}
+      onSelect={setSelection}
+      onSplitWall={i => { setSelection(null); setSection('profile'); setSplitWall(i); }}
+      onOpenSection={s => { setSelection(null); setSection(s); }}
+      onToast={message => presentToast({ message, duration: 1800, position: 'top' })}
+      onHeight={setCardHeight}
+    />
+  );
+
   return (
-    <IonPage className="dark-page" style={{ display: 'flex', flexDirection: 'column' }}>
+    <IonPage className="dark-page room-editor-page" style={{ display: 'flex', flexDirection: 'column' }}>
       <IonHeader className="dark-header">
         <IonToolbar>
           <IonButtons slot="start">
@@ -461,7 +613,8 @@ const RoomEditor: React.FC = () => {
           </div>
           <IonButtons slot="end">
             <IonButton className="editor-header__ai" onClick={() => router.push(`/project/${projectId}/room/${roomId}/visualize`, 'forward', 'push')}>
-              <IonIcon slot="start" icon={sparklesOutline} />AI
+              {/* tablet header has room for the full name */}
+              <IonIcon slot="start" icon={sparklesOutline} />{wideLayout ? t('viz.title') : 'AI'}
             </IonButton>
             <IonButton fill="clear" onClick={() => setMenuOpen(true)}>
               <IonIcon slot="icon-only" icon={ellipsisVerticalOutline} />
@@ -511,9 +664,12 @@ const RoomEditor: React.FC = () => {
                   message: t('re.outOfBounds'),
                   duration: 1500, position: 'bottom', color: 'danger',
                 })}
-                onOpenBluetooth={() => setBluetoothOpen(true)}
-                onOpenManualMeasure={() => setManualMeasureOpen(true)}
-                hideTools={!!section && !placingLighting && !placingNiche}
+                onOpenBluetooth={() => (locked ? refuseDrawing() : setBluetoothOpen(true))}
+                onOpenManualMeasure={() => (locked ? refuseDrawing() : setManualMeasureOpen(true))}
+                drawingLocked={locked}
+                onDrawingLocked={refuseDrawing}
+                // phone: an open section lifts the drawing and the tools step aside; tablet has room for both
+                hideTools={!wideLayout && !!section && !placingLighting && !placingNiche}
                 onToggleDiagonals={() => { setSelection(null); setSection(section === 'diagonals' ? null : 'diagonals'); }}
                 selection={section ? focus : liveSelection}
                 onSelect={handleCanvasSelect}
@@ -525,8 +681,10 @@ const RoomEditor: React.FC = () => {
             </div>
           </div>{/* end canvas */}
 
-          <div className={`room-editor-sidebar${room.areaSqm > 0 || section || placingLighting || placingNiche ? ' room-editor-sidebar--visible' : ''}`}>
+          <div className={`room-editor-sidebar${room.areaSqm > 0 || section || liveSelection || placingLighting || placingNiche ? ' room-editor-sidebar--visible' : ''}`}>
           {/* ── Bottom: the open section, the summary bar, or the finish bar while placing ── */}
+          {/* tablet: the selected element's card takes the section's place in the side panel */}
+          {wideLayout && elementCard && <div className="room-editor-panel">{elementCard}</div>}
           {section && !placingLighting && !placingNiche && (
             <div className="room-editor-panel" style={wideLayout ? undefined : { display: 'flex', flexDirection: 'column', minHeight: 0, ...(panelExpanded ? { flex: '0 0 68%' } : { flex: '0 1 auto', maxHeight: '50%' }) }}>
               <SectionPanel
@@ -535,6 +693,7 @@ const RoomEditor: React.FC = () => {
                 pricing={project.pricing}
                 fabrics={fabrics}
                 profiles={profiles}
+                inserts={inserts}
                 lightings={lightings}
                 niches={niches}
                 accessories={accessories}
@@ -544,6 +703,7 @@ const RoomEditor: React.FC = () => {
                 onPlaceNiche={n => { setSection(null); setNicheCross(false); setPlacingNiche(n); }}
                 focus={focus}
                 onFocus={setFocus}
+                afterDraw={diagAfterDraw}
                 onPickElement={s => { setSection(null); setSelection(s); }}
                 onPreview={setPreview}
                 splitWall={splitWall}
@@ -561,7 +721,7 @@ const RoomEditor: React.FC = () => {
               />
             </div>
           )}
-          {!placingLighting && !placingNiche ? (
+          {(!placingLighting && !placingNiche) || wideLayout ? (
             // nothing to fill in until the outline is drawn — the canvas guides that;
             // diagonals are the outline itself, not a tab here, so the bar steps aside for them
             room.areaSqm > 0 && (wideLayout || section !== 'diagonals') && <RoomSheet
@@ -569,137 +729,22 @@ const RoomEditor: React.FC = () => {
               active={section}
               room={room}
               pricing={project.pricing}
-              onOpenSection={s => { setSelection(null); setSection(section === s ? null : s); }}
+              onOpenSection={s => {
+                // a tab tapped mid-placing (tablet): lights placed so far stay, an unfinished niche goes
+                if (placingLighting) handleFinishPlacingLighting();
+                if (placingNiche) handleCancelPlacingNiche();
+                setSelection(null);
+                setSection(section === s && !placingLighting && !placingNiche ? null : s);
+              }}
               onOpenEstimate={() => router.push(`/project/${projectId}/summary?room=${roomId}`)}
             />
-          ) : (
-          <div className="room-editor-placement" style={{
-            background: 'rgba(8, 12, 22, 0.94)',
-            backdropFilter: 'blur(20px)',
-            borderTop: '1px solid rgba(255,255,255,0.06)',
-            padding: '12px 16px',
-            paddingBottom: 'max(20px, env(safe-area-inset-bottom, 20px))',
-          }}>
-
-            {/* Lighting placing bar: how many so far */}
-            {placingLighting && (
-              <div style={{
-                marginBottom: 12, padding: '10px 14px',
-                background: 'rgba(249,168,37,0.12)',
-                borderRadius: 14,
-                border: '1px solid rgba(249,168,37,0.3)',
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span style={{ flex: 1, fontSize: 13, color: 'rgba(255,255,255,0.7)' }}>
-                    {isPlacingPath
-                      ? `${t('re.lineHint')} · ${lightingPathPts.length} ${t('re.points')}`
-                      : `${t('re.spotHint')} · ${placedNow} ${t('mc.pcs')}`}
-                  </span>
-                  <button
-                    onClick={handleCancelPlacingLighting}
-                    style={{
-                      background: 'none', border: 'none', padding: 4,
-                      cursor: 'pointer', color: 'rgba(255,255,255,0.35)', flexShrink: 0,
-                    }}
-                  >
-                    <IonIcon icon={closeOutline} style={{ fontSize: 20, display: 'block' }} />
-                  </button>
-                  <button
-                    onClick={handleFinishPlacingLighting}
-                    style={{
-                      padding: '6px 14px', borderRadius: 10,
-                      background: '#F9A825', border: 'none',
-                      color: '#000', fontSize: 13, fontWeight: 700, cursor: 'pointer', flexShrink: 0,
-                    }}
-                  >
-                    {t('re.done')}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Niche placing bar: which niche, along a wall or across the room,
-                then the tap(s) on the walls */}
-            {placingNiche && (
-              <div style={{
-                marginBottom: 12, padding: '10px 14px',
-                background: 'rgba(0,131,143,0.12)',
-                borderRadius: 14,
-                border: '1px solid rgba(0,131,143,0.35)',
-              }}>
-              {/* which niche is being placed — picked in the panel's «What to add», so just named here */}
-              <div className="niche-picked">
-                <b>{placingNiche.title}</b>
-                <small>{fmtPrice(placingNiche.price)} ₽/{t('unit.m')}</small>
-                <button className="niche-picked__close" onClick={handleCancelPlacingNiche} aria-label={t('sp.close')}>
-                  <IonIcon icon={closeOutline} />
-                </button>
-              </div>
-              {/* what to do, above the choice it refers to */}
-              <div className="niche-hint">
-                {nicheInside === 'points' ? t('nc.pointsHint')
-                  : nicheInside ? t('nc.insideTap')
-                  : !nicheCross ? t('re.nicheTapWall') : !crossStart ? t('nc.crossFirst') : t('nc.crossSecond')}
-              </div>
-              <div className="niche-modes">
-                <button className={`niche-modes__btn${!nicheCross && !nicheInside ? ' niche-modes__btn--on' : ''}`} onClick={() => setNicheMode('along')}>
-                  {t('nc.modeAlong')}
-                </button>
-                <button className={`niche-modes__btn${nicheCross ? ' niche-modes__btn--on' : ''}`} onClick={() => setNicheMode('across')}>
-                  {t('nc.modeAcross')}
-                </button>
-                <button className={`niche-modes__btn${nicheInside ? ' niche-modes__btn--on' : ''}`} onClick={() => setNicheMode(nicheInside ?? 'circle')}>
-                  {t('nc.modeInside')}
-                </button>
-              </div>
-              {/* inside the room: which shape — then a tap on the drawing */}
-              {nicheInside && (
-                <div className="niche-shapes">
-                  {(['circle', 'rect', 'points'] as const).map(sh => (
-                    <button key={sh} className={`niche-shapes__btn${nicheInside === sh ? ' niche-shapes__btn--on' : ''}`} onClick={() => setNicheMode(sh)}>
-                      <ShapeMark shape={sh} />
-                      {t(`nc.shape_${sh}`)}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {/* always there while drawing by points, so the bar (and the drawing above it) doesn't jump on the first tap */}
-              {nicheInside === 'points' && (
-                <div className="niche-shapes">
-                  <button className="niche-shapes__btn niche-shapes__btn--row" disabled={!insidePts.length} onClick={() => setInsidePts(ps => ps.slice(0, -1))}>
-                    ↶ {t('nc.pointBack')}
-                  </button>
-                  <button className="niche-shapes__btn niche-shapes__btn--row niche-shapes__btn--go" disabled={insidePts.length < 3} onClick={closeContour}>
-                    {t('nc.closeContour')}
-                  </button>
-                </div>
-              )}
-              </div>
-            )}
-
-          </div>
-          )}
+          ) : placementBar}
 
           </div>
 
-          {liveSelection && (
-            <ElementCard
-              key={selectionKey(liveSelection)}
-              room={room}
-              selection={liveSelection}
-              pricing={project.pricing}
-              fabrics={fabrics}
-              profiles={profiles}
-              lightings={lightings}
-              niches={niches}
-              onChange={updateRoom}
-              onSelect={setSelection}
-              onSplitWall={i => { setSelection(null); setSection('profile'); setSplitWall(i); }}
-              onOpenSection={s => { setSelection(null); setSection(s); }}
-              onToast={message => presentToast({ message, duration: 1800, position: 'top' })}
-              onHeight={setCardHeight}
-            />
-          )}
+          {/* tablet: the placing bar floats over the drawing, the side panel keeps its tabs */}
+          {wideLayout && (placingLighting || placingNiche) && placementBar}
+          {!wideLayout && elementCard}
         </div>
 
 

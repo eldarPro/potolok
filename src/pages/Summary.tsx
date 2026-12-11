@@ -1,11 +1,11 @@
 import AdaptivePage from '../components/AdaptivePage';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  IonHeader, IonToolbar, IonTitle, IonContent,
-  IonButtons, IonBackButton, IonButton, IonIcon,
-  useIonRouter, useIonViewWillEnter, useIonViewDidEnter,
+  IonHeader, IonToolbar, IonTitle, IonContent, IonFooter,
+  IonButtons, IonBackButton, IonIcon,
+  useIonRouter, useIonViewWillEnter, useIonViewDidEnter, useIonToast,
 } from '@ionic/react';
-import { chevronBackOutline, downloadOutline, shareSocialOutline, createOutline, lockClosedOutline, chevronDownOutline } from 'ionicons/icons';
+import { chevronBackOutline, createOutline, lockClosedOutline, chevronDownOutline } from 'ionicons/icons';
 import { useLocation, useParams } from 'react-router-dom';
 import { getProject, loadMasterProfile, saveProjectPricing } from '../lib/storage';
 import { Project } from '../types';
@@ -13,7 +13,7 @@ import {
   EstimateItem, EstimateSide, ItemPrices, changedFor, lineTotal, objectTotals, projectEstimate, roomCorners, roomsUsing, withPrices,
 } from '../lib/pricing';
 import { itemTitle, lineCalc, sectionedItems } from '../lib/estimateFormat';
-import { fmtRub } from '../lib/format';
+import { fmtDec1, fmtRub } from '../lib/format';
 import { buildEstimatePdf, loadPdfFonts } from '../lib/estimatePdf';
 import { savePdf, sharePdf } from '../lib/sharePdf';
 import PriceEditSheet from '../components/PriceEditSheet';
@@ -22,12 +22,15 @@ import { advanceOf, fmtAdvanceDate, remainingAfter } from '../lib/advance';
 import { useT } from '../lib/i18n';
 import { projectTitle } from '../lib/clientContact';
 import './Summary.css';
-import { useBilling } from '../components/BillingProvider';
+import HelpHint from '../components/HelpHint';
+import { DocActionBar, DocBusy, DocPreviewSheet } from '../components/DocActions';
+import { pdfPageImages } from '../lib/pdfPages';
+import type jsPDF from 'jspdf';
 
 const signedRub = (v: number) => `${v < 0 ? '−' : '+'}${fmtRub(Math.abs(v))}`;
 
 const Summary: React.FC = () => {
-  const { t, nRooms } = useT();
+  const { t, tn, nRooms } = useT();
   const { id } = useParams<{ id: string }>();
   const location = useLocation();
   const router = useIonRouter();
@@ -39,6 +42,9 @@ const Summary: React.FC = () => {
   const [side, setSide] = useState<EstimateSide>(query.get('tab') === 'worker' ? 'worker' : 'client');
   const [editing, setEditing] = useState<EstimateItem | null>(null);
   const [showAdvance, setShowAdvance] = useState(false);
+  const [busy, setBusy] = useState<DocBusy>('');
+  // the very PDF that will go out, its pages as pictures
+  const [preview, setPreview] = useState<{ doc: jsPDF; pages: string[] } | null>(null);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => {
     if (!focusRoomId) return {};
     const rooms = getProject(id)?.rooms ?? [];
@@ -60,7 +66,7 @@ const Summary: React.FC = () => {
   // Warm the PDF font so sharing doesn't lose the tap's user activation to a fetch
   useEffect(() => { loadPdfFonts().catch(() => {}); }, []);
 
-  const { requirePaid } = useBilling();
+  const [presentToast] = useIonToast();
 
   if (!project) return null;
 
@@ -90,13 +96,36 @@ const Summary: React.FC = () => {
 
   const pdfFileName = `${worker ? 'naryad' : 'smeta'}_${projectTitle(project).replace(/[\s/\\,.]+/g, '_') || 'project'}.pdf`;
   const pdfTitle = t(worker ? 'pdf.workerTitle' : 'pd.estimate');
-  const handlePDF = async () => {
-    if (!requirePaid('pdf')) return;
-    savePdf(await buildEstimatePdf(project, est, side, t, loadMasterProfile()), pdfFileName, pdfTitle);
+  const build = () => buildEstimatePdf(project, est, side, t, loadMasterProfile());
+  const fail = (key: string) => (e: unknown) => {
+    console.error(e);
+    presentToast({ message: t(key), duration: 2500, color: 'danger', position: 'top' });
   };
-  const handleShare = async () => {
-    if (!requirePaid('pdf')) return;
-    sharePdf(await buildEstimatePdf(project, est, side, t, loadMasterProfile()), pdfFileName, pdfTitle);
+  /** Share the PDF: the one just previewed, or a fresh one */
+  const send = async (ready?: jsPDF) => {
+    if (busy) return;
+    setBusy('send');
+    try {
+      await sharePdf(ready ?? await build(), pdfFileName, pdfTitle);
+      setPreview(null);
+    } catch (e) { fail('ws.shareError')(e); } finally { setBusy(''); }
+  };
+  const save = async (doc: jsPDF) => {
+    if (busy) return;
+    setBusy('save');
+    try {
+      const to = await savePdf(doc, pdfFileName, pdfTitle);
+      if (to === 'documents') presentToast({ message: t('sum.savedDocs', { name: pdfFileName }), duration: 3000, position: 'top', color: 'success' });
+      setPreview(null);
+    } catch (e) { fail('doc.saveError')(e); } finally { setBusy(''); }
+  };
+  const showPreview = async () => {
+    if (busy) return;
+    setBusy('preview');
+    try {
+      const doc = await build();
+      setPreview({ doc, pages: await pdfPageImages(doc, Math.min(window.innerWidth, 640) - 32) });
+    } catch (e) { fail('ws.previewError')(e); } finally { setBusy(''); }
   };
 
   const openPrices = () => router.push(`/project/${id}/prices${worker ? '?side=worker' : ''}`, 'forward', 'push');
@@ -110,14 +139,6 @@ const Summary: React.FC = () => {
             <IonBackButton text="" icon={chevronBackOutline} defaultHref={`/project/${id}`} />
           </IonButtons>
           <IonTitle>{t('pd.estimate')}</IonTitle>
-          <IonButtons slot="end">
-            <IonButton fill="clear" onClick={handleShare}>
-              <IonIcon slot="icon-only" icon={shareSocialOutline} />
-            </IonButton>
-            <IonButton fill="clear" onClick={handlePDF}>
-              <IonIcon slot="icon-only" icon={downloadOutline} />
-            </IonButton>
-          </IonButtons>
         </IonToolbar>
       </IonHeader>
 
@@ -150,7 +171,7 @@ const Summary: React.FC = () => {
                 ? t('sum.toWorker')
                 : advance
                   ? t('adv.leftOf', { total: fmtRub(est.clientTotal) })
-                  : `${t('sum.toPay')} · ${totalSqm.toFixed(1)} ${t('unit.sqm')} · ${est.rooms.length} ${nRooms(est.rooms.length)}`}
+                  : `${t('sum.toPay')} · ${fmtDec1(totalSqm)} ${t('unit.sqm')} · ${est.rooms.length} ${nRooms(est.rooms.length)}`}
             </small>
             {!worker && advance && (
               <button className="summary-total__advance" onClick={() => setShowAdvance(true)}>
@@ -202,7 +223,8 @@ const Summary: React.FC = () => {
                   />
                 </button>
                 <div className="summary-room__dims">
-                  {r.room.areaSqm.toFixed(2)} {t('unit.sqm')} · {r.room.perimeterM.toFixed(2)} {t('unit.m')} · {roomCorners(r.room)} {t('sum.corners')}
+                  {r.room.areaSqm.toFixed(2)} {t('unit.sqm')} · {r.room.perimeterM.toFixed(2)} {t('unit.m')} · {tn('sum.cornersN', roomCorners(r.room))}
+                  <HelpHint title={t('help.cornersTitle')}>{t('help.corners')}</HelpHint>
                   {isCollapsed && lineCount > 0 && ` · ${t('rs.positions', { n: lineCount })}`}
                 </div>
                 {!isCollapsed && groups.map(g => (
@@ -316,6 +338,20 @@ const Summary: React.FC = () => {
           onSave={prices => editing && savePrices(editing, prices)}
         />
       </IonContent>
+
+      <IonFooter className="summary-footer">
+        <DocActionBar busy={busy} tone={side} onPreview={showPreview} onSend={() => send()} />
+      </IonFooter>
+      <DocPreviewSheet
+        pages={preview?.pages ?? null}
+        title={t(worker ? 'doc.seenByCrew' : 'doc.seenByClient')}
+        fileName={pdfFileName}
+        busy={busy}
+        tone={side}
+        onClose={() => setPreview(null)}
+        onSend={() => preview && send(preview.doc)}
+        onSave={() => preview && save(preview.doc)}
+      />
     </AdaptivePage>
   );
 };

@@ -1,6 +1,7 @@
-import { NicheItem, Room, RoomNicheInside } from '../types';
+import { NicheItem, Room, RoomNicheInside, RoomNichePath } from '../types';
 import {
   Point, dist, pxToCm, sampleArc, edgeLen, tessellateRoom, polygonPerimeter, polygonArea, pointInPolygon, distToSegment,
+  nearestPointOnOutline, nicheFreeEnds, pxToMeters,
 } from './geometry';
 import { inwardNormal, isStraightWall } from './nicheGeometry';
 import { uuid } from './uuid';
@@ -183,6 +184,30 @@ export function fitInside(room: Room, n: RoomNicheInside): RoomNicheInside | nul
   return insideFits(room, cur) ? cur : null;
 }
 
+/** Smallest circle or rectangle side a niche is shrunk to, cm */
+export const MIN_INSIDE_CM = 20;
+
+/**
+ * Like fitInside, but a circle or rectangle too big for the room (the default
+ * 120 cm circle in a 100 cm wide room) is made smaller, 10 % a step, until it
+ * fits — the master puts it on and types the real size after. null when even
+ * the smallest one doesn't fit.
+ */
+export function fitInsideShrunk(room: Room, n: RoomNicheInside): RoomNicheInside | null {
+  const fitted = fitInside(room, n);
+  if (fitted || (n.shape !== 'circle' && n.shape !== 'rect')) return fitted;
+  const s = insideSizes(n);
+  for (let k = 0.9; k > 0.05; k -= 0.1) {
+    const size = n.shape === 'circle'
+      ? { d: Math.round(s.d * k) }
+      : { length: Math.round(s.length * k), width: Math.round(s.width * k) };
+    if (Math.min(...Object.values(size)) < MIN_INSIDE_CM) break;
+    const smaller = fitInside(room, setInsideSizes(n, size));
+    if (smaller) return smaller;
+  }
+  return null;
+}
+
 /** Centre of the room's area — where «to the middle» puts a niche */
 export function roomCentre(room: Room): Point | null {
   const ps = tessellateRoom(room.points, true);
@@ -202,6 +227,13 @@ export function centreInside(room: Room, n: RoomNicheInside): RoomNicheInside {
   return moveInside(n, c.x - now.x, c.y - now.y);
 }
 
+/** The niche stands in the middle of the room (within half a centimetre) */
+export function isCentred(room: Room, n: RoomNicheInside): boolean {
+  const c = roomCentre(room);
+  if (!c) return false;
+  return pxToCm(dist(insideCentre(n), c)) < 0.5;
+}
+
 /** A circle or rectangle of `item` around `c`, sized like the last such niche in the room */
 export function newInsideNiche(room: Room, item: NicheItem, shape: 'circle' | 'rect', c: Point): RoomNicheInside {
   const last = [...(room.selectedNiches ?? [])].reverse().find((x): x is RoomNicheInside => x.kind === 'inside' && x.shape === shape);
@@ -218,6 +250,29 @@ export const newPointsNiche = (item: NicheItem, points: Point[]): RoomNicheInsid
   id: uuid(), kind: 'inside', nicheId: item.id, niche: { ...item }, shape: 'points',
   points: points.map(p => ({ x: p.x, y: p.y })),
 });
+
+/**
+ * A niche drawn by points and left open: a line (a curtain track with a turn, a niche that runs
+ * from wall to wall round a corner). Priced by length and turns; an end that stops short of a
+ * wall is closed with a cap.
+ */
+export function newLineNiche(roomPoints: Point[], item: NicheItem, pts: Point[]): RoomNichePath {
+  const points = pts.map(p => ({ x: p.x, y: p.y }));
+  let lengthPx = 0;
+  for (let i = 1; i < points.length; i++) lengthPx += dist(points[i - 1], points[i]);
+  const [startFree, endFree] = nicheFreeEnds(roomPoints, points);
+  return {
+    id: uuid(), kind: 'path', nicheId: item.id, niche: { ...item },
+    points, lengthM: pxToMeters(lengthPx), caps: +startFree + +endFree,
+  };
+}
+
+/** A tap within `snapPx` of a wall lands on the wall, so a line can start and end at it; null — too far */
+export function snapToWall(roomPoints: Point[], p: Point, snapPx: number): Point | null {
+  if (roomPoints.length < 3) return null;
+  const near = nearestPointOnOutline(p, tessellateRoom(roomPoints, true));
+  return near.distance <= snapPx ? { x: near.point.x, y: near.point.y } : null;
+}
 
 /** A copy set off a little to the side, so both stay visible */
 export const copyInside = (n: RoomNicheInside): RoomNicheInside => ({ ...moveInside(n, cmToPx(30), cmToPx(30)), id: uuid() });

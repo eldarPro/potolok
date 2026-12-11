@@ -64,9 +64,9 @@ export const TitleField: React.FC<{ value: string; onChange: (v: string) => void
   );
 };
 
-export const PriceField: React.FC<{ label: string; value: number; onChange: (v: number) => void }> = ({ label, value, onChange }) => (
+export const PriceField: React.FC<{ label: string; value: number; onChange: (v: number) => void; help?: React.ReactNode }> = ({ label, value, onChange, help }) => (
   <IonItem>
-    <IonLabel position="stacked">{label}</IonLabel>
+    <IonLabel position="stacked">{label}{help}</IonLabel>
     <PriceInput value={value} onChange={onChange} />
   </IonItem>
 );

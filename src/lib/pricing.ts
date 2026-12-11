@@ -2,13 +2,14 @@ import { Project, ProjectPricing, PriceOverride, Room, RoomNicheElement } from '
 import { totalFabricCorners } from './geometry';
 import { crossCorners, nicheCutPaths, nicheMetrics } from './nicheGeometry';
 import { insideMetrics } from './nicheInside';
+import { insertLengthM } from './fabric';
 
 // The first 4 corners of a room (a plain rectangle) are free — only extra
 // corners past that add to the fabric price.
 export const FREE_FABRIC_CORNERS = 4;
 
 export type EstimateSide = 'client' | 'worker';
-export type ItemKind = 'fabric' | 'profile' | 'lighting' | 'accessory' | 'service' | 'niche';
+export type ItemKind = 'fabric' | 'profile' | 'insert' | 'lighting' | 'accessory' | 'service' | 'niche';
 export type NichePart = 'cap' | 'cornice' | 'curve';
 
 /** 'm2' | 'm' | 'pcs' are unit codes; anything else is an accessory's own unit label */
@@ -172,6 +173,8 @@ export const roomItems = (room: Room, pricing?: ProjectPricing): EstimateItem[] 
   }
   for (const seg of room.profileSegments ?? [])
     add(seg.profileId, 'profile', seg.profile.title, 'm', seg.profile, seg.lengthM, 1);
+  // the insert strip runs along every wall with a standard profile
+  if (room.insert) add(room.insertId ?? room.insert.id, 'insert', room.insert.title, 'm', room.insert, insertLengthM(room));
   for (const e of room.lighting ?? [])
     add(e.catalogItemId, 'lighting', e.catalogItem.title, e.kind === 'path' ? 'm' : 'pcs', e.catalogItem, e.kind === 'path' ? e.lengthM : 1);
   for (const a of room.selectedAccessories ?? [])
@@ -229,7 +232,7 @@ export const projectItems = (est: ProjectEstimate): EstimateItem[] => {
     byId[i.itemId] = { ...i };
     out.push(byId[i.itemId]);
   }
-  const order: ItemKind[] = ['fabric', 'profile', 'lighting', 'accessory', 'service', 'niche'];
+  const order: ItemKind[] = ['fabric', 'profile', 'insert', 'lighting', 'accessory', 'service', 'niche'];
   return out.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
 };
 

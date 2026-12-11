@@ -1,4 +1,4 @@
-import React, { useContext, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { IonIcon } from '@ionic/react';
 import { closeOutline, searchOutline, addOutline } from 'ionicons/icons';
 import { useT } from '../../lib/i18n';
@@ -33,19 +33,51 @@ export const Search: React.FC<{ value: string; onChange: (v: string) => void }> 
   );
 };
 
+const visibleArea = () => ({
+  top: window.visualViewport?.offsetTop ?? 0,
+  height: window.visualViewport?.height ?? window.innerHeight,
+});
+
+/**
+ * Where a popover list sits: at its button (below, or above in the screen's lower half),
+ * its right edge under the button's. When the screen shrinks after opening — the system
+ * keyboard for the search — it hugs the top of what's still visible, so the search and
+ * the first rows stay above the keyboard.
+ */
+export const usePopoverStyle = (anchor: DOMRect, width: number): React.CSSProperties => {
+  const [openHeight] = useState(() => window.innerHeight);
+  const [area, setArea] = useState(visibleArea);
+  useEffect(() => {
+    const update = () => setArea(visibleArea());
+    const vv = window.visualViewport;
+    window.addEventListener('resize', update);
+    vv?.addEventListener('resize', update);
+    vv?.addEventListener('scroll', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      vv?.removeEventListener('resize', update);
+      vv?.removeEventListener('scroll', update);
+    };
+  }, []);
+  const left = Math.min(Math.max(8, anchor.right - width), window.innerWidth - width - 8);
+  // 80 px: browser bars come and go without a keyboard
+  if (area.height < openHeight - 80) {
+    return { width, left, top: area.top + 8, maxHeight: Math.min(PICK_MENU_MAX_H, area.height - 16) };
+  }
+  const up = anchor.top > openHeight / 2;
+  return {
+    width,
+    left,
+    maxHeight: Math.min(PICK_MENU_MAX_H, (up ? anchor.top : openHeight - anchor.bottom) - 16),
+    ...(up ? { bottom: window.innerHeight - anchor.top + 6 } : { top: anchor.bottom + 6 }),
+  };
+};
+
 /** «What to add» under the section's «+ Add …» button: the same list for lights and niches */
 const AddMenu: React.FC<{ anchor: DOMRect; choices: AddChoice[]; onClose: () => void }> = ({ anchor, choices, onClose }) => {
   const { t } = useT();
   const [q, setQ] = useState('');
-  const up = anchor.top > window.innerHeight / 2;
-  // right edge under the button, but never off either side of the screen
-  const width = Math.min(320, window.innerWidth - 16);
-  const pos: React.CSSProperties = {
-    width,
-    left: Math.min(Math.max(8, anchor.right - width), window.innerWidth - width - 8),
-    maxHeight: Math.min(PICK_MENU_MAX_H, (up ? anchor.top : window.innerHeight - anchor.bottom) - 16),
-    ...(up ? { bottom: window.innerHeight - anchor.top + 6 } : { top: anchor.bottom + 6 }),
-  };
+  const pos = usePopoverStyle(anchor, Math.min(320, window.innerWidth - 16));
   return createPortal(
     <div className="spanel-menu">
       <div className="spanel-menu__backdrop spanel-menu__backdrop--dim" onClick={onClose} />
@@ -53,6 +85,7 @@ const AddMenu: React.FC<{ anchor: DOMRect; choices: AddChoice[]; onClose: () => 
         <div className="spanel-menu__title">{t('sp.whatToAdd')}</div>
         {choices.length > SEARCH_FROM && <div className="spanel-menu__search"><Search value={q} onChange={setQ} /></div>}
         <div className="spanel-menu__scroll">
+          {q && !choices.some(c => matches(q, c.title)) && <Empty text={t('proj.noResults')} />}
           {choices.filter(c => matches(q, c.title)).map(c => (
             <button key={c.id} className="spanel-menu__item" disabled={c.disabled} onClick={() => { onClose(); c.onPick(); }}>
               <span className="spanel-menu__sym">{c.sym}</span>

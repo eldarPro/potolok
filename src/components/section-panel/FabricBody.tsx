@@ -13,10 +13,12 @@ export const FabricBody: React.FC<SectionProps> = ({ room, pricing, fabrics, onC
   const [q, setQ] = useState('');
   if (fabrics.length === 0) return <div className="spanel__body"><Empty text={t('mat.noFabrics')} addTo="fabrics" /></div>;
   const price = (f: CatalogItem) => pricing?.overrides[f.id]?.price ?? f.price;
+  const shown = fabrics.filter(f => matches(q, f.title));
   return (
     <div className="spanel__body">
       {fabrics.length > SEARCH_FROM && <Search value={q} onChange={setQ} />}
-      {fabrics.filter(f => matches(q, f.title)).map(f => {
+      {shown.length === 0 && <Empty text={t('proj.noResults')} />}
+      {shown.map(f => {
         const on = room.fabricId === f.id;
         return (
           <button key={f.id} className={`spanel__row spanel__pick${on ? ' spanel__row--picked' : ''}`}

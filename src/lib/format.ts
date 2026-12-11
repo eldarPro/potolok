@@ -12,6 +12,9 @@ export const fmtRub = (v: number) => `${fmtNum(v)} ₽`;
 /** «1 250,5» — a price as typed, kopecks kept (up to 2 digits) */
 export const fmtPrice = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: 2 });
 
+/** «2», «18,4», «1 250,5» — up to one decimal, no trailing «,0» (areas, running metres) */
+export const fmtDec1 = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: 1 });
+
 /** «4,5» — a decimal comma, digits as they are */
 export const decimalComma = (v: number | string) => String(v).replace('.', ',');
 

@@ -9,8 +9,21 @@ export interface RoomProfileSegment {
 export type FabricFinish = 'matte' | 'satin' | 'gloss';
 
 /** How a wall profile shows at the canvas edge: an insert strip (standard), a
- *  dark gap (shadow), a lit gap (floating) or nothing at all (gapless) */
+ *  dark gap (shadow), a lit gap (floating) or nothing at all (gapless).
+ *  Not picked in the price list any more — see insertGroove and profileKind() */
 export type ProfileKind = 'standard' | 'shadow' | 'floating' | 'gapless';
+
+/** Insert strip pressed into a standard profile's gap at the wall; priced per metre */
+export interface InsertItem {
+  id: string;
+  title: string;
+  /** strip colour — not always the fabric's */
+  color: string;
+  price: number;
+  priceInstall: number;
+  isDefault: boolean;
+  description: string;
+}
 
 /** A fabric or a wall profile in the price list (they share the shape) */
 export interface CatalogItem {
@@ -25,8 +38,10 @@ export interface CatalogItem {
   description: string;
   /** fabrics only; unset — guessed from the title (see fabricFinish) */
   finish?: FabricFinish;
-  /** profiles only; unset — guessed from the title (see profileKind) */
+  /** profiles only; set by older versions of the price list, still read (see profileKind) */
   profileKind?: ProfileKind;
+  /** profiles only: has a groove for an insert strip; unset — from profileKind / the title (see takesInsert) */
+  insertGroove?: boolean;
 }
 
 export interface AdditionalService {
@@ -267,6 +282,9 @@ export interface Room {
   hiddenDiagonals?: string[];
   /** This room's own film shrink for the workshop; unset — the order's */
   shrink?: Shrink;
+  /** Insert strip along the standard-profile walls; unset/null — none */
+  insertId?: string | null;
+  insert?: InsertItem | null;
 }
 
 /**
@@ -319,10 +337,14 @@ export interface ProjectAdvance {
 /** approval — set on creation; the rest the master sets by hand */
 export type ProjectStatus = 'approval' | 'inWork' | 'done' | 'cancelled';
 
+export interface GeoPoint { lat: number; lon: number }
+
 export interface Project {
   id: string;
   clientName: string;
   address: string;
+  /** The point picked on the map for the address; missing = typed by hand or older project */
+  geo?: GeoPoint;
   phone: string;
   notes: string;
   createdAt: string;

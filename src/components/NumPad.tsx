@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { IonIcon } from '@ionic/react';
-import { backspaceOutline, chevronDownOutline } from 'ionicons/icons';
+import { backspaceOutline } from 'ionicons/icons';
 import './NumPad.css';
 import { useT } from '../lib/i18n';
 
@@ -129,6 +129,24 @@ const mark = (el: HTMLInputElement, on: boolean, fresh = true) => {
   else delete el.dataset.numpad;
 };
 
+// Keys fire on pointerdown. A key that hides the pad or finishes a form («Готово», «Построить»,
+// «Скрыть») changes what lies under the finger before the tap is over, and the click that ends the
+// same tap lands there: a date field opens its calendar, a diagonal row of the panel that just
+// opened gets picked. That stray click (and its mouse events) is dropped. Clicks on the pad itself
+// still go through, so a pad that stays open works as before.
+let swallowUntil = 0;
+const armSwallow = () => { swallowUntil = Date.now() + 500; };
+if (typeof document !== 'undefined') {
+  const drop = (e: Event) => {
+    if (Date.now() > swallowUntil) return;
+    if ((e.target as Element | null)?.closest?.('.npad')) return;
+    if (e.type === 'click') swallowUntil = 0;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  for (const type of ['mousedown', 'mouseup', 'click']) document.addEventListener(type, drop, true);
+}
+
 const close = (silent = false) => {
   if (!active) return;
   const prev = active;
@@ -153,6 +171,7 @@ const done = () => {
   if (next) { next.focus(); return; }
   const p = active.props.current;
   if (p.enterDisabled) return;
+  armSwallow();
   if (!p.pinned) close();
   p.onEnter?.();
 };
@@ -360,7 +379,7 @@ export const NumPad: React.FC = () => {
         )}
         {p.pinned
           ? <Key onPress={() => press('00')}>00</Key>
-          : <Key className="npad__key--fn" onPress={() => close()}><IonIcon icon={chevronDownOutline} /></Key>}
+          : <Key className="npad__key--fn" onPress={() => { armSwallow(); close(); }}>{t('pad.hide')}</Key>}
         <Key onPress={() => press('0')}>0</Key>
         <Key className="npad__key--fn" onPress={() => press('.')} disabled={!p.decimal}>,</Key>
         {actions && <ActionKey a={actions[2]} />}
@@ -372,7 +391,7 @@ export const NumPad: React.FC = () => {
 
 const ActionKey: React.FC<{ a?: PadAction }> = ({ a }) =>
   a ? (
-    <Key className={`npad__key--stack ${a.primary ? 'npad__key--act' : 'npad__key--fn'}`} onPress={a.onClick} disabled={a.disabled}>
+    <Key className={`npad__key--stack ${a.primary ? 'npad__key--act' : 'npad__key--fn'}`} onPress={() => { armSwallow(); a.onClick(); }} disabled={a.disabled}>
       {a.icon && <span className="npad__key-icon">{a.icon}</span>}
       <span>{a.label}</span>
     </Key>

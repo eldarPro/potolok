@@ -6,6 +6,7 @@ import { advanceOf, fmtAdvanceDate, remainingAfter } from './advance';
 import { EstimateSide, ProjectEstimate, lineTotal, objectTotals, roomCorners } from './pricing';
 import { itemTitle, lineCalc, sectionedItems } from './estimateFormat';
 import { fmtRub } from './format';
+import { addCrewPages } from './crewPdf';
 import regularUrl from '../assets/fonts/NotoSans-Regular.ttf?url';
 import boldUrl from '../assets/fonts/NotoSans-Bold.ttf?url';
 
@@ -191,6 +192,8 @@ export async function buildEstimatePdf(project: Project, est: ProjectEstimate, s
       y += 2;
     }
     row(t('pdf.workerPay'), fmtRub(est.workerTotal), 15, true);
+    // then how to put each room up: drawing, lights tied to the walls, materials
+    addCrewPages(doc, project, est.rooms.map(r => r.room), t, font);
   }
   return doc;
 }

@@ -1,0 +1,40 @@
+.help-hint {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  margin-left: 6px;
+  padding: 0;
+  vertical-align: 1px;
+  border-radius: 50%;
+  background: none;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+}
+/* a bigger tap target than the drawn circle */
+.help-hint::after { content: ''; position: absolute; inset: -10px; }
+
+.help-hint--light { border: 1.5px solid var(--ion-color-primary); color: var(--ion-color-primary); }
+.help-hint--dark { border: 1.5px solid #64b5f6; color: #64b5f6; }
+
+.help-sheet__text {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--color-text);
+  white-space: pre-line;
+}
+
+.help-sheet__ok {
+  margin-top: 6px;
+  height: 48px;
+  border: none;
+  border-radius: 12px;
+  background: var(--ion-color-primary);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+}

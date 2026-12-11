@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { IonIcon } from '@ionic/react';
 import {
-  closeOutline, checkmarkOutline, chevronBackOutline, chevronForwardOutline, removeOutline, gitCommitOutline, resizeOutline, bulbOutline,
+  closeOutline, checkmarkOutline, chevronForwardOutline, removeOutline, gitCommitOutline, resizeOutline, bulbOutline,
   analyticsOutline, albumsOutline, layersOutline, cutOutline,
   trashOutline, listOutline, copyOutline, gitNetworkOutline,
   arrowBackOutline, arrowForwardOutline, arrowUpOutline, arrowDownOutline,
@@ -18,7 +18,7 @@ import { pickFrame, frameCoords } from '../lib/lightScales';
 import { hasCornice, nicheCapId, nicheCost, NicheCostPart } from '../lib/pricing';
 import { nicheMetrics, nicheShape, nicheSpan, crossLine, crossCorners, crossWidthCm, wallLengthCm } from '../lib/nicheGeometry';
 import {
-  insideSizes, setInsideSizes, gapWalls, wallGapCm, setWallGap, centreInside, turnInside, insideFits, copyInside,
+  insideSizes, setInsideSizes, gapWalls, wallGapCm, setWallGap, centreInside, isCentred, turnInside, insideFits, copyInside,
 } from '../lib/nicheInside';
 import { setNicheSizes, changeNicheWalls, setCrossEnd, DEPTH_OPTIONS, clampDepth } from '../lib/nicheEdit';
 import { diagonalCm, diagonalKey, shapeDiagonals, reshapeByDiagonals, diagonalRangeCm } from '../lib/diagonals';
@@ -31,6 +31,10 @@ import { useT } from '../lib/i18n';
 import { LightIcon } from './LightMarks';
 import { wallArcIcon, wallLineIcon } from '../lib/icons';
 import { fmtRub, parseDecimal } from '../lib/format';
+import { createPortal } from 'react-dom';
+import { Empty, Search, usePopoverStyle } from './section-panel/parts';
+import { SEARCH_FROM, matches } from './section-panel/model';
+import './SectionPanel.css';
 import './ElementCard.css';
 
 interface Props {
@@ -81,7 +85,10 @@ const ElementCard: React.FC<Props> = props => {
   const [draft, setDraft] = useState<string | null>(null);
   const committed = useRef<string | null>(null);
   // which list is open: the element's own type, or the strip in a niche
-  const [pickerOpen, setPickerOpen] = useState<'main' | 'strip' | null>(null);
+  // which list is open and the row it drops from
+  const [pickerOpen, setPickerOpenState] = useState<{ kind: 'main' | 'strip'; rect: DOMRect } | null>(null);
+  const openPicker = (kind: 'main' | 'strip', el: HTMLElement) => setPickerOpenState({ kind, rect: el.getBoundingClientRect() });
+  const closePicker = () => setPickerOpenState(null);
 
   // Typing a size: the card rides up on the number pad (it lies over the screen, nothing
   // is resized) and shows just the sizes; the canvas keeps the element clear of both
@@ -196,11 +203,11 @@ const ElementCard: React.FC<Props> = props => {
     );
   };
 
-  /** The current choice as one row; the full list opens over everything on tap */
+  /** The current choice as one row; the full list drops from it on tap, as a wall's profile does in the section */
   const selectRow = (label: string, mark: React.ReactNode, title: string, price: string) => (
     <>
       <div className="ecard__label">{label}</div>
-      <button className="ecard__select" onClick={() => setPickerOpen('main')}>
+      <button className="ecard__select" onClick={e => openPicker('main', e.currentTarget)}>
         {mark}
         <span className="ecard__select-title">{title}</span>
         {price && <span className="ecard__select-price">{price}</span>}
@@ -442,9 +449,9 @@ const ElementCard: React.FC<Props> = props => {
       noneLabel: t('nc.noLight'),
       onPick: pickLight,
     };
-    const openLightPicker = () => {
+    const openLightPicker = (e: React.MouseEvent<HTMLElement>) => {
       if (!strips.length && !light) { props.onToast(t('nc.noStrip')); return; }
-      setPickerOpen('strip');
+      openPicker('strip', e.currentTarget);
     };
     const lightCost = light ? priceOf(light.catalogItem) * light.lengthM : 0;
     const n = pts.length;
@@ -533,7 +540,7 @@ const ElementCard: React.FC<Props> = props => {
           </div>
         )}
         <div className="ecard__chips ecard__chips--acts">
-          <button className="ecard__chip" onClick={() => put(centreInside(room, inside))}>{t('nc.toCentre')}</button>
+          <CentreChip centred={isCentred(room, inside)} label={t('nc.toCentre')} onCentre={() => put(centreInside(room, inside))} />
           {inside.shape === 'rect' && <button className="ecard__chip" onClick={() => put(turnInside(inside))}>{t('nc.turn')}</button>}
         </div>
         {inside.shape === 'points' && <div className="ecard__hint">{t('nc.pointsEdit')}</div>}
@@ -605,7 +612,7 @@ const ElementCard: React.FC<Props> = props => {
         </button>
       )}
       {canLight && <>
-        <div className="ecard__label">{t('nc.lightIn')}</div>
+        <div className={`ecard__label${light ? '' : ' ecard__label--select'}`}>{t('nc.lightIn')}</div>
         <div className="ecard__light-row">
           <button className="ecard__select" onClick={openLightPicker}>
             {light ? stripMark(light.catalogItem) : <span className="ecard__symbol"><LightIcon type="strip" color="#8a8fa8" size={20} /></span>}
@@ -688,8 +695,8 @@ const ElementCard: React.FC<Props> = props => {
     <div className={`ecard${typing ? ' ecard--typing' : ''}`} ref={rootRef}>
       <div className="ecard__handle" />
       {body}
-      {pickerOpen === 'main' && pick && <PickerSheet spec={pick} onClose={() => setPickerOpen(null)} />}
-      {pickerOpen === 'strip' && stripPick && <PickerSheet spec={stripPick} onClose={() => setPickerOpen(null)} />}
+      {pickerOpen?.kind === 'main' && pick && <PickerMenu spec={pick} anchor={pickerOpen.rect} onClose={closePicker} />}
+      {pickerOpen?.kind === 'strip' && stripPick && <PickerMenu spec={stripPick} anchor={pickerOpen.rect} onClose={closePicker} />}
     </div>
   );
 };
@@ -730,9 +737,11 @@ const NumField: React.FC<{
   );
 };
 
-/** Bottom list of all choices for the picked element, with what each would cost here */
-const PickerSheet: React.FC<{ spec: PickSpec; onClose: () => void }> = ({ spec, onClose }) => {
-  const choose = (id: string | null) => { spec.onPick(id); onClose(); };
+/** All choices for the picked element: a popover at the tapped row, the same as a wall's profile in the section */
+const PickerMenu: React.FC<{ spec: PickSpec; anchor: DOMRect; onClose: () => void }> = ({ spec, anchor, onClose }) => {
+  const { t } = useT();
+  const [q, setQ] = useState('');
+  const choose = (id: string | null) => { onClose(); spec.onPick(id); };
   // Hardware «back» closes the list instead of leaving the page
   useEffect(() => {
     const onBack = (e: Event) => {
@@ -741,42 +750,53 @@ const PickerSheet: React.FC<{ spec: PickSpec; onClose: () => void }> = ({ spec, 
     document.addEventListener('ionBackButton', onBack);
     return () => document.removeEventListener('ionBackButton', onBack);
   }, [onClose]);
-  return (
-    <div className="epick">
-      <div className="epick__backdrop" onClick={onClose} />
-      <div className="epick__panel">
-        <div className="ecard__handle" />
-        <div className="epick__head">
-          <button className="epick__back" onClick={onClose} aria-label="back">
-            <IonIcon icon={chevronBackOutline} />
-          </button>
-          <div className="epick__head-text">
-            <div className="epick__title">{spec.title}</div>
-            {spec.sub && <div className="epick__sub">{spec.sub}</div>}
-          </div>
-        </div>
-        <div className="epick__list">
-          {spec.options.map(o => (
-            <button key={o.id} className={`epick__row${o.id === spec.selectedId ? ' epick__row--on' : ''}`} onClick={() => choose(o.id)}>
-              <span className="epick__mark">{o.mark}</span>
-              <span className="epick__name">
-                {o.title}
-                <span className="epick__price">{o.price}</span>
-              </span>
-              {o.total && <span className="epick__total">{o.total}</span>}
-              <IonIcon icon={checkmarkOutline} className="epick__check" />
+  const pos = usePopoverStyle(anchor, Math.min(Math.max(anchor.width, 260), window.innerWidth - 16));
+  const shown = spec.options.filter(o => matches(q, o.title));
+  return createPortal(
+    <div className="spanel-menu" style={{ '--accent': '#F9A825' } as React.CSSProperties}>
+      <div className="spanel-menu__backdrop spanel-menu__backdrop--dim" onClick={onClose} />
+      <div className="spanel-menu__panel spanel-menu__panel--list" style={pos}>
+        <div className="spanel-menu__title">{spec.title}{spec.sub && ` · ${spec.sub}`}</div>
+        {spec.options.length > SEARCH_FROM && <div className="spanel-menu__search"><Search value={q} onChange={setQ} /></div>}
+        <div className="spanel-menu__scroll">
+          {q && shown.length === 0 && <Empty text={t('proj.noResults')} />}
+          {shown.map(o => (
+            <button key={o.id} className={`spanel-menu__item${o.id === spec.selectedId ? ' spanel-menu__item--on' : ''}`} onClick={() => choose(o.id)}>
+              <span className="spanel-menu__sym">{o.mark}</span>
+              <span className="spanel-menu__label">{o.title}</span>
+              <small className="spanel-menu__price">{o.price}</small>
+              {o.id === spec.selectedId && <IonIcon icon={checkmarkOutline} className="spanel-menu__check" />}
             </button>
           ))}
-          {spec.noneLabel && (
-            <button className={`epick__row epick__row--none${spec.selectedId == null ? ' epick__row--on' : ''}`} onClick={() => choose(null)}>
-              <span className="epick__mark" />
-              <span className="epick__name">{spec.noneLabel}</span>
-              <IonIcon icon={checkmarkOutline} className="epick__check" />
+          {spec.noneLabel && !q && (
+            <button className={`spanel-menu__item${spec.selectedId == null ? ' spanel-menu__item--on' : ''}`} onClick={() => choose(null)}>
+              <span className="spanel-menu__sym"><span className="spanel-menu__line spanel-menu__line--none" /></span>
+              <span className="spanel-menu__label">{spec.noneLabel}</span>
+              {spec.selectedId == null && <IonIcon icon={checkmarkOutline} className="spanel-menu__check" />}
             </button>
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
+  );
+};
+
+/**
+ * «По центру комнаты»: lit only while the niche really is in the middle. Every tap presses in,
+ * like the drawing's «Центр»; a tap when it's already there pulses, so it's plain the tap was taken.
+ */
+const CentreChip: React.FC<{ centred: boolean; label: string; onCentre: () => void }> = ({ centred, label, onCentre }) => {
+  const [pulse, setPulse] = useState(0);
+  return (
+    <button
+      key={pulse}
+      className={`ecard__chip ecard__chip--press${centred ? ' ecard__chip--on' : ''}${pulse ? ' ecard__chip--pulse' : ''}`}
+      aria-pressed={centred}
+      onClick={() => { if (centred) setPulse(p => p + 1); else onCentre(); }}
+    >
+      {centred ? '✓ ' : ''}{label}
+    </button>
   );
 };
 

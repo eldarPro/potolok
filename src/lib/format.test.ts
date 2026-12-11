@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decimalComma, fmtFixed2, fmtNum, fmtPrice, fmtRub, parseDecimal } from './format';
+import { decimalComma, fmtDec1, fmtFixed2, fmtNum, fmtPrice, fmtRub, parseDecimal } from './format';
 
 // toLocaleString('ru') groups digits with a no-break space
 const plain = (s: string) => s.replace(/\s/g, ' ');
@@ -23,6 +23,13 @@ describe('decimals', () => {
     expect(decimalComma('7')).toBe('7');
     expect(fmtFixed2(4.5)).toBe('4,50');
     expect(fmtFixed2(16)).toBe('16,00');
+  });
+  it('keeps one decimal only when there is one', () => {
+    expect(fmtDec1(2)).toBe('2');
+    expect(fmtDec1(18.4)).toBe('18,4');
+    expect(fmtDec1(17.96)).toBe('18');
+    expect(fmtDec1(0)).toBe('0');
+    expect(plain(fmtDec1(1250.54))).toBe('1 250,5');
   });
   it('reads a comma or a dot', () => {
     expect(parseDecimal('4,5')).toBe(4.5);

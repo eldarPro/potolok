@@ -38,8 +38,10 @@ const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => 
     if (running.current) { again.current = true; return; }
     running.current = true;
     setStatus('syncing');
+    let left: number | undefined;
     try {
       const r = await syncRound(localStorageKV, httpTransport(token));
+      left = r.pending;
       if (r.pulled) notifyApplied();
       setStatus(loadState(localStorageKV).needsUpgrade ? 'upgrade' : 'idle');
     } catch (e) {
@@ -48,7 +50,8 @@ const SyncProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => 
     } finally {
       running.current = false;
       setLastSyncAt(loadState(localStorageKV).lastSyncAt);
-      setPending(pendingCount(localStorageKV));
+      // a finished round already counted (with its image hashes); a failed one didn't
+      setPending(left ?? pendingCount(localStorageKV));
       if (again.current) { again.current = false; schedule(AFTER_EDIT_MS); }
     }
     // schedule is stable (declared below with useCallback on run's deps)

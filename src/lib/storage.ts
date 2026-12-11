@@ -1,4 +1,4 @@
-import { Project, ProjectPricing, Room, CatalogItem, LightingCatalogItem, AdditionalService, Accessory, NicheItem, MasterProfile, Fitting } from '../types';
+import { Project, ProjectPricing, Room, CatalogItem, LightingCatalogItem, AdditionalService, Accessory, NicheItem, MasterProfile, Fitting, InsertItem } from '../types';
 import { uuid } from './uuid';
 import { refreshLooks } from './catalogSync';
 import { CM_PER_GRID } from './geometry';
@@ -36,9 +36,9 @@ function migrateRoomScale(room: any): Room {
 // One room the newer load steps can't read stays as it is stored, instead of
 // taking every project with it: an empty list here gets saved over the real one
 // by the next edit.
-function loadRoom(r: any, fabrics: CatalogItem[], lightings: LightingCatalogItem[], profiles: CatalogItem[]): Room {
+function loadRoom(r: any, fabrics: CatalogItem[], lightings: LightingCatalogItem[], profiles: CatalogItem[], inserts: InsertItem[]): Room {
   let room: Room;
-  try { room = refreshLooks(migrateRoomScale(r), fabrics, lightings, profiles); } catch { return r; }
+  try { room = refreshLooks(migrateRoomScale(r), fabrics, lightings, profiles, inserts); } catch { return r; }
   // strips added in a niche before they were tied to it get tied now
   try { return syncNicheLights(linkNicheLights(room)); } catch { return room; }
 }
@@ -60,10 +60,10 @@ function readProjects(): any[] {
 export function loadProjects(): Project[] {
   const projects = readProjects();
   // rooms show the price list's current look of what they use (their prices stay their own)
-  const fabrics = loadFabrics(), lightings = loadLightings(), profiles = loadProfiles();
+  const fabrics = loadFabrics(), lightings = loadLightings(), profiles = loadProfiles(), inserts = loadInserts();
   return projects.filter(p => p && typeof p === 'object').map((p: any) => ({
     ...p,
-    rooms: Array.isArray(p.rooms) ? p.rooms.map((r: any) => loadRoom(r, fabrics, lightings, profiles)) : [],
+    rooms: Array.isArray(p.rooms) ? p.rooms.map((r: any) => loadRoom(r, fabrics, lightings, profiles, inserts)) : [],
   }));
 }
 
@@ -136,6 +136,7 @@ const LIGHTINGS_KEY   = 'ceiling_lightings';
 const SERVICES_KEY    = 'ceiling_services';
 const ACCESSORIES_KEY = 'ceiling_accessories';
 const NICHES_KEY      = 'ceiling_niches';
+const INSERTS_KEY     = 'ceiling_inserts';
 
 function loadList<T>(key: string): T[] {
   try {
@@ -196,6 +197,16 @@ export const loadNiches   = () => loadList<NicheItem>(NICHES_KEY);
 export const upsertNiche  = (item: NicheItem) => upsertListItem(NICHES_KEY, item);
 export const deleteNiche  = (id: string) => deleteListItem(NICHES_KEY, id);
 
+export const loadInserts  = () => loadList<InsertItem>(INSERTS_KEY);
+export const deleteInsert = (id: string) => deleteListItem(INSERTS_KEY, id);
+export function upsertInsert(item: InsertItem): void {
+  let all = loadInserts();
+  if (item.isDefault) all = all.map(i => ({ ...i, isDefault: false }));
+  const idx = all.findIndex(i => i.id === item.id);
+  if (idx >= 0) all[idx] = item; else all.unshift(item);
+  saveList(INSERTS_KEY, all);
+}
+
 export function seedCatalog(): void {
   if (loadFabrics().length < 3) {
     saveList<CatalogItem>(FABRICS_KEY, [
@@ -206,10 +217,10 @@ export function seedCatalog(): void {
   }
   if (loadProfiles().length < 2) {
     saveList<CatalogItem>(PROFILES_KEY, [
-      { id: uuid(), title: 'Стандартный ПВХ', price: 150, priceCorner:  80, priceInstall:  60, priceInstallCorner: 30, isDefault: true,  color: '#ffffff', description: '', profileKind: 'standard' },
-      { id: uuid(), title: 'Алюминиевый',     price: 250, priceCorner: 120, priceInstall:  80, priceInstallCorner: 40, isDefault: false, color: '#c0c0c0', description: '', profileKind: 'standard' },
-      { id: uuid(), title: 'Теневой',         price: 900, priceCorner: 300, priceInstall: 400, priceInstallCorner: 150, isDefault: false, color: '#1c1c1e', description: '', profileKind: 'shadow' },
-      { id: uuid(), title: 'Парящий с подсветкой', price: 1400, priceCorner: 400, priceInstall: 600, priceInstallCorner: 200, isDefault: false, color: '#ffffff', description: '', profileKind: 'floating' },
+      { id: uuid(), title: 'Стандартный ПВХ', price: 150, priceCorner:  80, priceInstall:  60, priceInstallCorner: 30, isDefault: true,  color: '#ffffff', description: '', profileKind: 'standard', insertGroove: true },
+      { id: uuid(), title: 'Алюминиевый',     price: 250, priceCorner: 120, priceInstall:  80, priceInstallCorner: 40, isDefault: false, color: '#c0c0c0', description: '', profileKind: 'standard', insertGroove: true },
+      { id: uuid(), title: 'Теневой',         price: 900, priceCorner: 300, priceInstall: 400, priceInstallCorner: 150, isDefault: false, color: '#1c1c1e', description: '', profileKind: 'shadow', insertGroove: false },
+      { id: uuid(), title: 'Парящий с подсветкой', price: 1400, priceCorner: 400, priceInstall: 600, priceInstallCorner: 200, isDefault: false, color: '#ffffff', description: '', profileKind: 'floating', insertGroove: false },
     ]);
   }
   if (loadLightings().length < 4) {
@@ -225,6 +236,12 @@ export function seedCatalog(): void {
       { id: uuid(), title: 'Кольцо под спот',      price:  50, priceInstall:  30, unit: 'шт', description: '' },
       { id: uuid(), title: 'Ревизионный люк',      price: 800, priceInstall: 200, unit: 'шт', description: '' },
       { id: uuid(), title: 'Платформа под люстру', price: 150, priceInstall: 100, unit: 'шт', description: '' },
+    ]);
+  }
+  if (loadInserts().length === 0) {
+    saveList<InsertItem>(INSERTS_KEY, [
+      { id: uuid(), title: 'Вставка-заглушка белая',  color: '#ffffff', price: 40, priceInstall: 20, isDefault: true,  description: '' },
+      { id: uuid(), title: 'Вставка-заглушка чёрная', color: '#1c1c1c', price: 40, priceInstall: 20, isDefault: false, description: '' },
     ]);
   }
   if (loadNiches().length === 0) {

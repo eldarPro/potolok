@@ -147,8 +147,9 @@
   --padding-end: 12px;
   height: 36px;
   font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0.3px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none; /* «AI-визуализация» on the tablet, not Ionic's capitals */
   margin-right: 4px;
 }
 
@@ -182,6 +183,17 @@
     position: relative;
     background: #101220;
     border-left: 1px solid rgba(255,255,255,0.08);
+    /* the panel runs from the very top; the header (with AI and ⋮) covers the drawing only */
+    margin-top: calc(-56px - env(safe-area-inset-top, 0px));
+    padding-top: env(safe-area-inset-top, 0px);
+    z-index: 11;
+  }
+  .room-editor-page:has(.room-editor-sidebar--visible) > .dark-header {
+    width: calc(100% - clamp(380px, 28vw, 400px));
+  }
+  /* the ⋮ menu drops under its button, now at the panel's edge */
+  .room-editor-page:has(.room-editor-sidebar--visible) .room-menu__panel {
+    margin-right: calc(clamp(380px, 28vw, 400px) + 8px);
   }
   .room-editor-panel {
     display: flex;
@@ -205,11 +217,58 @@
   .room-editor-panel .spanel__head--section .spanel__name { display: none; }
   .room-editor-panel .spanel__head--section .spanel__total,
   .room-editor-panel .spanel__close { margin-left: auto; }
-  .room-editor-placement { grid-column: 1; grid-row: 2; align-self: end; }
-  .room-editor-body > .ecard {
+  /* price sits right next to the close button, as on the phone */
+  .room-editor-panel .spanel__total + .spanel__close { margin-left: 0; }
+  .room-editor-panel .spanel__head--section .spanel__total-label {
+    display: inline;
+    margin-right: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.5);
+  }
+  /* panel bg here equals the phone search bg: lift the field and match the sticky mask */
+  .room-editor-panel .spanel__search {
+    background: #32354a; /* opaque: rows scroll under the sticky field */
+    box-shadow: 0 -8px 0 var(--room-panel-bg);
+  }
+  /* placing a light or a niche: the bar floats over the drawing, bottom left */
+  .room-editor-body > .room-editor-placement {
+    position: absolute;
+    z-index: 5;
     left: 24px;
-    right: auto;
-    width: min(640px, calc(100% - clamp(380px, 28vw, 400px) - 48px));
+    bottom: 24px;
+    width: min(560px, calc(100% - clamp(380px, 28vw, 400px) - 48px));
+    border-radius: 18px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+    padding-bottom: 14px !important; /* the inline safe-area gap is for the phone's bottom edge */
+  }
+  /* element card lives in the side panel instead of over the drawing */
+  .room-editor-panel .ecard {
+    position: static;
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--room-panel-bg);
+    padding-top: 12px;
+  }
+  .room-editor-panel .ecard__handle { display: none; }
+  /* card controls are painted in the phone panel's lighter tone, which is this panel's own bg;
+     variants with a colour of their own (picked chip, primary, delete, outlined chips) keep it */
+  .room-editor-panel .ecard__field,
+  .room-editor-panel .ecard__btn:not(.ecard__btn--primary):not(.ecard__btn--delete),
+  .room-editor-panel .ecard__select,
+  .room-editor-panel .ecard__count,
+  .room-editor-panel .ecard__toggle,
+  .room-editor-panel .ecard__action:not(.ecard__action--danger),
+  .room-editor-panel .ecard__chips:not(.ecard__chips--acts) .ecard__chip:not(.ecard__chip--on) { background: #32354a; }
+  /* the field is at the panel top already: no lift over the numpad, just room to scroll */
+  .room-editor-panel .ecard--typing {
+    transform: none;
+    max-height: none;
+    padding-bottom: var(--numpad-h, 0px);
   }
 }
 
@@ -251,9 +310,14 @@
 .niche-shapes__btn--row {
   flex-direction: row;
   justify-content: center;
-  padding: 10px 4px;
-  font-size: 14px;
+  align-items: center;
+  min-height: 42px;
+  padding: 6px 4px;
+  font-size: 13px;
   font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  white-space: normal; /* three in a row on a phone: a long label takes two lines */
 }
 
 .niche-shapes__btn--go {

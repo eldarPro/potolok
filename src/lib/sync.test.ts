@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  Change, KV, LIST_KEYS, PushResult, RemoteDoc, SCHEMA_VERSION, Transport,
-  diff, hash, loadState, pendingCount, readLocal, syncRound, toWire,
+  Change, FILE_CONCURRENCY, KV, LIST_KEYS, PushResult, RemoteDoc, SCHEMA_VERSION, Transport,
+  diff, hash, loadState, mapPool, pendingCount, readLocal, rememberFiles, syncRound, toWire,
 } from './sync';
 
 // ── fakes ──
@@ -185,6 +185,16 @@ describe('images', () => {
     expect(server.uploads).toBe(1);
   });
 
+  it('the server already has: referred to by id, never uploaded', async () => {
+    const server = new FakeServer();
+    server.files.set('ai1', IMG);
+    const kv = memKV({ [LIST_KEYS.project]: [withImage('p1')] });
+    rememberFiles(kv, [[IMG, 'ai1']]);
+    await syncRound(kv, server.transport());
+    expect(server.uploads).toBe(0);
+    expect(server.docs.get('p1')!.data.rooms[0].visualization.versions[0].image).toBe('file:ai1');
+  });
+
   it('wait in the document until uploaded', () => {
     const kv = memKV({ [LIST_KEYS.project]: [withImage('p1')] });
     expect(JSON.stringify(toWire(readLocal(kv)[0].data, {}))).toContain('pending:');
@@ -231,5 +241,81 @@ describe('a phone joining the account', () => {
     expect(projects(b).map((p: { id: string }) => p.id).sort()).toEqual(['p1', 'p2']);
     expect(server.docs.has('fb')).toBe(false);
     expect(server.docs.get('master_profile')!.data.name).toBe('Иван');
+  });
+});
+
+describe('a big account on a new phone', () => {
+  const img = (n: number) => `data:image/jpeg;base64,${btoa(`photo-${n}`)}`;
+  const withPhotos = (id: string, ...n: number[]) =>
+    project(id, { rooms: n.map(i => ({ id: `r${i}`, visualization: { versions: [{ id: `v${i}`, image: img(i), prompt: '', createdAt: '' }] } })) });
+
+  it('writes each list once per page and downloads the images a few at a time, each once', async () => {
+    const server = new FakeServer();
+    const a = memKV({ [LIST_KEYS.project]: Array.from({ length: 30 }, (_, i) => withPhotos(`p${i}`, i % 10, 100 + i)) });
+    await syncRound(a, server.transport());
+
+    const b = memKV();
+    const sets: string[] = [];
+    const counted: KV = { get: k => b.get(k), set: (k, v) => { sets.push(k); b.set(k, v); }, remove: k => b.remove(k) };
+    let running = 0, most = 0;
+    const t = server.transport();
+    const slow: Transport = {
+      ...t,
+      download: async id => {
+        most = Math.max(most, ++running);
+        await new Promise(r => setTimeout(r, 1));
+        running--;
+        return t.download(id);
+      },
+    };
+    const r = await syncRound(counted, slow);
+
+    expect(r.pulled).toBe(30);
+    expect(projects(b)).toHaveLength(30);
+    expect(projects(b).find((p: { id: string }) => p.id === 'p13').rooms[1].visualization.versions[0].image).toBe(img(113));
+    expect(sets.filter(k => k === LIST_KEYS.project)).toHaveLength(1);
+    expect(server.downloads).toBe(40); // 10 shared + 30 own
+    expect(most).toBeGreaterThan(1);
+    expect(most).toBeLessThanOrEqual(FILE_CONCURRENCY);
+    expect(r.pending).toBe(0);
+    expect(pendingCount(b)).toBe(0);
+  });
+
+  it('counts what still waits the same way pendingCount does', async () => {
+    const server = new FakeServer();
+    const t = server.transport();
+    const kv = memKV({ [LIST_KEYS.project]: [withPhotos('p1', 1), project('p2')] });
+    // the server refuses the image: p1 waits, p2 goes up
+    const r = await syncRound(kv, { ...t, upload: async () => { throw new Error('refused'); } });
+    expect(r.pending).toBe(pendingCount(kv));
+    expect(server.docs.has('p2')).toBe(true);
+  });
+});
+
+describe('mapPool', () => {
+  const tick = () => new Promise(r => setTimeout(r, 1));
+
+  it('keeps the order and the limit', async () => {
+    let running = 0, most = 0;
+    const out = await mapPool([5, 1, 4, 2, 3], 2, async n => {
+      most = Math.max(most, ++running);
+      await new Promise(r => setTimeout(r, n));
+      running--;
+      return n * 10;
+    });
+    expect(out).toEqual([50, 10, 40, 20, 30]);
+    expect(most).toBe(2);
+  });
+
+  it('after an error starts nothing new and rethrows once the running ones are done', async () => {
+    const done: number[] = [];
+    const run = mapPool([1, 2, 3, 4, 5], 2, async n => {
+      if (n === 1) throw new Error('boom');
+      await tick();
+      done.push(n);
+      return n;
+    });
+    await expect(run).rejects.toThrow('boom');
+    expect(done).toEqual([2]);
   });
 });

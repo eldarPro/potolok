@@ -15,7 +15,7 @@ import { layoutLabels, calloutJoin, LABEL } from '../lib/canvasLabels';
 import { MAX_WALL_BULGE, NICHE_SNAP_PX, NICHE } from './canvas/drawingStyle';
 import { WallNicheHandles, InsideNicheHandles, CrossNicheHandles, MarkDrag } from './canvas/NicheHandles';
 import { Room, LightingCatalogItem, RoomLightingPoint, RoomLightingPath, NicheItem, RoomNicheInside, InsideShape, WallPoint } from '../types';
-import { insideContour, newInsideNiche, moveInside, fitInside } from '../lib/nicheInside';
+import { insideContour, newInsideNiche, moveInside, fitInside, snapToWall } from '../lib/nicheInside';
 import {
   nicheShape, chainCmAt, isStraightWall,
   crossLine, crossBand, wallPointXY, wallLengthCm, snapWallCm, squareCmOn,
@@ -124,6 +124,9 @@ interface Props {
   onOutOfBounds?: () => void;
   onOpenBluetooth?: () => void;
   onOpenManualMeasure?: () => void;
+  /** No subscription: the outline can't be drawn, dragged or bent; a try calls onDrawingLocked */
+  drawingLocked?: boolean;
+  onDrawingLocked?: () => void;
   /** Opens/closes the diagonals panel — a button in the toolbar over the drawing */
   onToggleDiagonals?: () => void;
   /** a section panel is open — the drawing gets all the room, no toolbar over it */
@@ -195,6 +198,8 @@ const CeilingCanvas: React.FC<Props> = ({
   onRedo,
   canUndo = false,
   canRedo = false,
+  drawingLocked,
+  onDrawingLocked,
   onVertexDragStart,
   onVertexDragEnd,
   onOutOfBounds,
@@ -266,6 +271,8 @@ const CeilingCanvas: React.FC<Props> = ({
   // drop a point mid-pinch. Holding off the commit for a brief window lets
   // the second finger's touchstart (which clears this) cancel it instead.
   const placingTouchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // a niche point by touch, waiting for the finger to lift
+  const nicheTouchRef = useRef<Point | null>(null);
   const TOUCH_PLACE_DELAY = 60;
 
   const isClosed = closed || points.length >= MIN_POINTS;
@@ -390,7 +397,10 @@ const CeilingCanvas: React.FC<Props> = ({
 
   const handleTap = (pt: Point) => {
     if (placingNiche && isClosed && nicheInside) {
-      if (!pointInPolygon(pt, tessellateRoom(points, true))) { onOutOfBounds?.(); return; }
+      // by points, a tap near a wall lands on it: a line may start and end at the wall
+      const onWall = nicheInside === 'points' ? snapToWall(points, pt, NICHE_SNAP_PX / viewport.scale) : null;
+      if (onWall) pt = onWall;
+      else if (!pointInPolygon(pt, tessellateRoom(points, true))) { onOutOfBounds?.(); return; }
       // a contour closes with a tap on its first point
       const closing = nicheInside === 'points' && insidePts.length >= 3 && dist(pt, insidePts[0]) < NICHE_SNAP_PX * 1.5 / viewport.scale;
       if (nicheInside !== 'points' || closing) placedAt.current = Date.now();
@@ -418,6 +428,7 @@ const CeilingCanvas: React.FC<Props> = ({
     }
 
     if (tool !== 'draw' || closed) return;
+    if (drawingLocked) { onDrawingLocked?.(); return; }
 
     if (points.length >= MIN_POINTS) {
       const first = points[0];
@@ -542,6 +553,7 @@ const CeilingCanvas: React.FC<Props> = ({
       );
       lastTouch.current = null;
       touchRawRef.current = null;
+      nicheTouchRef.current = null;
       setPlacingTouch(false);
       // The pending point's preview (dashed line to the first finger) must
       // not linger through the pinch — this is a zoom gesture, not a placement.
@@ -554,6 +566,18 @@ const CeilingCanvas: React.FC<Props> = ({
       e.evt.preventDefault();
       const pos = stageRef.current?.getPointerPosition();
       if (pos) moveGhost(screenToWorld(pos.x, pos.y));
+      return;
+    }
+
+    // a niche by points, like the outline: the point lands on release, so the finger can
+    // still nudge it while the length and angle are shown
+    if (placingNiche && nicheInside === 'points' && isClosed) {
+      e.evt.preventDefault();
+      const pos = stageRef.current?.getPointerPosition();
+      if (!pos) return;
+      const pt = screenToWorld(pos.x, pos.y);
+      nicheTouchRef.current = pt;
+      setInsideHover(pt);
       return;
     }
 
@@ -630,7 +654,12 @@ const CeilingCanvas: React.FC<Props> = ({
       return;
     }
 
-    if (placingNiche && nicheInside && touches.length === 1 && pos) { setInsideHover(screenToWorld(pos.x, pos.y)); return; }
+    if (placingNiche && nicheInside && touches.length === 1 && pos) {
+      const pt = screenToWorld(pos.x, pos.y);
+      if (nicheTouchRef.current) nicheTouchRef.current = pt;
+      setInsideHover(pt);
+      return;
+    }
     if (placingNiche && touches.length === 1 && pos) {
       const raw = screenToWorld(pos.x, pos.y);
       setNicheHoverEdge(nicheWallAt(raw));
@@ -652,6 +681,12 @@ const CeilingCanvas: React.FC<Props> = ({
   const handleTouchEnd = (e: Konva.KonvaEventObject<TouchEvent>) => {
     // the last finger off: a new light lands where it was let go
     if (placingPointLight && lightDrag?.id === null && e.evt.touches.length === 0) dropGhost();
+    if (nicheTouchRef.current && e.evt.touches.length === 0) {
+      const pt = nicheTouchRef.current;
+      nicheTouchRef.current = null;
+      setInsideHover(null);
+      handleTap(pt);
+    }
     if (placingTouchTimer.current !== null) {
       // Finger lifted before the grace window elapsed and no second finger
       // ever showed up — a genuine quick tap, so commit it right away.
@@ -764,9 +799,7 @@ const CeilingCanvas: React.FC<Props> = ({
   // First wall: no previous wall yet, so measure against the on-screen
   // horizontal (the grid), toward whichever side the wall leans. Hidden while
   // the wall lies along it — «0°» tells nothing.
-  const firstWallCorner = (() => {
-    if (!previewLine || closed || points.length !== 1) return null;
-    const [v, next] = previewLine;
+  const gridMark = (v: Point, next: Point) => {
     const wall = Math.atan2(next.y - v.y, next.x - v.x) * 180 / Math.PI;
     const onScreen = normDeg(wall + rotation.angle);
     const ref = Math.abs(onScreen) <= 90 ? 0 : 180;
@@ -777,6 +810,36 @@ const CeilingCanvas: React.FC<Props> = ({
     const prev = { x: v.x + Math.cos(refRoom) * len, y: v.y + Math.sin(refRoom) * len };
     const start = ref - rotation.angle + Math.min(0, sweep);
     return angleMark(prev, v, next, { deg: Math.abs(sweep), start, sweep: Math.abs(sweep) }, false);
+  };
+  const firstWallCorner = (() => {
+    if (!previewLine || closed || points.length !== 1) return null;
+    return gridMark(previewLine[0], previewLine[1]);
+  })();
+
+  // A placed corner of an unfinished outline being dragged: the angle it changes — at the
+  // corner itself, or at its only neighbour when it's an end; one wall so far — against the grid
+  const openDragMark = (() => {
+    if (closed || draggingPoint == null || !points[draggingPoint]) return null;
+    const n = points.length;
+    if (n === 2) return gridMark(points[0], points[1]);
+    if (n < 3) return null;
+    const i = draggingPoint === 0 ? 1 : draggingPoint === n - 1 ? n - 2 : draggingPoint;
+    const winding = points.reduce((sum, p, k) => { const q = points[(k + 1) % n]; return sum + p.x * q.y - q.x * p.y; }, 0);
+    return angleMark(points[i - 1], points[i], points[i + 1], cornerWedge(points[i - 1], points[i], points[i + 1], winding), false);
+  })();
+
+  // A niche drawn by points: the same marks as the outline — the angle at the last point
+  // toward the finger (or the cursor), the first segment against the grid
+  const nicheHover = placingNiche && nicheInside === 'points' && insideHover
+    ? snapToWall(points, insideHover, NICHE_SNAP_PX / viewport.scale) ?? insideHover
+    : null;
+  const nicheLiveMark = (() => {
+    if (!nicheHover || insidePts.length === 0) return null;
+    const last = insidePts[insidePts.length - 1];
+    if (dist(last, nicheHover) < 4 * px) return null;
+    if (insidePts.length === 1) return gridMark(last, nicheHover);
+    const a = liveCornerAngle(insidePts, nicheHover);
+    return a && angleMark(insidePts[insidePts.length - 2], last, nicheHover, a, false);
   })();
 
   // At the corner being dragged, or else the selected one, of the finished
@@ -793,7 +856,7 @@ const CeilingCanvas: React.FC<Props> = ({
     return angleMark(prev, v, next, wedge, i === selectedPoint);
   })();
 
-  const angleMarks = [liveCorner, firstWallCorner, cornerMark].filter((m): m is NonNullable<AngleMark> => m != null);
+  const angleMarks = [liveCorner, firstWallCorner, cornerMark, openDragMark, nicheLiveMark].filter((m): m is NonNullable<AngleMark> => m != null);
 
   // Corner letters and wall lengths, laid out on screen
   const labels = vertexLabels(points);
@@ -829,6 +892,13 @@ const CeilingCanvas: React.FC<Props> = ({
   const lightPathPreview = placingLighting?.placement === 'path' && lastPathPt && cursor
     ? [lastPathPt, cursor]
     : null;
+
+  // A corner or wall grabbed while the drawing is locked: let go, leave it where it was
+  const refuseDrag = (e: Konva.KonvaEventObject<DragEvent>) => {
+    e.target.stopDrag();
+    isDraggingPoint.current = false;
+    onDrawingLocked?.();
+  };
 
   // How every draggable mark (corner, wall, light, niche) is grabbed and let go
   const markDrag: MarkDrag = {
@@ -1191,6 +1261,7 @@ const CeilingCanvas: React.FC<Props> = ({
               onTap={e => pick(e, { kind: 'wall', index: w.i })}
               onTouchStart={() => { isDraggingPoint.current = true; lastTouch.current = null; }}
               onDragStart={e => {
+                if (drawingLocked) { refuseDrag(e); return; }
                 if (!markDrag.begin(e)) return;
                 setCursor(null);
                 wallDragOrigin.current = getPointerPos(e);
@@ -1285,7 +1356,7 @@ const CeilingCanvas: React.FC<Props> = ({
                   listening={canDragVertex}
                   draggable={canDragVertex}
                   onTouchStart={markDrag.hold}
-                  onDragStart={e => { if (!markDrag.begin(e)) return; setCursor(null); setDraggingPoint(i); }}
+                  onDragStart={e => { if (drawingLocked) { refuseDrag(e); return; } if (!markDrag.begin(e)) return; setCursor(null); setDraggingPoint(i); }}
                   onDragMove={e => {
                     if (pinchRef.current) return;
                     const newPts = [...points];
@@ -1454,9 +1525,23 @@ const CeilingCanvas: React.FC<Props> = ({
           })()}
           {placingNiche && nicheInside && (() => {
             if (nicheInside === 'points') {
-              const line = insideHover ? [...insidePts, insideHover] : insidePts;
+              const line = nicheHover ? [...insidePts, nicheHover] : insidePts;
+              const last = insidePts[insidePts.length - 1];
+              // the segment being drawn: its length at its middle, like a wall of the outline
+              const seg = last && nicheHover && dist(last, nicheHover) > 1 ? [last, nicheHover] : null;
               return <>
                 {line.length > 1 && <Line points={flat(line)} stroke={NICHE} strokeWidth={3 * px} lineCap="round" lineJoin="round" listening={false} />}
+                {nicheHover && <Circle x={nicheHover.x} y={nicheHover.y} radius={5 * px} fill={NICHE} listening={false} />}
+                {seg && (
+                  <Text
+                    x={(seg[0].x + seg[1].x) / 2} y={(seg[0].y + seg[1].y) / 2} offsetY={16 * px}
+                    rotation={-rotation.angle}
+                    text={fmtCm(pxToCm(dist(seg[0], seg[1])))}
+                    fontSize={12 * px} fontStyle="bold" fill="#fff"
+                    shadowColor="rgba(0,0,0,0.9)" shadowBlur={4} shadowOffsetX={1} shadowOffsetY={1}
+                    listening={false}
+                  />
+                )}
                 {insidePts.length >= 3 && <Line points={flat([insidePts[insidePts.length - 1], insidePts[0]])} stroke={NICHE} strokeWidth={2 * px} dash={[6 * px, 4 * px]} opacity={0.7} listening={false} />}
                 {insidePts.map((p, i) => <Circle key={i} x={p.x} y={p.y} radius={(i === 0 && insidePts.length >= 3 ? 11 : 7) * px} fill={i === 0 ? 'rgba(0,172,193,0.25)' : '#fff'} stroke={NICHE} strokeWidth={2.5 * px} listening={false} />)}
               </>;
@@ -1738,6 +1823,29 @@ const CeilingCanvas: React.FC<Props> = ({
         </div>
       )}
 
+      {/* Drawing by hand, nothing placed yet: what to do, right where the finger goes.
+          The card lets taps through to the canvas; only «Другой способ» catches them. */}
+      {points.length === 0 && manualStarted && !closed && (
+        <div className="cv-draw-hint">
+          <div className="cv-draw-hint__card">
+            <span className="cv-draw-hint__tap" aria-hidden="true"><span /></span>
+            <b>{t('cc.drawTapFirst')}</b>
+            <small>{t('cc.drawTapFirstSub')}</small>
+          </div>
+          <button type="button" className="cv-draw-hint__back" onClick={() => setManualStarted(false)}>
+            {t('cc.drawOtherWay')}
+          </button>
+        </div>
+      )}
+      {/* the outline is being drawn: the next step in one line at the bottom */}
+      {points.length > 0 && !closed && tool === 'draw' && (
+        <div className="cv-legend">
+          <div className="cv-legend__chip">
+            <span>{t(points.length < MIN_POINTS ? 'cc.drawTapNext' : 'cc.drawTapClose')}</span>
+          </div>
+        </div>
+      )}
+
       {/* Empty state overlay — choose how to create the outline */}
       {points.length === 0 && !manualStarted && (
         <div style={{
@@ -1775,7 +1883,7 @@ const CeilingCanvas: React.FC<Props> = ({
                 color="#1E88E5"
                 title={t('cc.startDraw')}
                 subtitle={t('cc.startDrawSub')}
-                onClick={() => setManualStarted(true)}
+                onClick={() => (drawingLocked ? onDrawingLocked?.() : setManualStarted(true))}
               />
               {onOpenBluetooth && (
                 <StartOption

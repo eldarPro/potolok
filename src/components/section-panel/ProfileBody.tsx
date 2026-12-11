@@ -1,19 +1,21 @@
-import React, { useEffect, useState } from 'react';
-import { IonIcon } from '@ionic/react';
+import React, { useContext, useEffect, useState } from 'react';
+import { IonIcon, IonToggle } from '@ionic/react';
 import { chevronDownOutline, checkmarkOutline, ellipsisVerticalOutline, cutOutline } from 'ionicons/icons';
-import { CatalogItem } from '../../types';
+import { CatalogItem, InsertItem } from '../../types';
+import { insertLengthM, insertWalls, shortInsertTitle } from '../../lib/fabric';
+import HelpHint from '../HelpHint';
 import { Point, edgeLabel, vertexLabels, nextVertexLabel } from '../../lib/geometry';
 import { reshapedRoom, resizedPoints, wallCm, setWallProfile, setAllProfiles, roundEdge, bendEdge, splitEdge } from '../../lib/roomEdit';
 import { useT } from '../../lib/i18n';
 import { wallArcIcon, wallLineIcon } from '../../lib/icons';
 import { createPortal } from 'react-dom';
 import { NumInput } from '../NumPad';
-import { fmtRub } from '../../lib/format';
-import { SEARCH_FROM, SectionProps, useSubPage, matches, PICK_MENU_MAX_H } from './model';
-import { Empty, Search } from './parts';
+import { fmtRub, fmtFixed2 } from '../../lib/format';
+import { SEARCH_FROM, SectionProps, useSubPage, matches, AddToPriceCtx } from './model';
+import { Empty, Search, usePopoverStyle } from './parts';
 
 // ═══ Profiles: one row per wall — its length and its profile ═══
-export const ProfileBody: React.FC<SectionProps> = ({ room, pricing, profiles, onChange, focus, onFocus, onPreview, splitWall, onSplitWall, onPreviewRoom, onToast }) => {
+export const ProfileBody: React.FC<SectionProps> = ({ room, pricing, profiles, inserts, onChange, focus, onFocus, onPreview, splitWall, onSplitWall, onPreviewRoom, onToast }) => {
   const { t } = useT();
   const [draft, setDraft] = useState<Record<number, string>>({});
   // the wall (or 'all', or a split part) whose profile is being picked — a popover at its button
@@ -22,6 +24,11 @@ export const ProfileBody: React.FC<SectionProps> = ({ room, pricing, profiles, o
   const openPick = (target: PickTarget, el: HTMLElement) => setPicking({ target, rect: el.getBoundingClientRect() });
   // ⋮ of a wall row: what the row itself can't do (split, round) — anchored to the button
   const [menu, setMenu] = useState<{ i: number; rect: DOMRect } | null>(null);
+  // the insert strip's list — a popover at its button
+  const [insertPick, setInsertPick] = useState<DOMRect | null>(null);
+  // switched on with an empty price list: the switch goes back off, a hint shows instead
+  const [noInserts, setNoInserts] = useState(false);
+  const addToPrice = useContext(AddToPriceCtx);
   const shape = room.points.map(p => `${p.x},${p.y}`).join(';');
   useEffect(() => { setDraft({}); }, [shape]);
 
@@ -89,7 +96,7 @@ export const ProfileBody: React.FC<SectionProps> = ({ room, pricing, profiles, o
     const title = tg === 'all' ? t('mat.applyAll')
       : `${t('prof.sheetTitle')} ${tg === 'part1' ? splitNames?.part1 : tg === 'part2' ? splitNames?.part2 : edgeLabel(room.points, tg).replace(/ /g, '')}`;
     return (
-      <ProfilePickMenu anchor={picking.rect} title={title} profiles={profiles} current={current}
+      <ProfilePickMenu anchor={picking.rect} title={title} items={profiles} current={current}
         allowNone={tg !== 'all'} price={price} onPick={choose} onClose={back} />
     );
   })();
@@ -188,8 +195,51 @@ export const ProfileBody: React.FC<SectionProps> = ({ room, pricing, profiles, o
             </div>
           );
         })}
+        {(insertLengthM(room) > 0 || room.insert) && (() => {
+          const ins = room.insert ?? null;
+          const m = insertLengthM(room);
+          const rate = (i: InsertItem) => pricing?.overrides[i.id]?.price ?? i.price;
+          const turnOn = (on: boolean, toggle: HTMLIonToggleElement) => {
+            if (!on) { onChange({ insertId: null, insert: null }); return; }
+            const def = inserts.find(i => i.isDefault) ?? inserts[0];
+            if (!def) { toggle.checked = false; setNoInserts(true); return; }
+            setNoInserts(false);
+            onChange({ insertId: def.id, insert: { ...def } });
+          };
+          return (
+            <div className="spanel__row spanel__insert">
+              <span className="spanel__grow">
+                {t('ins.title')}
+                <HelpHint tone="dark" title={`${t('ins.title')} · ${fmtFixed2(m)} ${t('unit.m')}`}>
+                  <InsertWhy room={room} rate={ins ? rate(ins) : null} />
+                </HelpHint>
+                <small>{m.toFixed(2)} {t('unit.m')}{ins ? ` · ${fmtRub(rate(ins) * m)}` : ''}</small></span>
+              {ins && (
+                <button className="spanel__select" onClick={e => setInsertPick(e.currentTarget.getBoundingClientRect())}>
+                  <span className="spanel__insert-swatch" style={{ background: ins.color }} />
+                  <span>{shortInsertTitle(ins.title, t('ins.title'))}</span>
+                  <IonIcon icon={chevronDownOutline} />
+                </button>
+              )}
+              {!ins && noInserts && inserts.length === 0 && (
+                <span className="spanel__insert-hint">
+                  {t('ins.noneShort')}
+                  <button onClick={() => addToPrice('inserts')}>{t('ins.addToPrice')}</button>
+                </span>
+              )}
+              <IonToggle checked={!!ins} onIonChange={e => turnOn(e.detail.checked, e.target)} aria-label={t('ins.title')} />
+            </div>
+          );
+        })()}
       </div>
       {pickMenu}
+      {insertPick && (
+        <ProfilePickMenu anchor={insertPick} title={t('ins.title')} items={inserts} current={room.insertId ?? room.insert?.id ?? null}
+          allowNone={false} price={i => pricing?.overrides[i.id]?.price ?? i.price}
+          emptyText={t('ins.none')} addTo="inserts"
+          onPick={i => { if (i) onChange({ insertId: i.id, insert: { ...i } }); }}
+          onClose={() => setInsertPick(null)} />
+      )}
       {menu && menu.i < room.points.length && (() => {
         const i = menu.i;
         const curved = !!room.points[i]?.bulge;
@@ -216,28 +266,51 @@ export const ProfileBody: React.FC<SectionProps> = ({ room, pricing, profiles, o
   );
 };
 
-/** A wall's profile choice — a popover at the tapped button; at most a fixed height, the list scrolls */
-const ProfilePickMenu: React.FC<{
+/** Why the insert strip is this many metres: what it is, then wall by wall */
+const InsertWhy: React.FC<{ room: SectionProps['room']; rate: number | null }> = ({ room, rate }) => {
+  const { t } = useT();
+  const walls = insertWalls(room);
+  const m = insertLengthM(room);
+  return (
+    <>
+      <div className="ins-why__what">{t('ins.what')}</div>
+      <table className="ins-why__table">
+        <tbody>
+          {walls.map(w => (
+            <tr key={w.edgeIndex} className={w.takes ? '' : 'ins-why__no'}>
+              <td>{edgeLabel(room.points, w.edgeIndex).replace(/ /g, '')} · {w.profileTitle}{w.takes ? '' : ` — ${t('ins.notNeeded')}`}</td>
+              <td>{w.takes ? `${fmtFixed2(w.lengthM)} ${t('unit.m')}` : '—'}</td>
+            </tr>
+          ))}
+          <tr className="ins-why__sum">
+            <td>{rate != null ? `${t('sum.total')} · ${fmtRub(rate)} × ${fmtFixed2(m)} ${t('unit.m')}` : t('ins.offNote')}</td>
+            <td>{rate != null ? fmtRub(rate * m) : `${fmtFixed2(m)} ${t('unit.m')}`}</td>
+          </tr>
+        </tbody>
+      </table>
+    </>
+  );
+};
+
+type Pickable = { id: string; title: string; color: string };
+
+/** A wall's profile (or the room's insert) choice — a popover at the tapped button; at most a fixed height, the list scrolls */
+function ProfilePickMenu<T extends Pickable>({ anchor, title, items: profiles, current, allowNone, price, onPick, onClose, emptyText, addTo = 'profiles' }: {
   anchor: DOMRect;
   title: string;
-  profiles: CatalogItem[];
+  items: T[];
   current: string | null;
   allowNone: boolean;
-  price: (p: CatalogItem) => number;
-  onPick: (p: CatalogItem | null) => void;
+  price: (p: T) => number;
+  onPick: (p: T | null) => void;
   onClose: () => void;
-}> = ({ anchor, title, profiles, current, allowNone, price, onPick, onClose }) => {
+  emptyText?: string;
+  addTo?: string;
+}) {
   const { t } = useT();
   const [q, setQ] = useState('');
-  const up = anchor.top > window.innerHeight / 2;
-  const width = Math.min(300, window.innerWidth - 16);
-  const pos: React.CSSProperties = {
-    width,
-    left: Math.min(Math.max(8, anchor.right - width), window.innerWidth - width - 8),
-    maxHeight: Math.min(PICK_MENU_MAX_H, (up ? anchor.top : window.innerHeight - anchor.bottom) - 16),
-    ...(up ? { bottom: window.innerHeight - anchor.top + 6 } : { top: anchor.bottom + 6 }),
-  };
-  const pick = (p: CatalogItem | null) => { onClose(); onPick(p); };
+  const pos = usePopoverStyle(anchor, Math.min(300, window.innerWidth - 16));
+  const pick = (p: T | null) => { onClose(); onPick(p); };
   return createPortal(
     <div className="spanel-menu">
       <div className="spanel-menu__backdrop spanel-menu__backdrop--dim" onClick={onClose} />
@@ -245,7 +318,8 @@ const ProfilePickMenu: React.FC<{
         <div className="spanel-menu__title">{title}</div>
         {profiles.length > SEARCH_FROM && <div className="spanel-menu__search"><Search value={q} onChange={setQ} /></div>}
         <div className="spanel-menu__scroll">
-          {profiles.length === 0 && <Empty text={t('mat.noProfiles')} addTo="profiles" />}
+          {profiles.length === 0 && <Empty text={emptyText ?? t('mat.noProfiles')} addTo={addTo} />}
+          {q && !profiles.some(p => matches(q, p.title)) && <Empty text={t('proj.noResults')} />}
           {profiles.filter(p => matches(q, p.title)).map(p => (
             <button key={p.id} className={`spanel-menu__item${p.id === current ? ' spanel-menu__item--on' : ''}`} onClick={() => pick(p)}>
               <span className="spanel-menu__sym"><span className="spanel-menu__line" style={{ background: p.color }} /></span>
@@ -266,7 +340,7 @@ const ProfilePickMenu: React.FC<{
     </div>,
     document.body,
   );
-};
+}
 
 /** Popover next to a row's ⋮ — opens upwards when the row sits low on screen */
 const WallMenu: React.FC<{

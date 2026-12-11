@@ -53,4 +53,8 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- Contacts: the client's phone from the address book -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- the contacts plugin asks for read and write as one group; without this the picker never opens -->
+    <uses-permission android:name="android.permission.WRITE_CONTACTS" />
+    <!-- saving PDFs to Documents on Android 9 and older -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
 </manifest>

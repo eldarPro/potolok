@@ -31,7 +31,7 @@ const SectionPanel: React.FC<SectionProps> = props => {
   const [sub, setSub] = useState<SubPage | null>(null);
 
   const total = meta.kind
-    ? roomItems(room, pricing).filter(i => i.kind === meta.kind).reduce((s, i) => s + lineTotal(i, 'client'), 0)
+    ? roomItems(room, pricing).filter(i => i.kind === meta.kind || (meta.kind === 'profile' && i.kind === 'insert')).reduce((s, i) => s + lineTotal(i, 'client'), 0)
     : 0;
 
   const grab = {
@@ -68,7 +68,12 @@ const SectionPanel: React.FC<SectionProps> = props => {
               <IonIcon icon={meta.icon} />
             </span>
             <span className="spanel__name">{t(meta.title)}</span>
-            {total > 0 && <span className="spanel__total">{fmtRub(total)}</span>}
+            {total > 0 && (
+              <span className="spanel__total">
+                <small className="spanel__total-label">{t('sum.total')}</small>
+                {fmtRub(total)}
+              </span>
+            )}
             <button className="spanel__close" onClick={onClose} aria-label={t('sp.close')}>
               <IonIcon icon={closeOutline} />
             </button>

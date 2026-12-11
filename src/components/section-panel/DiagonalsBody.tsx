@@ -13,17 +13,8 @@ import { Empty } from './parts';
 // it. Only n − 3 diagonals are free — for a quad, the one typed last drives
 // and the other follows. While typing the drawing previews the shape; leaving
 // the field (or Enter) saves it as one undo step, like any other change here.
-/** «Готово» under the diagonals is shown only the first time — after that the panel's own close is known */
-const DIAG_DONE_SEEN_KEY = 'diag_done_seen';
-
-const diagDoneSeen = () => {
-  try { return localStorage.getItem(DIAG_DONE_SEEN_KEY) === '1'; } catch { return false; }
-};
-
-export const DiagonalsBody: React.FC<SectionProps> = ({ room, onChange, focus, onFocus, onPreview, onClose }) => {
+export const DiagonalsBody: React.FC<SectionProps> = ({ room, onChange, focus, onFocus, onPreview, onClose, afterDraw }) => {
   const { t } = useT();
-  // read once on open, so the button stays put while this first panel is up
-  const [showDone] = useState(() => !diagDoneSeen());
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [driver, setDriver] = useState<string | null>(null);
   const shape = room.points.map(p => `${p.x},${p.y}`).join(';');
@@ -64,18 +55,13 @@ export const DiagonalsBody: React.FC<SectionProps> = ({ room, onChange, focus, o
   };
 
   const hasDiagonals = list.length > 0;
-  useEffect(() => {
-    if (showDone && hasDiagonals) {
-      try { localStorage.setItem(DIAG_DONE_SEEN_KEY, '1'); } catch { /* storage unavailable */ }
-    }
-  }, [showDone, hasDiagonals]);
 
   if (!hasDiagonals) return <div className="spanel__body"><Empty text={t('diag.triangle')} /></div>;
 
   const activeKey = focus?.kind === 'diagonal' ? diagonalKey(focus.i, focus.j) : null;
   return (
     <>
-      <div className="spanel__body">
+      <div className="spanel__body spanel__body--diag">
         <div className="spanel__hint">{t('diag.hint')}</div>
         {list.map(d => {
           const bad = pts == null && driver === d.key;
@@ -99,14 +85,16 @@ export const DiagonalsBody: React.FC<SectionProps> = ({ room, onChange, focus, o
             </div>
           );
         })}
-        {/* the panel opens on its own after drawing — a plain way out for newcomers, shown once;
-            a typed diagonal is already saved by the field's blur */}
-        {showDone && (
-          <button className="spanel__split-go spanel__done" onClick={onClose}>
-            <IonIcon icon={checkmarkOutline} />{t('diag.done')}
-          </button>
-        )}
       </div>
+      {/* only when the panel opened on its own after drawing: a plain way out, below the list
+          (which scrolls on its own); a typed diagonal is already saved by the field's blur */}
+      {afterDraw && (
+        <div className="spanel__foot">
+          <button className="spanel__split-go spanel__done" onClick={onClose}>
+            <IonIcon icon={checkmarkOutline} />{t('diag.ok')}
+          </button>
+        </div>
+      )}
     </>
   );
 };

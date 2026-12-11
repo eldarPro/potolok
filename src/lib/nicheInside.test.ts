@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { NicheItem, Room, RoomNicheElement, RoomNicheInside } from '../types';
 import {
   circlePoints, rectPoints, insideMetrics, insideSizes, setInsideSizes, gapWalls, wallGapCm, setWallGap,
-  centreInside, insideCentre, insideFits, newInsideNiche, turnInside, insideTurns, fitInside, insideCurveM,
+  centreInside, insideCentre, insideFits, newInsideNiche, turnInside, insideTurns, fitInside, fitInsideShrunk, insideCurveM,
+  newLineNiche, snapToWall, isCentred,
 } from './nicheInside';
 import { nicheMetrics } from './nicheGeometry';
 import { nicheStripLine } from './nicheLight';
@@ -113,6 +114,23 @@ describe('niche inside the room', () => {
     expect(fitInside(r, inside('circle', circlePoints({ x: px(250), y: px(200) }, 600)))).toBeNull();
   });
 
+  it('one too big for the room is made smaller until it fits; one that fits keeps its size', () => {
+    // 200×100 cm room, the default 120 cm circle and 200×80 rectangle
+    const narrow: Room = { ...room(), points: [{ x: 0, y: 0 }, { x: px(200), y: 0 }, { x: px(200), y: px(100) }, { x: 0, y: px(100) }] };
+    const c = fitInsideShrunk(narrow, inside('circle', circlePoints({ x: px(100), y: px(50) }, 120)))!;
+    expect(insideFits(narrow, c)).toBe(true);
+    expect(insideSizes(c).d).toBeLessThan(100);
+    expect(insideSizes(c).d).toBeGreaterThanOrEqual(80);
+    const r = fitInsideShrunk(narrow, inside('rect', rectPoints({ x: px(100), y: px(50) }, 200, 80, 0)))!;
+    expect(insideFits(narrow, r)).toBe(true);
+    expect(insideSizes(r).length).toBeLessThan(200);
+    const ok = fitInsideShrunk(room(), inside('circle', circlePoints({ x: px(250), y: px(200) }, 120)))!;
+    expect(insideSizes(ok).d).toBeCloseTo(120);
+    // a 30 cm wide room: even the smallest circle doesn't go in
+    const slot: Room = { ...room(), points: [{ x: 0, y: 0 }, { x: px(200), y: 0 }, { x: px(200), y: px(15) }, { x: 0, y: px(15) }] };
+    expect(fitInsideShrunk(slot, inside('circle', circlePoints({ x: px(100), y: px(7) }, 120)))).toBeNull();
+  });
+
   it('in an L-shaped room it is measured only from walls it faces', () => {
     // 520×410 with the corner 160×120 cut off bottom right (the «Зал»)
     const L: Room = { ...room(), points: [[0, 0], [520, 0], [520, 290], [360, 290], [360, 410], [0, 410]].map(([x, y]) => ({ x: px(x), y: px(y) })) };
@@ -136,5 +154,39 @@ describe('niche inside the room', () => {
     expect(nicheCost(room(), c).total).toBeCloseTo(3.7699 * 2000, 0);
     // a rectangle has no arcs — no curve line
     expect(roomItems(room([{ ...inside('rect', rectPoints({ x: 200, y: 160 }, 200, 80)), niche: curved }])).some(i => i.part === 'curve')).toBe(false);
+  });
+});
+
+describe('a niche drawn by points and left open', () => {
+  const pts = room().points;
+
+  it('runs from wall to wall round a corner: length, one turn, no caps', () => {
+    // from the top wall 100 cm in, down 200 cm, then right to the right wall
+    const n = newLineNiche(pts, item, [{ x: px(100), y: 0 }, { x: px(100), y: px(200) }, { x: px(500), y: px(200) }]);
+    expect(n.kind).toBe('path');
+    expect(n.lengthM).toBeCloseTo(6, 2);
+    expect(n.caps).toBe(0);
+    expect(nicheMetrics(room([n]), n)).toEqual({ lengthM: n.lengthM, curveM: 0, turns: 1, caps: 0 });
+  });
+
+  it('caps each end that stops short of a wall', () => {
+    const one = newLineNiche(pts, item, [{ x: 0, y: px(100) }, { x: px(250), y: px(100) }]);
+    expect(one.caps).toBe(1);
+    const both = newLineNiche(pts, item, [{ x: px(50), y: px(100) }, { x: px(250), y: px(100) }]);
+    expect(both.caps).toBe(2);
+  });
+
+  it('snaps a tap near a wall onto it, leaves one far from walls alone', () => {
+    expect(snapToWall(pts, { x: px(200), y: 3 }, 8)).toEqual({ x: px(200), y: 0 });
+    expect(snapToWall(pts, { x: px(200), y: px(100) }, 8)).toBeNull();
+  });
+});
+
+describe('isCentred', () => {
+  it('is true only once the niche is moved to the middle of the room', () => {
+    const r = room();
+    const off = newInsideNiche(r, item, 'circle', { x: px(100), y: px(100) });
+    expect(isCentred(r, off)).toBe(false);
+    expect(isCentred(r, centreInside(r, off))).toBe(true);
   });
 });

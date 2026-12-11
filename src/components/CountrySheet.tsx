@@ -38,6 +38,7 @@ const CountrySheet: React.FC<Props> = ({ isOpen, current, onPick, onClose }) => 
       isOpen={isOpen}
       onClose={() => { onClose(); setQuery(''); }}
       className="phone-countries"
+      scroll={false}
     >
       <div className="phone-countries__head">
         <div className="sheet__title phone-countries__title">{t('phone.country')}</div>

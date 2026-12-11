@@ -10,13 +10,12 @@ import { Room } from '../types/index';
 import { roomEstimate } from '../lib/pricing';
 import { useT } from '../lib/i18n';
 import './Statistics.css';
-import { fmtNum } from '../lib/format';
+import { fmtDec1, fmtNum } from '../lib/format';
 
 // Catalog prices — statistics look across projects, so no project overrides
 const calcClient = (room: Room) => roomEstimate(room).client;
 const calcWorker = (room: Room) => roomEstimate(room).worker;
 
-const fmtDec = (n: number) => n.toFixed(1);
 
 const Statistics: React.FC = () => {
   const { t } = useT();
@@ -115,7 +114,7 @@ const Statistics: React.FC = () => {
               </div>
               <div className="stats-hero-sep" />
               <div className="stats-hero-item">
-                <div className="stats-hero-value">{fmtDec(totalArea)}</div>
+                <div className="stats-hero-value">{fmtDec1(totalArea)}</div>
                 <div className="stats-hero-label">{t('unit.sqm')}</div>
               </div>
             </div>
@@ -129,20 +128,20 @@ const Statistics: React.FC = () => {
                 <div className="stats-rows">
                   <div className="stats-row">
                     <span className="stats-row-label">{t('stat.fabricArea')}</span>
-                    <span className="stats-row-value">{fmtDec(totalArea)} {t('unit.sqm')}</span>
+                    <span className="stats-row-value">{fmtDec1(totalArea)} {t('unit.sqm')}</span>
                   </div>
                   <div className="stats-row">
                     <span className="stats-row-label">{t('stat.profilePerimeter')}</span>
-                    <span className="stats-row-value">{fmtDec(totalPerimeter)} {t('unit.m')}</span>
+                    <span className="stats-row-value">{fmtDec1(totalPerimeter)} {t('unit.m')}</span>
                   </div>
                   <div className="stats-row">
                     <span className="stats-row-label">{t('stat.avgArea')}</span>
-                    <span className="stats-row-value">{fmtDec(avgArea)} {t('unit.sqm')}</span>
+                    <span className="stats-row-value">{fmtDec1(avgArea)} {t('unit.sqm')}</span>
                   </div>
                   {totalProfileM > 0 && (
                     <div className="stats-row">
                       <span className="stats-row-label">{t('stat.totalProfile')}</span>
-                      <span className="stats-row-value">{fmtDec(totalProfileM)} {t('unit.m')}</span>
+                      <span className="stats-row-value">{fmtDec1(totalProfileM)} {t('unit.m')}</span>
                     </div>
                   )}
                 </div>
@@ -209,7 +208,7 @@ const Statistics: React.FC = () => {
                   {totalPathM > 0 && (
                     <div className="stats-row">
                       <span className="stats-row-label">{t('stat.tracks')}</span>
-                      <span className="stats-row-value">{fmtDec(totalPathM)} {t('unit.m')}</span>
+                      <span className="stats-row-value">{fmtDec1(totalPathM)} {t('unit.m')}</span>
                     </div>
                   )}
                 </div>

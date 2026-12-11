@@ -331,8 +331,10 @@
     margin-inline: auto;
     padding-inline: 28px;
   }
-  .project-list-cards ion-item-sliding { min-width: 0; margin: 0; }
-  .project-list-cards .project-card { min-height: 162px; }
+  .project-list-cards ion-item-sliding { min-width: 0; margin: 0; display: flex; }
+  /* cards in one grid row share the row height (no fixed min-height: it left a gap mid-card) */
+  .project-list-cards .project-list-item { flex: 1; align-items: stretch; }
+  .project-list-cards .project-list-item::part(native) { height: 100%; align-items: stretch; }
 }
 @media (min-width: 1200px) {
   .project-list-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }

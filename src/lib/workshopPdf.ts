@@ -8,7 +8,7 @@ import { objectTotals } from './pricing';
 import { decimalComma, fmtFixed2 } from './format';
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
-type RGB = [number, number, number];
+export type RGB = [number, number, number];
 
 const W = 210;
 const H = 297;
@@ -23,7 +23,7 @@ const AMBER: RGB = [245, 158, 11];
 const AMBER_INK: RGB = [146, 64, 14];
 const PT = 0.3528; // mm per pt
 
-type Font = (size: number, bold?: boolean, color?: RGB) => void;
+export type Font = (size: number, bold?: boolean, color?: RGB) => void;
 
 /** "7 %" or "по длине 7 %, по ширине 8 %" */
 const shrinkText = (p: { x: number; y: number }, t: T) =>
@@ -219,7 +219,7 @@ export async function buildWorkshopPdf(project: Project, rooms: Room[], order: S
 }
 
 /** Text centred on (x, y), turned to run along `dir` (screen coords, y down) */
-function centred(doc: jsPDF, text: string, x: number, y: number, size: number, dir: Point = { x: 1, y: 0 }) {
+export function centred(doc: jsPDF, text: string, x: number, y: number, size: number, dir: Point = { x: 1, y: 0 }) {
   const deg = uprightDeg(dir);
   const r = deg * Math.PI / 180;
   const along = { x: Math.cos(r), y: Math.sin(r) }, down = { x: -Math.sin(r), y: Math.cos(r) };
@@ -304,7 +304,7 @@ function drawRoom(doc: jsPDF, sr: ShrunkRoom, bx: number, by: number, bw: number
  * A plain table: columns as fractions of `w`, each aligned left or right.
  * Returns where it ended; runs onto a new page when it reaches the bottom.
  */
-function table(
+export function table(
   doc: jsPDF, x: number, y: number, w: number, head: string[], rows: string[][],
   frac: number[], align: ('l' | 'r')[], font: Font, bold: boolean[], greyFirstNumbers = false,
   /** a closing totals row, shaded and bold */

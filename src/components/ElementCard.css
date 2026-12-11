@@ -389,140 +389,6 @@
   -moz-appearance: textfield;
 }
 
-/* ── Picker: every choice for the element, with its cost here ── */
-.epick {
-  position: fixed;
-  inset: 0;
-  z-index: 9000;
-  display: flex;
-  align-items: flex-end;
-}
-
-.epick__backdrop {
-  position: absolute;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-}
-
-.epick__panel {
-  position: relative;
-  width: 100%;
-  max-height: 75%;
-  display: flex;
-  flex-direction: column;
-  background: #16182a;
-  border-radius: 20px 20px 0 0;
-  box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.6);
-  padding-bottom: max(14px, env(safe-area-inset-bottom, 14px));
-  color: #fff;
-}
-
-.epick__head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 20px 12px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-}
-
-.epick__head-text {
-  flex: 1;
-  min-width: 0;
-}
-
-.epick__back {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  border: none;
-  flex-shrink: 0;
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
-  font-size: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.epick__title {
-  font-size: 16px;
-  font-weight: 800;
-}
-
-.epick__sub {
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.45);
-  margin-top: 2px;
-}
-
-.epick__list {
-  overflow-y: auto;
-  padding: 6px 0;
-}
-
-.epick__row {
-  width: 100%;
-  min-height: 58px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 20px;
-  border: none;
-  background: none;
-  color: #fff;
-  text-align: left;
-  cursor: pointer;
-}
-
-.epick__row--on {
-  background: rgba(249, 168, 37, 0.1);
-}
-
-.epick__mark {
-  width: 18px;
-  flex-shrink: 0;
-  display: flex;
-  justify-content: center;
-}
-
-.epick__name {
-  flex: 1;
-  min-width: 0;
-  font-size: 15px;
-  font-weight: 600;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.epick__price {
-  font-size: 12px;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.45);
-}
-
-.epick__total {
-  flex-shrink: 0;
-  font-size: 14px;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.85);
-}
-
-.epick__check {
-  flex-shrink: 0;
-  font-size: 20px;
-  color: #F9A825;
-  visibility: hidden;
-}
-
-.epick__row--on .epick__check {
-  visibility: visible;
-}
-
-.epick__row--none .epick__name {
-  color: rgba(255, 255, 255, 0.55);
-}
-
 /* ── Niche / window sizes: three cm fields in a row ── */
 .ecard__nums {
   display: grid;
@@ -639,6 +505,7 @@
 .ecard--typing .ecard__select,
 .ecard--typing .ecard__label:has(+ .ecard__select),
 .ecard--typing .ecard__label:has(+ .ecard__toggle),
+.ecard--typing .ecard__label--select,
 .ecard--typing .ecard__toggle,
 .ecard--typing .ecard__price,
 .ecard--typing .ecard__hint:not(.ecard__hint--error) {
@@ -704,7 +571,25 @@
   padding: 0 14px;
   border-radius: 18px;
   background: transparent;
-  box-shadow: inset 0 0 0 1.5px rgba(0, 172, 193, 0.55);
-  color: #4dd0e1;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.18);
+  color: rgba(255, 255, 255, 0.85);
   font-weight: 700;
+}
+/* the state it names is true: the niche is centred */
+.ecard__chips--acts .ecard__chip--on {
+  background: rgba(0, 172, 193, 0.22);
+  box-shadow: inset 0 0 0 1.5px #00ACC1;
+  color: #4dd0e1;
+  cursor: default;
+}
+
+/* pressed like the drawing's tools (CeilingCanvas.css .cv-tool) */
+.ecard__chip--press { transition: transform 0.12s ease, background 0.12s ease; }
+.ecard__chip--press:active { transform: scale(0.92); background: rgba(255, 255, 255, 0.14); }
+/* already in place: a ring goes out from the chip — the tap was taken, nothing to move */
+.ecard__chip--pulse { animation: ecard-chip-pulse 0.5s ease-out; }
+@keyframes ecard-chip-pulse {
+  0% { box-shadow: inset 0 0 0 1.5px #00ACC1, 0 0 0 0 rgba(0, 172, 193, 0.6); transform: scale(0.94); }
+  40% { transform: scale(1.03); }
+  100% { box-shadow: inset 0 0 0 1.5px #00ACC1, 0 0 0 12px rgba(0, 172, 193, 0); transform: scale(1); }
 }

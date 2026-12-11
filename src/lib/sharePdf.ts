@@ -35,8 +35,22 @@ export async function sharePdf(doc: jsPDF, fileName: string, title: string): Pro
   }
 }
 
-/** Save the PDF: a download in a browser; in the app, the share sheet — its «Save to Files» is the way to keep a file there */
-export async function savePdf(doc: jsPDF, fileName: string, title: string): Promise<void> {
-  if (Capacitor.isNativePlatform()) return shareNative(doc, fileName, title);
-  doc.save(fileName);
+/** Where a saved PDF went: 'documents' — Documents/RoomLine on the phone, 'download' — the browser's downloads, 'shared' — the share sheet (saving failed) */
+export type SavedTo = 'documents' | 'download' | 'shared';
+
+/** Save the PDF: a download in a browser; in the app, a file in Documents/RoomLine (the share sheet if that fails) */
+export async function savePdf(doc: jsPDF, fileName: string, title: string): Promise<SavedTo> {
+  if (!Capacitor.isNativePlatform()) {
+    doc.save(fileName);
+    return 'download';
+  }
+  try {
+    const data = doc.output('datauristring').split(',')[1];
+    await Filesystem.writeFile({ path: `RoomLine/${fileName}`, data, directory: Directory.Documents, recursive: true });
+    return 'documents';
+  } catch (e) {
+    console.warn('PDF not saved to Documents, sharing instead', e);
+    await shareNative(doc, fileName, title);
+    return 'shared';
+  }
 }

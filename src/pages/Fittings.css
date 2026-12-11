@@ -179,22 +179,33 @@
 
 .fittings-composer__input {
   flex: 1;
-  min-height: 42px;
-  max-height: 140px;
+  min-width: 0;
+  min-height: 64px;
+  max-height: 150px;
   overflow-y: auto;
-  --padding-start: 14px;
-  --padding-end: 14px;
-  --padding-top: 10px;
-  --padding-bottom: 10px;
-  --highlight-color-focused: transparent;
-  --placeholder-color: var(--color-text-muted);
-  --placeholder-opacity: 1;
+  resize: none;
+  box-sizing: border-box;
+  padding: 10px 14px;
   border: 1.5px solid var(--color-border);
-  border-radius: 21px;
+  border-radius: 16px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
   font-size: 15px;
+  line-height: 1.4;
+  outline: none;
   transition: border-color 0.15s;
 }
 
-.fittings-composer__input.has-focus {
+.fittings-composer__input::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
+.fittings-composer__input:focus {
   border-color: var(--color-primary);
+}
+
+.fittings-composer__input:disabled {
+  opacity: 0.6;
 }

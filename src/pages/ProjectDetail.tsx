@@ -27,10 +27,11 @@ import { statusOf } from '../lib/projectStatus';
 import AdvanceSheet, { AdvanceChip } from '../components/AdvanceSheet';
 import { advanceOf, remainingAfter } from '../lib/advance';
 import { useT } from '../lib/i18n';
+import { useBilling } from '../components/BillingProvider';
 import BottomSheet from '../components/BottomSheet';
 import './ProjectDetail.css';
 import DesktopNav from '../components/DesktopNav';
-import { fmtNum, fmtRub } from '../lib/format';
+import { fmtDec1, fmtNum, fmtRub } from '../lib/format';
 
 
 const ProjectDetail: React.FC = () => {
@@ -50,6 +51,7 @@ const ProjectDetail: React.FC = () => {
   const [showContact, setShowContact] = useState(false);
   const [workshop, setWorkshop] = useState<'all' | string | null>(null);
   const [showAdvance, setShowAdvance] = useState(false);
+  const { requirePaid } = useBilling();
 
   const load = () => setProject(getProject(id));
   useEffect(() => { load(); }, [id]);
@@ -73,12 +75,14 @@ const ProjectDetail: React.FC = () => {
     router.push(`/project/${id}/room/${room.id}`, 'forward', 'push');
   };
 
-  const handleOpenNewRoom = () => {
+  const openNewRoom = () => {
     setNewRoomName('');
     setNewRoomError('');
+    // no auto-focus: a ready name from the chips is usually enough, the keyboard opens on a tap in the field
     setShowNewRoom(true);
-    setTimeout(() => inputRef.current?.focus(), 300);
   };
+  // after the trial a new room needs a subscription; once paid, the sheet opens by itself
+  const handleOpenNewRoom = () => { if (requirePaid('newRoom', openNewRoom)) openNewRoom(); };
 
   const handleDeleteRoom = async (roomId: string, name: string) => {
     const ok = await confirm({
@@ -111,22 +115,42 @@ const ProjectDetail: React.FC = () => {
   const drawnCount = project.rooms.filter(r => r.areaSqm > 0).length;
   const tel = (project.phone ?? '').replace(/[^\d+]/g, '');
 
+  const left = advance && totalPrice > 0 ? t('adv.leftShort', { v: fmtNum(remainingAfter(totalPrice, advance)) }) : '';
+  // One bottom bar for every size: compact on a phone (__phone), the full row from 900 px (__wide)
   const totals = (
-    <div className="project-detail-totals card">
+    <div className="project-detail-totals">
       <div className="project-detail-totals__stat project-detail-totals__stat--price">
         <b className={totalPrice > 0 ? '' : 'project-detail-totals__none'}>{totalPrice > 0 ? fmtRub(totalPrice) : '— ₽'}</b>
-        {advance && totalPrice > 0
-          ? <small className="project-detail-totals__left">{t('adv.leftShort', { v: fmtNum(remainingAfter(totalPrice, advance)) })}</small>
-          : <small>{t('pd.approxShort')}</small>}
+        {left
+          ? <small className="project-detail-totals__left">{left}</small>
+          : <>
+              <small className="project-detail-totals__wide">{t('pd.approxShort')}</small>
+              <small className="project-detail-totals__phone">
+                {fmtDec1(totalSqm)} {t('unit.sqm')} · {fmtDec1(totalPerimeterM)} {t('pd.linM')}
+              </small>
+            </>}
       </div>
-      <div className="project-detail-totals__stat">
-        <b className={totalSqm > 0 ? '' : 'project-detail-totals__none'}>{totalSqm.toFixed(1)}</b>
+      <div className="project-detail-totals__stat project-detail-totals__wide">
+        <b className={totalSqm > 0 ? '' : 'project-detail-totals__none'}>{fmtDec1(totalSqm)}</b>
         <small>{t('unit.sqm')}</small>
       </div>
-      <div className="project-detail-totals__stat">
-        <b className={totalPerimeterM > 0 ? '' : 'project-detail-totals__none'}>{totalPerimeterM.toFixed(1)}</b>
+      <div className="project-detail-totals__stat project-detail-totals__wide">
+        <b className={totalPerimeterM > 0 ? '' : 'project-detail-totals__none'}>{fmtDec1(totalPerimeterM)}</b>
         <small>{t('pd.linM')}</small>
       </div>
+      <button
+        className="project-detail-totals__workshop"
+        aria-label={t('ws.title')}
+        disabled={!project.rooms.some(isDrawn)}
+        onClick={() => setWorkshop('all')}
+      >
+        <IonIcon icon={workshopIcon} />
+        <span className="project-detail-totals__phone">
+          <span className="project-detail-totals__short">{t('ws.short')}</span>
+          <span className="project-detail-totals__mid">{t('ws.title')}</span>
+        </span>
+        <span className="project-detail-totals__wide">{t('ws.title')} <small>· {t('ws.btnHint')}</small></span>
+      </button>
       <button
         className="project-detail-totals__estimate"
         disabled={project.rooms.length === 0}
@@ -151,7 +175,7 @@ const ProjectDetail: React.FC = () => {
           </IonButtons>
           <div className="project-detail-header__name">{projectTitle(project) || t('pd.project')}</div>
           <IonButtons slot="end">
-            <IonButton fill="clear" onClick={() => setShowEdit(true)} aria-label={t('common.edit')}>
+            <IonButton fill="clear" onClick={() => { if (requirePaid('editClient', () => setShowEdit(true))) setShowEdit(true); }} aria-label={t('common.edit')}>
               <IonIcon slot="icon-only" icon={createOutline} />
             </IonButton>
             <IonButton fill="clear" onClick={handleDeleteProject} aria-label={t('common.delete')}>
@@ -185,9 +209,6 @@ const ProjectDetail: React.FC = () => {
           </div>
         </div>
 
-        {/* ── Totals ── */}
-        {totals}
-
         <AdvanceSheet
           project={project}
           total={totalPrice}
@@ -196,15 +217,6 @@ const ProjectDetail: React.FC = () => {
           onSaved={setProject}
         />
 
-        <button
-          className="project-detail-workshop"
-          disabled={!project.rooms.some(isDrawn)}
-          onClick={() => setWorkshop('all')}
-        >
-          <IonIcon icon={workshopIcon} />
-          {t('ws.title')}
-          <small>· {t('ws.btnHint')}</small>
-        </button>
 
         {/* ── Rooms ── */}
         <div className="project-detail-section-header">
@@ -261,7 +273,7 @@ const ProjectDetail: React.FC = () => {
                   </div>
                   <div className="room-tile__meta">
                     {drawn
-                      ? [`${room.areaSqm.toFixed(1)} ${t('unit.sqm')}`, room.fabric?.title].filter(Boolean).join(' · ')
+                      ? [`${fmtDec1(room.areaSqm)} ${t('unit.sqm')}`, room.fabric?.title].filter(Boolean).join(' · ')
                       : t('pd.noDrawing')}
                   </div>
                   <div className={`room-tile__price${roomPrice > 0 ? '' : ' room-tile__price--none'}`}>
@@ -298,7 +310,7 @@ const ProjectDetail: React.FC = () => {
                   <button
                     key={s}
                     className={`new-room-modal__suggestion${newRoomName === s ? ' new-room-modal__suggestion--active' : ''}`}
-                    onClick={() => { setNewRoomName(s); inputRef.current?.focus(); }}
+                    onClick={() => { setNewRoomName(s); setNewRoomError(''); inputRef.current?.blur(); }}
                   >
                     {s}
                   </button>

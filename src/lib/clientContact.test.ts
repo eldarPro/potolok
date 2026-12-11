@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Project } from '../types';
-import { accessLine, coordsText, findByPhone, mapsUrl, phoneKey, projectTitle, telegramUrl, whatsappUrl } from './clientContact';
+import { accessLine, coordsText, findByPhone, mapsUrl, parseCoords, phoneKey, projectTitle, telegramUrl, whatsappUrl } from './clientContact';
 
 const proj = (id: string, phone: string, updatedAt: string, clientName = ''): Project =>
   ({ id, clientName, address: '', phone, notes: '', createdAt: updatedAt, updatedAt, rooms: [] });
@@ -75,5 +75,23 @@ describe('mapsUrl', () => {
   it('builds a Yandex Maps car route to the address', () => {
     expect(mapsUrl('ул. Ленина, 24'))
       .toBe('https://yandex.ru/maps/?rtext=~%D1%83%D0%BB.%20%D0%9B%D0%B5%D0%BD%D0%B8%D0%BD%D0%B0%2C%2024&rtt=auto');
+  });
+
+  it('routes to the picked point when there is one', () => {
+    expect(mapsUrl('ул. Ленина, 24', { lat: 60.03849, lon: 30.25119 }))
+      .toBe('https://yandex.ru/maps/?rtext=~60.03849%2C30.25119&rtt=auto');
+  });
+});
+
+describe('parseCoords', () => {
+  it('reads coordinates saved instead of an address', () => {
+    expect(parseCoords(coordsText(60.03849, 30.25119))).toEqual({ lat: 60.03849, lon: 30.25119 });
+    expect(parseCoords(' -33.5;151.2 ')).toEqual({ lat: -33.5, lon: 151.2 });
+  });
+
+  it('ignores addresses and impossible points', () => {
+    expect(parseCoords('ул. Ленина, 24')).toBeNull();
+    expect(parseCoords('95, 30')).toBeNull();
+    expect(parseCoords('')).toBeNull();
   });
 });

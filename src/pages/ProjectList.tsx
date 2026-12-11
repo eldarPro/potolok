@@ -26,7 +26,7 @@ import { useT } from '../lib/i18n';
 import './ProjectList.css';
 import { APPLIED_EVENT } from '../lib/dataEvents';
 import { useBilling } from '../components/BillingProvider';
-import { fmtNum, fmtRub } from '../lib/format';
+import { fmtDec1, fmtNum, fmtRub } from '../lib/format';
 
 const projectArea = (p: Project) => p.rooms.reduce((s, r) => s + r.areaSqm, 0);
 const projectPrice = (p: Project) => projectEstimate(p).clientTotal;
@@ -295,7 +295,7 @@ const ProjectList: React.FC = () => {
                               <StatusPill status={status} />
                               {p.rooms.length === 0
                                 ? <span className="chip">{t('proj.noRooms')}</span>
-                                : sqm > 0 && <span className="chip">{sqm.toFixed(1)} {t('unit.sqm')}</span>}
+                                : sqm > 0 && <span className="chip">{fmtDec1(sqm)} {t('unit.sqm')}</span>}
                             </div>
                             {price > 0 && (
                               <div className="project-card__sum">

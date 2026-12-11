@@ -7,6 +7,12 @@
   --background: var(--color-surface);
 }
 
+:where(.sheet__scroll) {
+  max-height: calc(100dvh - var(--kb-height, 0px) - var(--ion-safe-area-top, 0px) - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 :where(.sheet__content) {
   padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
   display: flex;

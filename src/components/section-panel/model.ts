@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef } from 'react';
 import { resizeOutline, layersOutline, reorderThreeOutline, bulbOutline, albumsOutline, buildOutline, briefcaseOutline } from 'ionicons/icons';
-import { Room, ProjectPricing, CatalogItem, LightingCatalogItem, NicheItem, Accessory, AdditionalService } from '../../types';
+import { Room, ProjectPricing, CatalogItem, LightingCatalogItem, NicheItem, Accessory, AdditionalService, InsertItem } from '../../types';
 import { CanvasSelection } from '../CeilingCanvas';
 import { Point } from '../../lib/geometry';
 import { ItemKind } from '../../lib/pricing';
@@ -26,6 +26,7 @@ export interface SectionProps {
   pricing?: ProjectPricing;
   fabrics: CatalogItem[];
   profiles: CatalogItem[];
+  inserts: InsertItem[];
   lightings: LightingCatalogItem[];
   niches: NicheItem[];
   accessories: Accessory[];
@@ -36,6 +37,8 @@ export interface SectionProps {
   /** what's highlighted on the drawing — the wall or diagonal being edited here */
   focus: CanvasSelection | null;
   onFocus: (s: CanvasSelection | null) => void;
+  /** the section opened by itself right after the outline was drawn (diagonals: «Все верно» then) */
+  afterDraw?: boolean;
   /** close the panel and pick the element on the drawing, where its card has the rest */
   onPickElement: (s: CanvasSelection) => void;
   /** the wall being split (a sub-page of profiles), or null */

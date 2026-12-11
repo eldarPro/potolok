@@ -36,6 +36,8 @@ import AccessoryList from './pages/price-list/AccessoryList';
 import AccessoryForm from './pages/price-list/AccessoryForm';
 import NicheList from './pages/price-list/NicheList';
 import NicheForm from './pages/price-list/NicheForm';
+import InsertList from './pages/price-list/InsertList';
+import InsertForm from './pages/price-list/InsertForm';
 import './theme/responsive.css';
 
 setupIonicReact();
@@ -82,6 +84,10 @@ const App: React.FC = () => (
         <Route exact path="/price-list/niches" component={NicheList} />
         <Route exact path="/price-list/niches/new" component={NicheForm} />
         <Route exact path="/price-list/niches/:id/edit" component={NicheForm} />
+
+        <Route exact path="/price-list/inserts" component={InsertList} />
+        <Route exact path="/price-list/inserts/new" component={InsertForm} />
+        <Route exact path="/price-list/inserts/:id/edit" component={InsertForm} />
       </IonRouterOutlet>
     </IonReactRouter>
     </BillingProvider>

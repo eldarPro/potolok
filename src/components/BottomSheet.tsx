@@ -9,6 +9,8 @@ interface Props {
   onDidPresent?: () => void;
   /** The sheet's own class for its look; the shared shell comes from `.sheet` */
   className?: string;
+  /** false — the sheet lays out and scrolls its own body (a fixed --height and a list inside) */
+  scroll?: boolean;
   children: React.ReactNode;
 }
 
@@ -16,7 +18,7 @@ interface Props {
  * The app's bottom sheet: swipe down to close, height of its content.
  * Inside, `.sheet__content` / `.sheet__title` / `.sheet__sub` give the usual padding and headings.
  */
-const BottomSheet: React.FC<Props> = ({ isOpen, onClose, onDidPresent, className, children }) => (
+const BottomSheet: React.FC<Props> = ({ isOpen, onClose, onDidPresent, className, scroll = true, children }) => (
   <IonModal
     isOpen={isOpen}
     onDidDismiss={onClose}
@@ -25,7 +27,9 @@ const BottomSheet: React.FC<Props> = ({ isOpen, onClose, onDidPresent, className
     initialBreakpoint={1}
     className={className ? `sheet ${className}` : 'sheet'}
   >
-    {children}
+    {/* never taller than the screen above the keyboard: a long sheet scrolls inside instead of
+        running off the top. The scroll-host class tells Ionic's swipe gesture to let it scroll. */}
+    {scroll ? <div className="sheet__scroll ion-content-scroll-host">{children}</div> : children}
   </IonModal>
 );
 

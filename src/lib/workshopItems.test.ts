@@ -49,6 +49,24 @@ describe('workshopItems', () => {
     expect(workshopItems([a, b])).toEqual([{ key: 'p:pr', title: 'Багет ПВХ', unit: 'm', perRoom: [7.25, 2.5], total: 9.75 }]);
   });
 
+  it('counts the picked insert along standard profiles only, per insert', () => {
+    const std = { id: 'st', title: 'Стандартный', price: 0, priceCorner: 0, priceInstall: 0, priceInstallCorner: 0, isDefault: false, color: '', description: '' };
+    const shadow = { ...std, id: 'sh', title: 'Теневой' };
+    const black = { id: 'ib', title: 'Вставка чёрная', color: '#1c1c1c', price: 40, priceInstall: 20, isDefault: false, description: '' };
+    const white = { ...black, id: 'iw', title: 'Вставка белая', color: '#ffffff' };
+    const walls = [
+      { edgeIndex: 0, profileId: 'st', profile: std, lengthM: 4 },
+      { edgeIndex: 1, profileId: 'sh', profile: shadow, lengthM: 3 },
+    ];
+    const a = room('Зал', { insertId: 'ib', insert: black, profileSegments: walls });
+    const b = room('Кухня', { insertId: 'iw', insert: white, profileSegments: [{ ...walls[0], lengthM: 2 }] });
+    const c = room('Спальня', { profileSegments: walls }); // insert switched off
+    expect(workshopItems([a, b, c]).filter(i => i.key.startsWith('i:')).map(i => [i.title, i.perRoom])).toEqual([
+      ['Вставка чёрная', [4, 0, 0]],
+      ['Вставка белая', [0, 2, 0]],
+    ]);
+  });
+
   it('formats quantities', () => {
     const t = (k: string) => ({ 'unit.pcs': 'шт', 'unit.m': 'м' }[k] ?? k);
     expect(fmtItemQty(8, 'pcs', t)).toBe('8 шт');

@@ -8,16 +8,17 @@
 // uploaded files, so documents stay small and another device downloads them.
 
 import { Project } from '../types';
-import { ApiError, api, apiDataUrl } from './api';
+import { ApiError, api, apiDataUrl, apiUpload } from './api';
 import { projectEstimate } from './pricing';
 
 /** Format of stored documents. Bump together with a migration in storage.ts. */
 // 2: niches inside the room (kind 'inside') — older apps can't read them
-export const SCHEMA_VERSION = 2;
+// 3: insert strips — a price-list kind and a room's pick older apps would drop
+export const SCHEMA_VERSION = 3;
 
 export const STATE_KEY = 'ceiling_sync';
 
-export type ListKind = 'project' | 'fitting' | 'fabric' | 'profile' | 'lighting' | 'service' | 'accessory' | 'niche';
+export type ListKind = 'project' | 'fitting' | 'fabric' | 'profile' | 'lighting' | 'service' | 'accessory' | 'niche' | 'insert';
 export type DocKind = ListKind | 'master_profile' | 'settings';
 
 export const LIST_KEYS: Record<ListKind, string> = {
@@ -29,6 +30,7 @@ export const LIST_KEYS: Record<ListKind, string> = {
   service: 'ceiling_services',
   accessory: 'ceiling_accessories',
   niche: 'ceiling_niches',
+  insert: 'ceiling_inserts',
 };
 export const PROFILE_KEY = 'ceiling_master_profile';
 /** single-value settings synced as one document; device settings (language) are not */
@@ -96,13 +98,26 @@ function parse(raw: string | null): any {
   try { return raw ? JSON.parse(raw) : null; } catch { return null; }
 }
 
-export function readLocal(kv: KV): LocalDoc[] {
+const LIST_KINDS = Object.keys(LIST_KEYS) as ListKind[];
+const isListKind = (k: DocKind): k is ListKind => k in LIST_KEYS;
+
+function readList(kv: KV, kind: ListKind): any[] | null {
+  const list = parse(kv.get(LIST_KEYS[kind]));
+  return Array.isArray(list) ? list : null;
+}
+
+function listDocs(kind: ListKind, list: any[] | null): LocalDoc[] {
   const out: LocalDoc[] = [];
-  for (const kind of Object.keys(LIST_KEYS) as ListKind[]) {
-    const list = parse(kv.get(LIST_KEYS[kind]));
-    if (!Array.isArray(list)) continue;
-    for (const item of list) if (item && typeof item.id === 'string') out.push({ id: item.id, kind, data: item });
-  }
+  for (const item of list ?? []) if (item && typeof item.id === 'string') out.push({ id: item.id, kind, data: item });
+  return out;
+}
+
+export function readLocal(kv: KV): LocalDoc[] {
+  return [...LIST_KINDS.flatMap(kind => listDocs(kind, readList(kv, kind))), ...readSingletons(kv)];
+}
+
+function readSingletons(kv: KV): LocalDoc[] {
+  const out: LocalDoc[] = [];
   const profile = parse(kv.get(PROFILE_KEY));
   if (profile && typeof profile === 'object') out.push({ id: PROFILE_ID, kind: 'master_profile', data: profile });
   const settings: Record<string, string> = {};
@@ -127,8 +142,12 @@ export function writeLocal(kv: KV, kind: DocKind, id: string, data: any | null):
     }
     return;
   }
-  const key = LIST_KEYS[kind];
-  const list: any[] = Array.isArray(parse(kv.get(key))) ? parse(kv.get(key)) : [];
+  const list = readList(kv, kind) ?? [];
+  putInList(list, id, data);
+  kv.set(LIST_KEYS[kind], JSON.stringify(list));
+}
+
+function putInList(list: any[], id: string, data: any | null): void {
   const idx = list.findIndex(i => i?.id === id);
   if (!data) {
     if (idx >= 0) list.splice(idx, 1);
@@ -137,7 +156,48 @@ export function writeLocal(kv: KV, kind: DocKind, id: string, data: any | null):
   } else {
     list.unshift(data);
   }
-  kv.set(key, JSON.stringify(list));
+}
+
+/**
+ * The phone's documents while a batch from the server is applied: each list is
+ * parsed once and written back once by flush(). Lists hold every image as base64,
+ * so doing that per document made a first sync quadratic.
+ */
+export class LocalDocs {
+  private lists = new Map<ListKind, any[]>();
+  private dirty = new Set<ListKind>();
+  private byId = new Map<string, LocalDoc>();
+
+  constructor(private kv: KV) {
+    for (const kind of LIST_KINDS) {
+      const list = readList(kv, kind) ?? [];
+      this.lists.set(kind, list);
+      for (const d of listDocs(kind, list)) this.byId.set(d.id, d);
+    }
+    for (const d of readSingletons(kv)) this.byId.set(d.id, d);
+  }
+
+  get(id: string): LocalDoc | undefined {
+    return this.byId.get(id);
+  }
+
+  /** data null = deleted. Lists reach storage on flush(); the profile and settings at once. */
+  write(kind: DocKind, id: string, data: any | null): void {
+    if (!isListKind(kind)) {
+      writeLocal(this.kv, kind, id, data);
+      this.byId.delete(id);
+      for (const d of readSingletons(this.kv)) if (d.id === id) this.byId.set(id, d);
+      return;
+    }
+    putInList(this.lists.get(kind)!, id, data);
+    this.dirty.add(kind);
+    if (data) this.byId.set(id, { id, kind, data }); else this.byId.delete(id);
+  }
+
+  flush(): void {
+    for (const kind of this.dirty) this.kv.set(LIST_KEYS[kind], JSON.stringify(this.lists.get(kind)));
+    this.dirty.clear();
+  }
 }
 
 // ── Hashing and images ──
@@ -153,6 +213,17 @@ export function hash(str: string): string {
   h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+// Image hashes for the sync round in progress: a round hashes every image on the
+// phone several times (megabytes of base64), and a Map lookup is native and fast.
+let roundImageHashes: Map<string, string> | null = null;
+
+export function imageHash(img: string): string {
+  if (!roundImageHashes) return hash(img);
+  let h = roundImageHashes.get(img);
+  if (h === undefined) roundImageHashes.set(img, h = hash(img));
+  return h;
 }
 
 export const isImage = (s: unknown): s is string => typeof s === 'string' && s.startsWith('data:image/');
@@ -181,8 +252,9 @@ export function collectStrings(v: any, pred: (s: string) => boolean, out: string
 export function toWire(data: any, files: Record<string, string>): any {
   return mapStrings(data, s => {
     if (!isImage(s)) return s;
-    const id = files[hash(s)];
-    return id ? `file:${id}` : `pending:${hash(s)}`;
+    const h = imageHash(s);
+    const id = files[h];
+    return id ? `file:${id}` : `pending:${h}`;
   });
 }
 
@@ -294,36 +366,74 @@ export interface RemoteDoc {
 export async function applyRemote(
   kv: KV, state: SyncState, doc: RemoteDoc,
   fetchFile: (id: string) => Promise<string>,
-  { force = false, adopt = false }: { force?: boolean; adopt?: boolean } = {},
+  opts: ApplyOptions = {},
 ): Promise<boolean> {
   const entry = state.docs[doc.id];
-  if (!force && entry && doc.version <= entry.v) return false;
+  if (!opts.force && entry && doc.version <= entry.v) return false;
   if (doc.schema_version > SCHEMA_VERSION) { state.needsUpgrade = true; return false; }
 
-  // adopt: a phone joining the account takes its profile and settings over local defaults
-  if (!force && !adopt) {
-    const local = readLocal(kv).find(d => d.id === doc.id);
-    const dirty = local ? !entry || wireHash(local.data, state.files) !== entry.h : !!entry;
-    if (dirty) return false;
-  }
+  // without a batch of its own, the document goes straight to storage
+  const local = opts.local ?? new LocalDocs(kv);
+  if (!willApply(state, doc, local, opts)) return false;
 
   if (doc.deleted || !doc.data) {
-    writeLocal(kv, doc.kind, doc.id, null);
+    local.write(doc.kind, doc.id, null);
     delete state.docs[doc.id];
-    return true;
+  } else {
+    const refs = [...new Set(collectStrings(doc.data, isFileRef))];
+    const urls = await mapPool(refs, FILE_CONCURRENCY, ref => fetchFile(ref.slice(5)));
+    const byRef = new Map(refs.map((ref, i) => [ref, urls[i]]));
+    refs.forEach((ref, i) => { state.files[imageHash(urls[i])] = ref.slice(5); });
+    const data = mapStrings(doc.data, s => byRef.get(s) ?? s);
+    local.write(doc.kind, doc.id, data);
+    state.docs[doc.id] = { v: doc.version, h: wireHash(data, state.files), k: doc.kind };
   }
-
-  const refs = [...new Set(collectStrings(doc.data, isFileRef))];
-  const urls: Record<string, string> = {};
-  for (const ref of refs) {
-    const url = await fetchFile(ref.slice(5));
-    urls[ref] = url;
-    state.files[hash(url)] = ref.slice(5);
-  }
-  const data = mapStrings(doc.data, s => urls[s] ?? s);
-  writeLocal(kv, doc.kind, doc.id, data);
-  state.docs[doc.id] = { v: doc.version, h: wireHash(data, state.files), k: doc.kind };
+  if (!opts.local) local.flush();
   return true;
+}
+
+export interface ApplyOptions {
+  force?: boolean;
+  /** a phone joining the account takes its profile and settings over local defaults */
+  adopt?: boolean;
+  /** the batch being applied; written to storage by the caller's flush() */
+  local?: LocalDocs;
+}
+
+/** Whether applyRemote writes this document (it also downloads its images then). */
+export function willApply(state: SyncState, doc: RemoteDoc, local: LocalDocs, { force = false, adopt = false }: ApplyOptions = {}): boolean {
+  const entry = state.docs[doc.id];
+  if (!force && entry && doc.version <= entry.v) return false;
+  if (doc.schema_version > SCHEMA_VERSION) return false;
+  if (force || adopt) return true;
+  const mine = local.get(doc.id);
+  const dirty = mine ? !entry || wireHash(mine.data, state.files) !== entry.h : !!entry;
+  return !dirty;
+}
+
+// ── Files ──
+
+/** Uploads and downloads at once: enough to fill the line, few enough for a phone. */
+export const FILE_CONCURRENCY = 4;
+
+/**
+ * fn over items, at most `limit` running at a time; results in order. After the
+ * first error nothing new starts, and it is rethrown once the running ones settle
+ * (so none of them writes the sync state after the round has ended).
+ */
+export async function mapPool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  const errors: unknown[] = [];
+  let next = 0;
+  const worker = async () => {
+    while (!errors.length && next < items.length) {
+      const i = next++;
+      try { out[i] = await fn(items[i]); } catch (e) { errors.push(e); }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  if (errors.length) throw errors[0];
+  return out;
 }
 
 // ── One full round ──
@@ -332,6 +442,8 @@ export interface SyncReport {
   pushed: number;
   pulled: number;
   rejected: number;
+  /** what still waits after the round, as pendingCount() would say */
+  pending: number;
 }
 
 export interface Transport {
@@ -345,7 +457,7 @@ const PUSH_BATCH = 100;
 
 const SINGLETONS: DocKind[] = ['master_profile', 'settings'];
 /** price-list kinds every phone seeds with its own defaults on first start */
-export const CATALOG_KINDS: ListKind[] = ['fabric', 'profile', 'lighting', 'service', 'accessory', 'niche'];
+export const CATALOG_KINDS: ListKind[] = ['fabric', 'profile', 'lighting', 'service', 'accessory', 'niche', 'insert'];
 
 /**
  * First sync of a phone that joins an account: where the account already has a
@@ -363,16 +475,25 @@ export function dropUnsyncedSeeds(kv: KV, state: SyncState, serverKinds: Set<Doc
 
 /** Upload new images → pull what other devices did → push this phone's changes. */
 export async function syncRound(kv: KV, t: Transport): Promise<SyncReport> {
+  const outer = roundImageHashes;
+  roundImageHashes = outer ?? new Map();
+  try {
+    return await round(kv, t);
+  } finally {
+    roundImageHashes = outer;
+  }
+}
+
+async function round(kv: KV, t: Transport): Promise<SyncReport> {
   const state = loadState(kv);
-  const report: SyncReport = { pushed: 0, pulled: 0, rejected: 0 };
+  const report: SyncReport = { pushed: 0, pulled: 0, rejected: 0, pending: 0 };
 
   // images on this phone by hash, so a "file:" ref to our own upload never downloads
-  const local = readLocal(kv);
   const ownImages = new Map<string, string>();
-  for (const d of local) for (const img of collectStrings(d.data, isImage)) ownImages.set(hash(img), img);
+  for (const d of readLocal(kv)) for (const img of collectStrings(d.data, isImage)) ownImages.set(imageHash(img), img);
 
-  for (const [h, img] of ownImages) {
-    if (state.files[h]) continue;
+  const toUpload = [...ownImages].filter(([h]) => !state.files[h]);
+  await mapPool(toUpload, FILE_CONCURRENCY, async ([h, img]) => {
     try {
       state.files[h] = await t.upload(img);
       saveState(kv, state);
@@ -380,11 +501,15 @@ export async function syncRound(kv: KV, t: Transport): Promise<SyncReport> {
       if (e instanceof ApiError && (e.code === 'network' || e.code === 'unauthorized')) throw e;
       // a file the server refuses: its document waits, everything else goes on
     }
-  }
+  });
   const byFileId = new Map(Object.entries(state.files).map(([h, id]) => [id, h]));
-  const fetchFile = async (id: string) => {
+  const downloads = new Map<string, Promise<string>>();
+  const fetchFile = (id: string): Promise<string> => {
     const own = ownImages.get(byFileId.get(id) ?? '');
-    return own ?? t.download(id);
+    if (own) return Promise.resolve(own);
+    let p = downloads.get(id);
+    if (!p) downloads.set(id, p = t.download(id));
+    return p;
   };
 
   // Pull first: a fresh phone takes the account's profile and price list instead of
@@ -393,10 +518,23 @@ export async function syncRound(kv: KV, t: Transport): Promise<SyncReport> {
   const serverKinds = new Set<DocKind>();
   for (;;) {
     const page = await t.pull(state.cursor);
+    const local = new LocalDocs(kv);
+    const opts = (doc: RemoteDoc): ApplyOptions => ({ adopt: firstSync && SINGLETONS.includes(doc.kind), local });
+
+    // the page's images first, several at a time
+    const ids = new Set<string>();
+    for (const doc of page.changes) {
+      if (doc.deleted || !doc.data || !willApply(state, doc, local, opts(doc))) continue;
+      for (const ref of collectStrings(doc.data, isFileRef)) ids.add(ref.slice(5));
+    }
+    await mapPool([...ids], FILE_CONCURRENCY, fetchFile);
+
     for (const doc of page.changes) {
       if (!doc.deleted) serverKinds.add(doc.kind);
-      if (await applyRemote(kv, state, doc, fetchFile, { adopt: firstSync && SINGLETONS.includes(doc.kind) })) report.pulled++;
+      if (await applyRemote(kv, state, doc, fetchFile, opts(doc))) report.pulled++;
     }
+    // storage and sync state change together: never a document applied but not recorded
+    local.flush();
     state.cursor = page.next;
     saveState(kv, state);
     if (!page.more) break;
@@ -408,7 +546,11 @@ export async function syncRound(kv: KV, t: Transport): Promise<SyncReport> {
     const batch = changes.slice(i, i + PUSH_BATCH);
     const results = await t.push(batch);
     const won = applyPushResults(state, batch, results);
-    for (const doc of won) await applyRemote(kv, state, doc, fetchFile, { force: true });
+    if (won.length) {
+      const local = new LocalDocs(kv);
+      for (const doc of won) await applyRemote(kv, state, doc, fetchFile, { force: true, local });
+      local.flush();
+    }
     report.pushed += results.filter(r => r.status === 'ok').length;
     report.rejected += results.filter(r => r.status === 'rejected').length;
     saveState(kv, state);
@@ -416,6 +558,7 @@ export async function syncRound(kv: KV, t: Transport): Promise<SyncReport> {
 
   state.lastSyncAt = new Date().toISOString();
   saveState(kv, state);
+  report.pending = diff(readLocal(kv), state).length;
   return report;
 }
 
@@ -425,13 +568,40 @@ export function pendingCount(kv: KV): number {
   return diff(readLocal(kv), state).length;
 }
 
+// ── Files the server has, outside a round ──
+
+/** The server's file id for an image on this phone, if it has one. */
+export function knownFileId(kv: KV, img: string): string | undefined {
+  return loadState(kv).files[hash(img)];
+}
+
+/**
+ * Images the server already has (an AI variant it made, a photo uploaded for it):
+ * the next round refers to them instead of uploading them. A round running right
+ * now may save its state over this; then the image only goes up once more, and the
+ * server keeps one copy anyway.
+ */
+export function rememberFiles(kv: KV, files: [img: string, id: string][]): void {
+  const state = loadState(kv);
+  for (const [img, id] of files) state.files[hash(img)] = id;
+  saveState(kv, state);
+}
+
 // ── HTTP transport ──
 
 export function httpTransport(token: string): Transport {
   return {
     push: async changes => (await api<{ results: PushResult[] }>('/sync/push', { method: 'POST', body: { changes }, token })).results,
     pull: since => api(`/sync/pull?since=${encodeURIComponent(since)}`, { token }),
-    upload: async dataUrl => (await api<{ id: string }>('/files', { method: 'POST', body: { data_url: dataUrl }, token })).id,
+    upload: async dataUrl => {
+      try {
+        return (await apiUpload<{ id: string }>('/files', dataUrl, token)).id;
+      } catch (e) {
+        // 400: a server from before raw uploads wants the data URL in JSON
+        if (!(e instanceof ApiError && e.status === 400)) throw e;
+      }
+      return (await api<{ id: string }>('/files', { method: 'POST', body: { data_url: dataUrl }, token })).id;
+    },
     download: id => apiDataUrl(`/files/${encodeURIComponent(id)}`, token),
   };
 }

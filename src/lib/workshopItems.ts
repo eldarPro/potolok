@@ -1,5 +1,6 @@
 import { Room } from '../types';
 import { decimalComma } from './format';
+import { insertLengthM } from './fabric';
 
 /**
  * What else the workshop prepares besides the sheet: fixtures (rings, mounts),
@@ -37,6 +38,8 @@ export function workshopItems(rooms: Room[]): WorkshopItem[] {
     }
     // wall profiles (baguette): running metres per profile, as measured
     for (const s of r.profileSegments ?? []) add(`p:${s.profileId}`, s.profile.title, 'm', i, s.lengthM);
+    // the insert strip closing the standard profiles' gap, when the room has one
+    if (r.insert) add(`i:${r.insertId ?? r.insert.id}`, r.insert.title, 'm', i, insertLengthM(r));
     for (const a of r.selectedAccessories ?? []) add(`a:${a.accessoryId}`, a.accessory.title, a.accessory.unit || 'pcs', i, a.quantity);
     for (const s of r.selectedServices ?? []) add(`s:${s.serviceId}`, s.service.title, 'pcs', i, s.quantity);
   });

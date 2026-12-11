@@ -1,7 +1,7 @@
 import AdaptivePage from '../components/AdaptivePage';
-import React, { useRef, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import {
-  IonHeader, IonToolbar, IonTitle, IonContent, IonFooter, IonIcon, IonTextarea, IonSpinner,
+  IonHeader, IonToolbar, IonTitle, IonContent, IonFooter, IonIcon, IonSpinner,
   useIonRouter, useIonToast, useIonViewWillEnter,
 } from '@ionic/react';
 import { cameraOutline, imagesOutline, sparklesOutline, arrowForwardOutline, closeOutline } from 'ionicons/icons';
@@ -42,6 +42,15 @@ const Fittings: React.FC = () => {
 
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+
+  // fit the field to its text; the CSS max-height caps it and the rest scrolls
+  useLayoutEffect(() => {
+    const el = textRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight + 3}px`;
+  }, [text]);
 
   useIonViewWillEnter(() => {
     const fittings: RecentItem[] = loadFittings().map(f => ({
@@ -165,12 +174,14 @@ const Fittings: React.FC = () => {
           <button className="fittings-composer__icon" aria-label={t('fit.fromGallery')} disabled={sending} onClick={() => photoInputRef.current?.click()}>
             <IonIcon icon={imagesOutline} />
           </button>
-          <IonTextarea
+          {/* a plain textarea: grows with the text up to ~6 lines, then scrolls */}
+          <textarea
+            ref={textRef}
             value={text}
-            onIonInput={e => setText(e.detail.value ?? '')}
+            onChange={e => setText(e.target.value)}
             placeholder={t('fit.composerPH')}
-            autoGrow
-            rows={1}
+            rows={2}
+            maxLength={1000}
             disabled={sending}
             className="fittings-composer__input"
           />

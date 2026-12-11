@@ -1,10 +1,11 @@
 import React from 'react';
 import { IonList, IonItem, IonLabel, IonToggle, IonSelect, IonSelectOption } from '@ionic/react';
-import { CatalogItem, FabricFinish, ProfileKind } from '../../types';
-import { fabricFinish, profileKind } from '../../lib/fabric';
+import { CatalogItem, FabricFinish } from '../../types';
+import { fabricFinish, takesInsert } from '../../lib/fabric';
 import { loadFabrics, upsertFabric, loadProfiles, upsertProfile } from '../../lib/storage';
 import { useT } from '../../lib/i18n';
 import { useCatalogForm } from './useCatalogForm';
+import HelpHint from '../../components/HelpHint';
 import { PriceFormPage, TitleField, PriceField, DescriptionField } from './PriceFormPage';
 
 interface Props {
@@ -12,7 +13,6 @@ interface Props {
 }
 
 const FINISHES: FabricFinish[] = ['matte', 'satin', 'gloss'];
-const PROFILE_KINDS: ProfileKind[] = ['standard', 'shadow', 'floating', 'gapless'];
 
 const empty = (): Omit<CatalogItem, 'id'> => ({
   title: '', price: 0, priceCorner: 0, priceInstall: 0, priceInstallCorner: 0,
@@ -29,12 +29,12 @@ const CatalogForm: React.FC<Props> = ({ category }) => {
     // an item from before these fields shows what its title suggests
     fromStored: stored => ({
       ...empty(), ...stored,
-      ...(fabric ? { finish: fabricFinish(stored) } : { profileKind: profileKind(stored) }),
+      ...(fabric ? { finish: fabricFinish(stored) } : { insertGroove: takesInsert(stored) }),
     }),
-    // a new item's look follows its title unless picked by hand
+    // a new item's look and insert groove follow its title unless set by hand
     save: item => fabric
       ? upsertFabric({ ...item, finish: item.finish ?? fabricFinish(item) })
-      : upsertProfile({ ...item, profileKind: item.profileKind ?? profileKind(item) }),
+      : upsertProfile({ ...item, insertGroove: takesInsert(item) }),
   });
 
   const unit = t(fabric ? 'unit.sqm' : 'unit.m');
@@ -45,7 +45,8 @@ const CatalogForm: React.FC<Props> = ({ category }) => {
       <IonList inset className="blue-hero-overlap">
         <TitleField value={form.title} onChange={v => set('title', v)} />
         <PriceField label={t('prf.client', { unit })} value={form.price} onChange={v => set('price', v)} />
-        <PriceField label={t('prf.client', { unit: corner })} value={form.priceCorner} onChange={v => set('priceCorner', v)} />
+        <PriceField label={t('prf.client', { unit: corner })} value={form.priceCorner} onChange={v => set('priceCorner', v)}
+          help={fabric && <HelpHint title={t('help.cornersTitle')}>{t('help.corners')}</HelpHint>} />
         <PriceField label={t('prf.crew', { unit })} value={form.priceInstall} onChange={v => set('priceInstall', v)} />
         <PriceField label={t('prf.crew', { unit: corner })} value={form.priceInstallCorner} onChange={v => set('priceInstallCorner', v)} />
         {fabric ? (
@@ -60,13 +61,11 @@ const CatalogForm: React.FC<Props> = ({ category }) => {
           </IonItem>
         ) : (
           <IonItem>
-            <IonLabel position="stacked">{t('cf.profileKind')}</IonLabel>
-            <IonSelect
-              value={form.profileKind ?? profileKind(form)}
-              onIonChange={e => set('profileKind', e.detail.value as ProfileKind)}
-            >
-              {PROFILE_KINDS.map(k => <IonSelectOption key={k} value={k}>{t(`cf.pk.${k}`)}</IonSelectOption>)}
-            </IonSelect>
+            <IonLabel>
+              {t('cf.insertGroove')}
+              <HelpHint title={t('cf.insertGroove')}>{t('cf.grooveHint')}</HelpHint>
+            </IonLabel>
+            <IonToggle slot="end" checked={takesInsert(form)} onIonChange={e => set('insertGroove', e.detail.checked)} />
           </IonItem>
         )}
         <IonItem>
@@ -81,7 +80,10 @@ const CatalogForm: React.FC<Props> = ({ category }) => {
           />
         </IonItem>
         <IonItem>
-          <IonLabel>{t('cf.isDefault')}</IonLabel>
+          <IonLabel>
+            {t('cf.isDefault')}
+            <HelpHint title={t('cf.isDefault')}>{t(fabric ? 'help.defaultFabric' : 'help.defaultProfile')}</HelpHint>
+          </IonLabel>
           <IonToggle slot="end" checked={form.isDefault} onIonChange={e => set('isDefault', e.detail.checked)} />
         </IonItem>
         <DescriptionField last value={form.description} onChange={v => set('description', v)} />

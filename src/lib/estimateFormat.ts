@@ -11,13 +11,13 @@ export const fmtQty = (item: EstimateItem) =>
 
 /** Estimate section each kind of item is listed under */
 export const KIND_SECTION_KEY: Record<ItemKind, string> = {
-  fabric: 'sum.materials', profile: 'sum.materials', lighting: 'sum.lighting',
+  fabric: 'sum.materials', profile: 'sum.materials', insert: 'sum.materials', lighting: 'sum.lighting',
   accessory: 'sum.accessories', service: 'sum.services', niche: 'sum.niches',
 };
 
 /** Price-list section each kind of item comes from */
 export const KIND_CATALOG_KEY: Record<ItemKind, string> = {
-  fabric: 'sec.fabric', profile: 'sec.profile', lighting: 'sec.lighting',
+  fabric: 'sec.fabric', profile: 'sec.profile', insert: 'sec.inserts', lighting: 'sec.lighting',
   accessory: 'sec.accessories', service: 'sec.services', niche: 'sec.niches',
 };
 

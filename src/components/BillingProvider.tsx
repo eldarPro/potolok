@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { IonIcon, IonSpinner } from '@ionic/react';
 import {
-  addOutline, checkmarkCircle, cloudDoneOutline, documentTextOutline, folderOpenOutline,
+  addOutline, checkmarkCircle, cloudDoneOutline, createOutline, folderOpenOutline,
   lockClosedOutline, refreshOutline, sparklesOutline,
 } from 'ionicons/icons';
 import { accessPatch } from '../lib/auth';
@@ -154,7 +154,7 @@ const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
               </div>
               <div className="pay-sheet__inc">
                 <div><IonIcon icon={folderOpenOutline} />{t('pay.incProjects')}</div>
-                <div><IonIcon icon={documentTextOutline} />{t('pay.incPdf')}</div>
+                <div><IonIcon icon={createOutline} />{t('pay.incEdit')}</div>
                 <div><IonIcon icon={sparklesOutline} />{t('pay.incAi')}</div>
                 <div><IonIcon icon={cloudDoneOutline} />{t('pay.incCloud')}</div>
               </div>
@@ -185,7 +185,7 @@ const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
               </div>
               <div className="pay-sheet__chk">
                 <div><IonIcon icon={checkmarkCircle} />{t('pay.incProjects')}</div>
-                <div><IonIcon icon={checkmarkCircle} />{t('pay.incPdf')}</div>
+                <div><IonIcon icon={checkmarkCircle} />{t('pay.incEdit')}</div>
                 <div><IonIcon icon={checkmarkCircle} />{t('pay.incAi')}</div>
               </div>
               <ActionButton solid icon={reason === 'newProject' ? addOutline : undefined} onClick={finish}>

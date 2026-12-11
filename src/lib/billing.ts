@@ -4,6 +4,7 @@
 
 import { AUTH_MODE, AuthSession, ServerAccess, toAccess, Access, trialDaysLeft } from './auth';
 import { api } from './api';
+import type { Room } from '../types';
 
 export interface Plan {
   code: string;
@@ -12,8 +13,20 @@ export interface Plan {
   months: number;
 }
 
-/** What needs a subscription once the trial is over (old projects always open). */
-export type PaidAction = 'newProject' | 'pdf' | 'workshop' | 'ai';
+/**
+ * What needs a subscription once the trial is over. Old projects stay open and
+ * their estimate and workshop PDFs still go out, but nothing new is made in them:
+ * no new rooms, no redrawn outline, no other client — or one paid-for project
+ * would be reused for every next order.
+ */
+export type PaidAction = 'newProject' | 'newRoom' | 'editDrawing' | 'editClient' | 'ai';
+
+/** The edit moves the room's outline (drawn, dragged, measured, wiped) */
+export function changesDrawing(room: Room, partial: Partial<Room>): boolean {
+  const pts = partial.points;
+  if (!pts) return false;
+  return pts.length !== room.points.length || pts.some((p, i) => p.x !== room.points[i].x || p.y !== room.points[i].y);
+}
 
 export const POLL_MS = 3000;
 

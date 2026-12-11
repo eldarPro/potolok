@@ -108,3 +108,4 @@
   padding: 6px 10px;
 }
 
+.client-field__act--on { background: var(--color-primary); color: #fff; }

@@ -17,7 +17,7 @@ npm run build:android            # сборка для APK: base '/', серве
 cd android && ./gradlew assembleDebug   # APK (нужны JDK 21 и ~/android-sdk)
 ```
 
-Данные живут в `localStorage` (ключи `ceiling_*`, `app_lang`), приложение работает офлайн. Облако — общий бэкенд линейки `~/work/roomline/backend` (Rails 8.1, PostgreSQL 19, план и решения в `docs/backend-plan.md`): вход звонком, синхронизация (`lib/sync.ts`), файлы, AI. Адрес API — `VITE_AUTH_URL` (`…/api/v1`); без него сборка работает без сервера. `worker/` — старый Cloudflare Worker для AI, нужен сборкам без сервера.
+Данные живут в `localStorage` (ключи `ceiling_*`, `app_lang`), приложение работает офлайн. Облако — общий бэкенд линейки `~/work/roomline/backend` (Rails 8.1, PostgreSQL 19, план и решения в `docs/backend-plan.md`): вход звонком, синхронизация (`lib/sync.ts`), файлы, AI. Адрес API — `VITE_AUTH_URL` (`…/api/v1`); без него сборка работает без сервера. `worker/` — старый Cloudflare Worker для AI, нужен сборкам без сервера. Карта для адреса проекта — Яндекс Карты JS API 2.1 по ключу `VITE_YMAPS_KEY` (тот же, что в optochka; для v3 он не подходит) (в настройках ключа разрешить `https://localhost` для APK); без ключа вместо карты — «Взять моё место» по GPS.
 
 ## Стек и структура
 

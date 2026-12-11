@@ -1,4 +1,4 @@
-// Native helpers for the new-project sheet: a phone from the address book, an address from GPS.
+// Native helpers for the new-project sheet: a phone from the address book, GPS, an address at a point.
 import { Capacitor } from '@capacitor/core';
 import { Contacts } from '@capacitor-community/contacts';
 import { Geolocation } from '@capacitor/geolocation';
@@ -29,29 +29,30 @@ export async function pickContact(): Promise<PickedContact | null> {
   return c?.tel?.[0] ? { name: c.name?.[0] ?? '', phone: c.tel[0] } : null;
 }
 
-export type LocateResult =
-  | { ok: true; address: string; exact: boolean }
-  | { ok: false; reason: 'denied' | 'unavailable' };
+export type Position = { ok: true; lat: number; lon: number } | { ok: false; reason: 'denied' | 'unavailable' };
 
-/**
- * The street address where the master stands. Without the server or the network
- * it falls back to coordinates (exact: false) — still enough for the crew's navigator.
- */
-export async function locateAddress(): Promise<LocateResult> {
-  let lat: number, lon: number;
+/** Where the master stands (GPS) */
+export async function currentPosition(): Promise<Position> {
   try {
     const pos = await Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
-    ({ latitude: lat, longitude: lon } = pos.coords);
+    return { ok: true, lat: pos.coords.latitude, lon: pos.coords.longitude };
   } catch (e) {
     const msg = String((e as Error)?.message ?? e).toLowerCase();
     return { ok: false, reason: msg.includes('denied') || msg.includes('permission') ? 'denied' : 'unavailable' };
   }
+}
+
+/**
+ * The street address at a point. Without the server or the network it falls back to
+ * coordinates (exact: false) — still enough for the crew's navigator.
+ */
+export async function addressAt(lat: number, lon: number): Promise<{ address: string; exact: boolean }> {
   const token = loadSession()?.token;
   if (AUTH_MODE === 'server' && token) {
     try {
       const r = await api<{ address: string | null }>(`/geocode/reverse?lat=${lat}&lon=${lon}`, { token });
-      if (r.address) return { ok: true, address: r.address, exact: true };
+      if (r.address) return { address: r.address, exact: true };
     } catch { /* offline or the provider is down — coordinates below */ }
   }
-  return { ok: true, address: coordsText(lat, lon), exact: false };
+  return { address: coordsText(lat, lon), exact: false };
 }

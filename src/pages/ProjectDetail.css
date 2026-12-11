@@ -15,7 +15,7 @@
 }
 
 .project-detail-hero {
-  padding: 2px 20px 68px;
+  padding: 2px 20px 20px;
 }
 
 /* Toolbar already spaces the hero; padding (not margin) avoids collapsing a light gap */
@@ -109,16 +109,21 @@
   opacity: 0.8;
 }
 
-/* ── Totals card over the hero ── */
+/* ── Totals: the bottom bar on every size (CLAUDE.md: the total is always visible at the bottom) ── */
+.project-detail-footer {
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-border);
+}
+
 .project-detail-totals {
-  position: relative;
-  margin: -52px 16px 0;
-  padding: 12px 12px 12px 16px;
   display: flex;
   align-items: center;
   gap: 8px;
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+  padding: 10px 16px max(10px, env(safe-area-inset-bottom));
 }
+
+/* phone shows the compact parts, 900 px and up the full row */
+.project-detail-totals .project-detail-totals__wide { display: none; }
 
 .project-detail-totals__stat {
   flex: 1;
@@ -130,6 +135,10 @@
 
 .project-detail-totals__stat--price {
   flex: 1.8;
+}
+
+.project-detail-totals__stat--price b {
+  font-size: 20px;
 }
 
 .project-detail-totals__stat b {
@@ -472,7 +481,35 @@
   font-weight: 600;
 }
 
-.project-detail-footer { display: none; }
+.project-detail-totals__workshop {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 42px;
+  padding: 0 12px;
+  border: 1.5px solid var(--color-primary-light);
+  border-radius: 12px;
+  background: var(--color-surface);
+  color: var(--color-primary);
+  font-size: 14px;
+  font-weight: 700;
+  font-family: inherit;
+  flex-shrink: 0;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.project-detail-totals__workshop ion-icon { font-size: 19px; }
+.project-detail-totals__workshop small { font-weight: 500; font-size: 13px; color: var(--color-text-muted); }
+.project-detail-totals__workshop:active { opacity: 0.8; }
+.project-detail-totals__workshop:disabled { opacity: 0.5; cursor: default; }
+
+/* a narrow phone says «В цех»; once the bar has room, the button's full name */
+.project-detail-totals__mid { display: none; }
+@media (min-width: 420px) {
+  .project-detail-totals__short { display: none; }
+  .project-detail-totals__mid { display: inline; }
+}
 
 @media (min-width: 700px) {
   /* Full width only on a phone; wider, the plaque hugs its text so the chevron stays near it */
@@ -507,7 +544,6 @@
   .project-detail-hero {
     padding: 20px max(28px, calc((100% - 1180px) / 2)) 28px;
   }
-  .project-detail-content > .project-detail-totals { display: none; }
   .project-detail-section-header,
   .project-detail-rooms {
     width: 100%;
@@ -516,19 +552,18 @@
     padding-left: 28px;
     padding-right: 28px;
   }
-  .project-detail-content > .project-detail-workshop {
-    display: flex;
-    width: fit-content;
-    margin: 20px max(28px, calc((100% - 1180px) / 2)) 0 auto;
-  }
-  .project-detail-footer { display: block; background: var(--color-surface); }
-  .project-detail-footer .project-detail-totals {
+  .project-detail-totals {
     max-width: 1236px;
     margin: 0 auto;
+    gap: 10px;
     padding: 16px 28px max(16px, env(safe-area-inset-bottom));
-    border-radius: 0;
-    box-shadow: none;
   }
+  .project-detail-totals .project-detail-totals__phone { display: none; }
+  .project-detail-totals .project-detail-totals__stat.project-detail-totals__wide { display: flex; }
+  .project-detail-totals small.project-detail-totals__wide { display: block; }
+  .project-detail-totals span.project-detail-totals__wide { display: inline; }
+  .project-detail-totals__stat--price b { font-size: 17px; }
+  .project-detail-totals__workshop { gap: 8px; padding: 0 16px; }
 }
 
 @media (min-width: 1200px) {

@@ -1,21 +1,27 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { IonIcon, IonSpinner, useIonToast } from '@ionic/react';
-import { bulbOutline, checkmarkOutline, chevronDown, constructOutline, reorderThreeOutline, shareOutline } from 'ionicons/icons';
+import { IonIcon, useIonToast } from '@ionic/react';
+import {
+  bulbOutline, chatboxEllipsesOutline, checkmarkOutline, chevronForward, constructOutline, contractOutline, cubeOutline,
+  layersOutline, reorderThreeOutline,
+} from 'ionicons/icons';
 import { Project, Room, Shrink } from '../types';
 import { loadMasterProfile } from '../lib/storage';
 import {
   SHRINK_MAX, SHRINK_MIN, SHRINK_PRESETS, byAxes, clampShrink, fitBox, fmtPct, fmtShrink, isDrawn,
   loadShrink, placeLabels, saveShrink, shrinkRoom, uprightDeg,
 } from '../lib/shrink';
+import type jsPDF from 'jspdf';
 import { buildWorkshopPdf } from '../lib/workshopPdf';
+import { pdfPageImages } from '../lib/pdfPages';
 import { fmtItemQty, workshopItems } from '../lib/workshopItems';
 import { objectTotals } from '../lib/pricing';
-import { sharePdf } from '../lib/sharePdf';
+import { savePdf, sharePdf } from '../lib/sharePdf';
 import { useT } from '../lib/i18n';
+import HelpHint from './HelpHint';
 import RoomThumb from './RoomThumb';
 import BottomSheet from './BottomSheet';
+import { DocActionBar, DocBusy, DocPreviewSheet } from './DocActions';
 import './WorkshopSheet.css';
-import { useBilling } from './BillingProvider';
 import { parseDecimal } from '../lib/format';
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
@@ -192,12 +198,16 @@ const WorkshopSheet: React.FC<Props> = ({ project, target, onClose, onChange }) 
   const { t, nRooms } = useT();
   const [order, setOrder] = useState<Shrink>(loadShrink);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<DocBusy>('');
+  const [preview, setPreview] = useState<{ doc: jsPDF; pages: string[] } | null>(null);
   // the room whose shrink is open on top of the order sheet, and its pending own shrink
   const [editing, setEditing] = useState<string | null>(null);
   const [editOwn, setEditOwn] = useState<Shrink | undefined>(undefined);
   const [presentToast] = useIonToast();
   const [note, setNote] = useState('');
+  // the order's shrink and the estimate's list, each on its own sheet over this one
+  const [shrinkOpen, setShrinkOpen] = useState(false);
+  const [extrasOpen, setExtrasOpen] = useState(false);
 
   const drawn = useMemo(() => project.rooms.filter(isDrawn), [project]);
 
@@ -243,110 +253,217 @@ const WorkshopSheet: React.FC<Props> = ({ project, target, onClose, onChange }) 
   };
   const editingRoom = editing ? project.rooms.find(r => r.id === editing) ?? null : null;
 
-  const { requirePaid } = useBilling();
-  const send = async () => {
+  const fileName = () => {
+    const who = project.clientName.trim().replace(/\s+/g, '_') || 'zakaz';
+    const one = rooms.length === 1 && drawn.length > 1 ? '_' + rooms[0].name.replace(/\s+/g, '_') : '';
+    return `ceh_${who}${one}.pdf`;
+  };
+  const build = () => {
+    saveShrink(order);
+    return buildWorkshopPdf(saveNote(), rooms, order, loadMasterProfile(), t);
+  };
+
+  /** Send the order: the PDF just previewed, or a fresh one */
+  const send = async (ready?: jsPDF) => {
     if (!rooms.length || busy) return;
-    if (!requirePaid('workshop')) return;
-    setBusy(true);
+    setBusy('send');
     try {
-      saveShrink(order);
-      const p = saveNote();
-      const doc = await buildWorkshopPdf(p, rooms, order, loadMasterProfile(), t);
-      const who = project.clientName.trim().replace(/\s+/g, '_') || 'zakaz';
-      const one = rooms.length === 1 && drawn.length > 1 ? '_' + rooms[0].name.replace(/\s+/g, '_') : '';
-      const name = `ceh_${who}${one}.pdf`;
-      await sharePdf(doc, name, t('ws.pdfTitle'));
+      await sharePdf(ready ?? await build(), fileName(), t('ws.pdfTitle'));
+      setPreview(null);
       onClose();
     } catch (e) {
       console.error(e);
       presentToast({ message: t('ws.shareError'), duration: 2500, color: 'danger', position: 'top' });
     } finally {
-      setBusy(false);
+      setBusy('');
     }
   };
 
+  /** Keep the previewed PDF on the phone (Documents/RoomLine) or, in a browser, download it */
+  const save = async (doc: jsPDF) => {
+    if (busy) return;
+    setBusy('save');
+    try {
+      const name = fileName();
+      const to = await savePdf(doc, name, t('ws.pdfTitle'));
+      if (to === 'documents') presentToast({ message: t('sum.savedDocs', { name }), duration: 3000, position: 'top', color: 'success' });
+      setPreview(null);
+    } catch (e) {
+      console.error(e);
+      presentToast({ message: t('doc.saveError'), duration: 2500, color: 'danger', position: 'top' });
+    } finally {
+      setBusy('');
+    }
+  };
+
+  /** The very PDF that will go out, its pages as pictures */
+  const showPreview = async () => {
+    if (!rooms.length || busy) return;
+    setBusy('preview');
+    try {
+      const doc = await build();
+      const pages = await pdfPageImages(doc, Math.min(window.innerWidth, 640) - 32);
+      setPreview({ doc, pages });
+    } catch (e) {
+      console.error(e);
+      presentToast({ message: t('ws.previewError'), duration: 2500, color: 'danger', position: 'top' });
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const ownPicked = rooms.filter(r => r.shrink);
+  const extrasLine = extras.map(it => `${it.title} ${fmtItemQty(it.total, it.unit, t)}`).join(' · ');
+
   return (
-    <BottomSheet isOpen={!!target} onClose={() => { saveNote(); onClose(); }} className="ws-modal">
+    <BottomSheet isOpen={!!target} onClose={() => { saveNote(); onClose(); }} className="ws-modal ws-modal--main">
       <div className="ws-content">
         <div className="sheet__handle" />
         <div className="ws-title">{t('ws.title')}</div>
-        <div className="ws-sub">{t('ws.sub')}</div>
+        <div className="ws-sub">
+          {rooms.length
+            ? `${rooms.length} ${nRooms(rooms.length)} · ${t('sum.objectDims', { area: all.areaSqm.toFixed(2), per: all.perimeterM.toFixed(2) })}`
+            : t('ws.pickRooms')}
+        </div>
 
-        <div className="ws-label">{t('ws.orderShrink')}</div>
-        <ShrinkEditor value={order} onChange={setOrder} t={t} />
-        <div className="ws-label">{t('pd.rooms')}</div>
-        <div className="ws-rooms">
-          {project.rooms.map(r => {
-            const ok = isDrawn(r);
-            const on = ok && picked.has(r.id);
-            return (
-              <div key={r.id} className={`ws-room${ok ? '' : ' ws-room--off'}`}>
-                <button className="ws-room__main" disabled={!ok} onClick={() => toggle(r.id)}>
-                  <span className="ws-room__thumb">{ok && <RoomThumb points={r.points} size={44} pad={3} strokeWidth={1.5} />}</span>
+        {/* 1 — what goes to the workshop */}
+        <section className="ws-card">
+          <div className="ws-card__head">
+            <IonIcon icon={layersOutline} />
+            <span>{t('ws.secRooms')}</span>
+            <em>{t('ws.picked', { n: rooms.length, total: drawn.length })}</em>
+          </div>
+          <div className="ws-rooms">
+            {project.rooms.map(r => {
+              const ok = isDrawn(r);
+              const on = ok && picked.has(r.id);
+              return (
+                <button key={r.id} className={`ws-room${ok ? '' : ' ws-room--off'}`} disabled={!ok} onClick={() => toggle(r.id)} aria-pressed={on}>
+                  <span className={`ws-check${on ? ' ws-check--on' : ''}`}>{on && <IonIcon icon={checkmarkOutline} />}</span>
+                  <span className="ws-room__thumb">{ok && <RoomThumb points={r.points} size={40} pad={3} strokeWidth={1.5} />}</span>
                   <span className="ws-room__text">
                     <b>{r.name}</b>
-                    <small>{ok ? [r.fabric?.title, r.shrink && t('ws.ownTag')].filter(Boolean).join(' · ') : t('pd.noDrawing')}</small>
+                    <small>
+                      {ok ? r.fabric?.title : t('pd.noDrawing')}
+                      {ok && r.shrink && <>{r.fabric?.title ? ' · ' : ''}<span className="ws-own">{t('ws.ownTag')} {fmtShrink(r.shrink)}</span></>}
+                    </small>
                   </span>
                 </button>
-                {ok && (
-                  <button className={`ws-pill${r.shrink ? ' ws-pill--own' : ''}`} onClick={() => openRoom(r)} aria-label={t('ws.roomShrink', { name: r.name })}>
-                    {fmtShrink(r.shrink ?? order)}
-                    <IonIcon icon={chevronDown} />
-                  </button>
-                )}
-                <button className={`ws-check${on ? ' ws-check--on' : ''}`} disabled={!ok} onClick={() => toggle(r.id)} aria-label={r.name}>
-                  {on && <IonIcon icon={checkmarkOutline} />}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-        {rooms.length > 1 && (
-          <div className="ws-sum">
-            <span>{t('sum.object')}</span>
-            <b>{t('sum.objectDims', { area: all.areaSqm.toFixed(2), per: all.perimeterM.toFixed(2) })}</b>
+              );
+            })}
           </div>
-        )}
+        </section>
 
-        {extras.length > 0 && (
-          <>
-            <div className="ws-label ws-label--gap">{t('ws.extras')}</div>
-            <div className="ws-extras">
-              {extras.map(it => {
-                const where = rooms.filter((_, i) => it.perRoom[i] > 0).map(r => r.name).join(', ');
-                return (
-                  <div key={it.key} className="ws-extra">
-                    <IonIcon icon={it.key.startsWith('l:') ? bulbOutline : it.key.startsWith('p:') ? reorderThreeOutline : constructOutline} />
-                    <span><b>{it.title}</b><small>{where}</small></span>
-                    <em>{fmtItemQty(it.total, it.unit, t)}</em>
-                  </div>
-                );
-              })}
-            </div>
-          </>
-        )}
-        <textarea
-          className="ws-note" rows={2} value={note} maxLength={600}
-          placeholder={t('ws.notePh')} aria-label={t('ws.note')}
-          onChange={e => setNote(e.target.value)} onBlur={() => saveNote()}
-        />
-
-        <button className="ws-send" disabled={!rooms.length || busy} onClick={send}>
-          {busy ? <IonSpinner name="crescent" /> : <IonIcon icon={shareOutline} />}
-          {rooms.length === 0 ? t('ws.send') : t('ws.sendN', { n: `${rooms.length} ${nRooms(rooms.length)}` })}
+        {/* 2 — shrink: one line, the editor opens on top */}
+        <button className="ws-card ws-card--link" onClick={() => setShrinkOpen(true)}>
+          <div className="ws-card__head">
+            <IonIcon icon={contractOutline} />
+            <span>{t('ws.shrink')}</span>
+            <em className="ws-card__value">{fmtShrink(order)}<IonIcon icon={chevronForward} /></em>
+          </div>
+          <div className="ws-card__sub">
+            {ownPicked.length
+              ? t('ws.shrinkOwn', { list: ownPicked.map(r => `${r.name} ${fmtShrink(r.shrink!)}`).join(', ') })
+              : t('ws.shrinkAll')}
+          </div>
         </button>
+
+        {/* 3 — fixtures and services from the estimate: one line, the list opens on top */}
+        {extras.length > 0 && (
+          <button className="ws-card ws-card--link" onClick={() => setExtrasOpen(true)}>
+            <div className="ws-card__head">
+              <IonIcon icon={cubeOutline} />
+              <span>{t('ws.secExtras')}</span>
+              <em className="ws-card__value">{extras.length}<IonIcon icon={chevronForward} /></em>
+            </div>
+            <div className="ws-card__sub ws-card__sub--clamp">{extrasLine}</div>
+          </button>
+        )}
+
+        {/* 4 — a note */}
+        <section className="ws-card">
+          <div className="ws-card__head">
+            <IonIcon icon={chatboxEllipsesOutline} />
+            <span>{t('ws.note')}</span>
+          </div>
+          <textarea
+            className="ws-note" rows={2} value={note} maxLength={600}
+            placeholder={t('ws.notePh')} aria-label={t('ws.note')}
+            onChange={e => setNote(e.target.value)} onBlur={() => saveNote()}
+          />
+        </section>
+
+        <div className="ws-foot">
+          <DocActionBar bare busy={busy} disabled={!rooms.length} onPreview={showPreview} onSend={() => send()}
+            sendLabel={rooms.length === 0 ? t('ws.send') : t('ws.sendN', { n: rooms.length })} />
+        </div>
       </div>
 
-      <BottomSheet isOpen={!!editingRoom} onClose={() => setEditing(null)} className="ws-modal">
-        {editingRoom && (
-          <div className="ws-content">
-            <div className="sheet__handle" />
-            <div className="ws-title">{t('ws.roomShrink', { name: editingRoom.name })}</div>
-            <div className="ws-sub">{editingRoom.fabric?.title ?? ''}</div>
-            <RoomShrink room={editingRoom} order={order} own={editOwn} onOwn={setEditOwn} t={t} />
-            <button className="ws-send" onClick={saveRoom}>{t('ws.done')}</button>
+      {/* what the workshop will get, page by page, and sending it from here */}
+      <DocPreviewSheet
+        pages={preview?.pages ?? null}
+        title={t('ws.previewTitle')}
+        fileName={fileName()}
+        busy={busy}
+        onClose={() => setPreview(null)}
+        onSend={() => preview && send(preview.doc)}
+        onSave={() => preview && save(preview.doc)}
+      />
+
+      {/* the order's shrink, and a way into each room's own */}
+      <BottomSheet isOpen={shrinkOpen} onClose={() => setShrinkOpen(false)} className="ws-modal">
+        <div className="ws-content">
+          <div className="sheet__handle" />
+          <div className="ws-title">{t('ws.orderShrink')}<HelpHint title={t('ws.orderShrink')}>{t('help.shrink')}</HelpHint></div>
+          <div className="ws-sub">{t('ws.shrinkAll')}</div>
+          <ShrinkEditor value={order} onChange={setOrder} t={t} />
+          <div className="ws-label">{t('pd.rooms')}</div>
+          <div className="ws-hint ws-hint--tight">{t('ws.roomsHint')}</div>
+          <div className="ws-card ws-card--list">
+            {drawn.map(r => (
+              <button key={r.id} className="ws-room" onClick={() => openRoom(r)} aria-label={t('ws.roomShrink', { name: r.name })}>
+                <span className="ws-room__thumb"><RoomThumb points={r.points} size={40} pad={3} strokeWidth={1.5} /></span>
+                <span className="ws-room__text"><b>{r.name}</b><small>{r.shrink ? t('ws.ownTag') : t('ws.asOrder')}</small></span>
+                <span className={`ws-pill${r.shrink ? ' ws-pill--own' : ''}`}>{fmtShrink(r.shrink ?? order)}<IonIcon icon={chevronForward} /></span>
+              </button>
+            ))}
           </div>
-        )}
+          <button className="ws-send" onClick={() => setShrinkOpen(false)}>{t('ws.done')}</button>
+        </div>
+
+        <BottomSheet isOpen={!!editingRoom} onClose={() => setEditing(null)} className="ws-modal">
+          {editingRoom && (
+            <div className="ws-content">
+              <div className="sheet__handle" />
+              <div className="ws-title">{t('ws.roomShrink', { name: editingRoom.name })}</div>
+              <div className="ws-sub">{editingRoom.fabric?.title ?? ''}</div>
+              <RoomShrink room={editingRoom} order={order} own={editOwn} onOwn={setEditOwn} t={t} />
+              <button className="ws-send" onClick={saveRoom}>{t('ws.done')}</button>
+            </div>
+          )}
+        </BottomSheet>
+      </BottomSheet>
+
+      {/* everything from the estimate, room by room */}
+      <BottomSheet isOpen={extrasOpen} onClose={() => setExtrasOpen(false)} className="ws-modal">
+        <div className="ws-content">
+          <div className="sheet__handle" />
+          <div className="ws-title">{t('ws.secExtras')}</div>
+          <div className="ws-sub">{t('ws.extras')}</div>
+          <div className="ws-extras">
+            {extras.map(it => {
+              const where = rooms.filter((_, i) => it.perRoom[i] > 0).map(r => r.name).join(', ');
+              return (
+                <div key={it.key} className="ws-extra">
+                  <IonIcon icon={it.key.startsWith('l:') ? bulbOutline : it.key.startsWith('p:') ? reorderThreeOutline : constructOutline} />
+                  <span><b>{it.title}</b><small>{where}</small></span>
+                  <em>{fmtItemQty(it.total, it.unit, t)}</em>
+                </div>
+              );
+            })}
+          </div>
+          <button className="ws-send" onClick={() => setExtrasOpen(false)}>{t('ws.done')}</button>
+        </div>
       </BottomSheet>
     </BottomSheet>
   );

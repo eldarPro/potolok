@@ -176,7 +176,7 @@ const FittingVisualize: React.FC = () => {
                   </IonLabel>
                 </IonItem>
               ))}
-              <IonItem button onClick={() => moveTo(pickedProject, createRoom(roomName.trim() || t('fit.defaultRoom')))}>
+              <IonItem button onClick={() => { if (requirePaid('newRoom')) moveTo(pickedProject, createRoom(roomName.trim() || t('fit.defaultRoom'))); }}>
                 <IonIcon slot="start" icon={addOutline} color="primary" />
                 <IonLabel color="primary">{t('pd.newRoom')}</IonLabel>
               </IonItem>

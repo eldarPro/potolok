@@ -152,6 +152,7 @@ export const CountBody: React.FC<SectionProps> = ({ section, room, pricing, acce
           : <Empty text={t('mat.noServiceCatalog')} sub={t('mat.noServiceCatalogSub')} addTo="services" />)
         : <div className="spanel__hint">{t('qa.countHere')}</div>}
       {catalog.length + own.length > SEARCH_FROM && <Search value={q} onChange={setQ} />}
+      {q && shown.length + shownOwn.length === 0 && <Empty text={t('proj.noResults')} />}
       {shownOwn.map(l => (
         <Stepper key={l.refId} title={l.item.title} own={t('ci.own')}
           sub={`${fmtRub(priceOf(l.refId, l.item.price))}/${unitOf(l.item.unit)}`}

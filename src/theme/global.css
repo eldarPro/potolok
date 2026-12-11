@@ -317,3 +317,14 @@ ion-modal.modal-sheet {
   background: var(--color-surface);
   border-top: 1px solid var(--color-border);
 }
+
+/* Scrollbars: thin, no arrows, in the interface's tone. Only desktop browsers draw them this
+   way — phones and tablets keep their own overlay bars. :where() keeps the weight at zero, so
+   lists that hide their bar on purpose still win. */
+:where(*) {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(127, 127, 127, 0.45) transparent;
+}
+:where(.dark-page, .spanel-menu) * {
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}

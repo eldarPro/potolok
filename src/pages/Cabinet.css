@@ -129,11 +129,6 @@
   margin-right: 12px;
 }
 
-/* ── Sign out: a list of its own under the menu ── */
-.cabinet-account {
-  margin-top: 12px;
-}
-
 .cabinet-logout {
   --color: var(--color-danger);
 }

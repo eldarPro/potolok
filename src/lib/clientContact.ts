@@ -1,5 +1,5 @@
 // Client contact details on a project: phone matching, a fallback title, the crew's access line.
-import { Project } from '../types';
+import { GeoPoint, Project } from '../types';
 import { parsePhone, toE164 } from './phone';
 
 /** Shortest local part that still identifies a number; shorter is a number being typed */
@@ -31,8 +31,16 @@ export function findByPhone(projects: Project[], raw: string): Project | null {
 export const projectTitle = (p: Pick<Project, 'clientName' | 'address' | 'phone'>) =>
   p.clientName.trim() || p.address.trim() || p.phone.trim();
 
-/** Offline fallback for «Я здесь»: coordinates the master can paste into a map */
+/** Offline fallback for an address: coordinates the master can paste into a map */
 export const coordsText = (lat: number, lon: number) => `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+
+/** «60.03849, 30.25119» back into a point (an address saved offline); null for anything else */
+export function parseCoords(text: string): GeoPoint | null {
+  const m = text.trim().match(/^(-?\d{1,2}(?:\.\d+)?)\s*[,;]\s*(-?\d{1,3}(?:\.\d+)?)$/);
+  if (!m) return null;
+  const lat = Number(m[1]), lon = Number(m[2]);
+  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null;
+}
 
 export type AccessField = 'entrance' | 'floor' | 'intercom';
 export const ACCESS_FIELDS: AccessField[] = ['entrance', 'floor', 'intercom'];
@@ -61,7 +69,8 @@ export const telegramUrl = (raw: string | undefined) => {
 
 /**
  * Route to the address in Yandex Maps, the only maps the app uses: a car route from where the master is.
- * The https link opens the Yandex Maps app when it is installed, the site otherwise.
+ * The point picked on the map wins over the text — it is exact. The https link opens the Yandex Maps
+ * app when it is installed, the site otherwise.
  */
-export const mapsUrl = (address: string) =>
-  `https://yandex.ru/maps/?rtext=~${encodeURIComponent(address)}&rtt=auto`;
+export const mapsUrl = (address: string, geo?: GeoPoint) =>
+  `https://yandex.ru/maps/?rtext=~${geo ? `${geo.lat}%2C${geo.lon}` : encodeURIComponent(address)}&rtt=auto`;

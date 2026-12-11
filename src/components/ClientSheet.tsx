@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { IonIcon, IonSpinner, useIonRouter } from '@ionic/react';
-import { addOutline, caretDownOutline, locationOutline, peopleOutline } from 'ionicons/icons';
-import { Project } from '../types';
+import { IonIcon, useIonRouter } from '@ionic/react';
+import { addOutline, caretDownOutline, mapOutline, peopleOutline } from 'ionicons/icons';
+import { GeoPoint, Project } from '../types';
 import { createProject, loadProjects, upsertProject } from '../lib/storage';
-import { ACCESS_FIELDS, AccessField, findByPhone, projectTitle } from '../lib/clientContact';
-import { canPickContact, locateAddress, pickContact } from '../lib/clientPickers';
+import { ACCESS_FIELDS, AccessField, findByPhone, parseCoords, projectTitle } from '../lib/clientContact';
+import { canPickContact, pickContact } from '../lib/clientPickers';
+import MapPickSheet from './MapPickSheet';
 import { Country, applyMask, countryByIso, defaultCountryIso, formatIntl, isValidLocal, parsePhone, phoneFieldInput, placeholder } from '../lib/phone';
 import { useT } from '../lib/i18n';
 import ActionButton from './ActionButton';
@@ -49,7 +50,8 @@ const ClientSheet: React.FC<Props> = ({ isOpen, onClose, project, onSaved, onCre
   const [access, setAccess] = useState<Access>(NO_ACCESS);
   const [notes, setNotes] = useState('');
   const [more, setMore] = useState(false);
-  const [locating, setLocating] = useState(false);
+  const [geo, setGeo] = useState<GeoPoint | undefined>(undefined);
+  const [mapOpen, setMapOpen] = useState(false);
   const [hint, setHint] = useState('');
   const [others, setOthers] = useState<Project[]>([]);
   const [phoneError, setPhoneError] = useState('');
@@ -65,6 +67,7 @@ const ClientSheet: React.FC<Props> = ({ isOpen, onClose, project, onSaved, onCre
     setLocal(project?.phone ? p.local : '');
     setName(project?.clientName ?? '');
     setAddress(project?.address ?? '');
+    setGeo(project?.geo);
     const acc = { entrance: project?.entrance ?? '', floor: project?.floor ?? '', intercom: project?.intercom ?? '' };
     setAccess(acc);
     setNotes(project?.notes ?? '');
@@ -87,23 +90,24 @@ const ClientSheet: React.FC<Props> = ({ isOpen, onClose, project, onSaved, onCre
       setLocal(p.local);
       setPhoneError('');
       if (!name.trim() && c.name) setName(c.name);
-    } catch { /* closed the picker or refused access — nothing to do */ }
+    } catch (e) {
+      // closing the picker is silent; a refused permission is not
+      if (/permission|denied/i.test(String((e as Error)?.message ?? e))) setPhoneError(t('np.contactsDenied'));
+      else console.warn('contact pick failed', e);
+    }
   };
 
-  const locate = async () => {
-    setLocating(true);
-    setHint('');
-    const r = await locateAddress();
-    setLocating(false);
-    if (!r.ok) { setHint(t(r.reason === 'denied' ? 'np.geoDenied' : 'np.geoFail')); return; }
-    setAddress(r.address);
-    if (!r.exact) setHint(t('np.geoCoords'));
-    // the flat number is never in a geocoder: put the caret after the house
-    setTimeout(() => addressRef.current?.focus(), 50);
+  const pickedOnMap = (text: string, point: GeoPoint) => {
+    setAddress(text);
+    setGeo(point);
+    // no keyboard here: the flat number, if needed, is a tap in the field away
+    setHint(parseCoords(text) ? t('np.geoCoords') : t('np.addFlat'));
   };
 
   const fields = {
     clientName: name.trim(), phone, address: address.trim(), notes: notes.trim(),
+    // the point goes with the address: none once the address is cleared
+    geo: address.trim() ? geo : undefined,
     ...Object.fromEntries(ACCESS_FIELDS.map(f => [f, access[f].trim()])) as Access,
   };
 
@@ -231,12 +235,12 @@ const ClientSheet: React.FC<Props> = ({ isOpen, onClose, project, onSaved, onCre
               enterKeyHint="done"
               placeholder={t('np.addressPH')}
               value={address}
-              onChange={e => { setAddress(e.target.value); setHint(''); }}
+              onChange={e => { setAddress(e.target.value); setHint(''); if (!e.target.value.trim()) setGeo(undefined); }}
               onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
             />
           </span>
-          <button type="button" className="client-field__act" onClick={locate} disabled={locating}>
-            {locating ? <IonSpinner name="crescent" /> : <IonIcon icon={locationOutline} />}{t('np.here')}
+          <button type="button" className={`client-field__act${geo ? ' client-field__act--on' : ''}`} onClick={() => setMapOpen(true)}>
+            <IonIcon icon={mapOutline} />{t('np.map')}
           </button>
         </label>
         {hint && <div className="client-sheet__hint">{hint}</div>}
@@ -278,6 +282,7 @@ const ClientSheet: React.FC<Props> = ({ isOpen, onClose, project, onSaved, onCre
 
         <ActionButton solid onClick={save}>{submitLabel ?? t(project ? 'common.save' : 'np.create')}</ActionButton>
       </div>
+      <MapPickSheet isOpen={mapOpen} geo={geo} address={address} onPick={pickedOnMap} onClose={() => setMapOpen(false)} />
       <CountrySheet isOpen={countriesOpen} current={country} onPick={pickCountry} onClose={() => setCountriesOpen(false)} />
     </BottomSheet>
   );

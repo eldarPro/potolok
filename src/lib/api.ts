@@ -46,6 +46,36 @@ export async function api<T>(path: string, { method = 'GET', body, token }: ApiO
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
+/** A base64 data URL as raw bytes; null when it isn't one. */
+export function dataUrlBlob(dataUrl: string): Blob | null {
+  const m = /^data:([\w/+.-]+);base64,/.exec(dataUrl);
+  if (!m) return null;
+  let bin: string;
+  try { bin = atob(dataUrl.slice(m[0].length)); } catch { return null; }
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: m[1] });
+}
+
+/** Posts an image as its bytes, a third smaller than base64 in JSON. */
+export async function apiUpload<T>(path: string, dataUrl: string, token: string): Promise<T> {
+  if (!API_URL) throw new ApiError('network');
+  const blob = dataUrlBlob(dataUrl);
+  if (!blob) throw new ApiError('server', 422);
+  let res: Response;
+  try {
+    res = await fetch(API_URL + path, {
+      method: 'POST',
+      headers: { ...apiHeaders(token), 'Content-Type': blob.type },
+      body: blob,
+    });
+  } catch {
+    throw new ApiError('network');
+  }
+  if (!res.ok) throw errorFor(res.status);
+  return await res.json() as T;
+}
+
 /** An image from the backend (a file, an AI variant) as a data URL, the way the app keeps images. */
 export async function apiDataUrl(path: string, token: string): Promise<string> {
   if (!API_URL) throw new ApiError('network');

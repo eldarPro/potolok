@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { defaultPlan, isLocked, isPaid, noSubscription, perMonth, savingPct, Plan } from './billing';
+import { changesDrawing, defaultPlan, isLocked, isPaid, noSubscription, perMonth, savingPct, Plan } from './billing';
 import { AuthSession } from './auth';
+import type { Room } from '../types';
 
 const plans: Plan[] = [{ code: 'month', price: 990, months: 1 }, { code: 'year', price: 7900, months: 12 }];
 const now = new Date('2026-11-25T12:00:00Z');
@@ -40,5 +41,18 @@ describe('plans', () => {
   });
   it('the year is offered first', () => {
     expect(defaultPlan(plans).code).toBe('year');
+  });
+});
+
+describe('what counts as editing the drawing', () => {
+  const room = { points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 80 }] } as Room;
+  it('a moved, added or wiped corner', () => {
+    expect(changesDrawing(room, { points: [{ x: 0, y: 0 }, { x: 120, y: 0 }, { x: 100, y: 80 }] })).toBe(true);
+    expect(changesDrawing(room, { points: [...room.points, { x: 0, y: 80 }] })).toBe(true);
+    expect(changesDrawing(room, { points: [] })).toBe(true);
+  });
+  it('not the same outline again, nor fabric, lights or a name', () => {
+    expect(changesDrawing(room, { points: room.points.map(p => ({ ...p })) })).toBe(false);
+    expect(changesDrawing(room, { name: 'Кухня', lighting: [] })).toBe(false);
   });
 });

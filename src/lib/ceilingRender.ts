@@ -196,7 +196,8 @@ export function renderCeiling(room: Room, opts: CeilingRenderOptions): CeilingIm
   for (let i = 0; i < n; i++) {
     const prof = segs.find(s => s.edgeIndex === i)?.profile ?? opts.defaultProfile ?? null;
     const kind = prof ? profileKind(prof) : 'standard';
-    const colour = prof?.color ?? '#ffffff';
+    // the room's insert strip shows in its own colour; without one, the profile's
+    const colour = room.insert?.color ?? prof?.color ?? '#ffffff';
     const a0 = room.points[i], b0 = room.points[(i + 1) % n];
     const run = [a0, ...sampleArc(a0, b0, a0.bulge, 16)].map(toM);
     // arcs: geometry follows every piece, lights take a few longer pieces

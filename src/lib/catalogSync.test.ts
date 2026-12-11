@@ -38,6 +38,15 @@ describe('refreshLooks', () => {
     const r2 = refreshLooks(r0, [], [], [{ ...prof, title: 'Теневой', color: '#000000', profileKind: 'shadow', price: 999 }]);
     expect(r2.profileSegments[0].profile).toMatchObject({ title: 'Теневой', color: '#000000', profileKind: 'shadow', price: 150 });
     expect(refreshLooks(r0, [], [], [prof])).toBe(r0);
+    // switched to «no insert groove» in the price list: every room's copy follows, price kept
+    expect(refreshLooks(r0, [], [], [{ ...prof, insertGroove: false, price: 999 }]).profileSegments[0].profile)
+      .toMatchObject({ insertGroove: false, price: 150 });
+    // the room's insert: renamed or recoloured in the price list, its price kept
+    const ins = { id: 'i1', title: 'Вставка белая', color: '#ffffff', price: 40, priceInstall: 20, isDefault: true, description: '' };
+    const r4 = { ...room(), insertId: 'i1', insert: ins };
+    expect(refreshLooks(r4, [], [], [], [{ ...ins, title: 'Вставка чёрная', color: '#1c1c1c', price: 99 }]).insert)
+      .toMatchObject({ title: 'Вставка чёрная', color: '#1c1c1c', price: 40 });
+    expect(refreshLooks(r4, [], [], [], [ins])).toBe(r4);
   });
 
   it('leaves a room alone when nothing changed or the item is gone', () => {

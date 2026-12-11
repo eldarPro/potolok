@@ -16,20 +16,29 @@ export function initKeyboardInset() {
   setKb(0);
 
   if (Capacitor.isNativePlatform()) {
-    let baseHeight = window.innerHeight; // WebView height while the keyboard is hidden
+    // WebView height with the keyboard hidden. The tallest height seen at this width: on Android
+    // the WebView may shrink BEFORE keyboardWillShow arrives, so the height at that moment is
+    // already the shrunk one — taking it as the base would lift sheets twice.
+    let baseWidth = window.innerWidth;
+    let baseHeight = window.innerHeight;
     let kbHeight = 0;
+    const track = () => {
+      if (window.innerWidth !== baseWidth) { baseWidth = window.innerWidth; baseHeight = window.innerHeight; }
+      else if (!kbHeight) baseHeight = Math.max(baseHeight, window.innerHeight);
+    };
     const update = () => setKb(kbHeight ? kbHeight - (baseHeight - window.innerHeight) : 0);
 
-    Keyboard.addListener('keyboardWillShow', info => {
-      if (!kbHeight) baseHeight = window.innerHeight;
-      kbHeight = info.keyboardHeight;
+    Keyboard.addListener('keyboardWillShow', info => { kbHeight = info.keyboardHeight; update(); });
+    Keyboard.addListener('keyboardDidShow', info => { kbHeight = info.keyboardHeight; update(); });
+    Keyboard.addListener('keyboardWillHide', () => { kbHeight = 0; update(); });
+    Keyboard.addListener('keyboardDidHide', () => {
+      kbHeight = 0;
+      // the keyboard is gone: the current height is the real one (e.g. after a system bar change)
+      if (window.innerWidth === baseWidth) baseHeight = window.innerHeight;
       update();
     });
-    Keyboard.addListener('keyboardWillHide', () => { kbHeight = 0; update(); });
     // the WebView may get resized after keyboardWillShow — recompute the remaining overlap
-    window.addEventListener('resize', () => {
-      if (kbHeight) update(); else baseHeight = window.innerHeight;
-    });
+    window.addEventListener('resize', () => { track(); update(); });
     return;
   }
 
