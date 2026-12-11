@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { EstimateItem, EstimateSide, ItemPrices, changedFor, hasCorners, resetSide } from '../lib/pricing';
 import { KIND_CATALOG_KEY, itemTitle, unitLabel } from '../lib/estimateFormat';
-import { fmtRub, parseDecimal } from '../lib/format';
+import { decimalComma, fmtRub, parseDecimal } from '../lib/format';
 import { useT } from '../lib/i18n';
 import ActionButton from './ActionButton';
+import { NumInput } from './NumPad';
+import { cleanPriceTyping } from '../lib/priceInput';
 import BottomSheet from './BottomSheet';
 import './PriceEditSheet.css';
 
@@ -20,8 +22,8 @@ interface Props {
 type Draft = Record<keyof ItemPrices, string>;
 
 const toDraft = (p: ItemPrices): Draft => ({
-  price: String(p.price), priceCorner: String(p.priceCorner),
-  priceInstall: String(p.priceInstall), priceInstallCorner: String(p.priceInstallCorner),
+  price: decimalComma(p.price), priceCorner: decimalComma(p.priceCorner),
+  priceInstall: decimalComma(p.priceInstall), priceInstallCorner: decimalComma(p.priceInstallCorner),
 });
 
 const num = (s: string) => {
@@ -51,13 +53,14 @@ const PriceEditSheet: React.FC<Props> = ({ item, roomsCount, side, onClose, onSa
           {label}
           <small>{t('pe.default', { v: fmtRub(item.base[key]) })}</small>
         </span>
-        <input
+        {/* our number pad, as for sizes: the first key replaces the price */}
+        <NumInput
           className={`price-sheet__input${changed ? ' price-sheet__input--changed' : ''}`}
-          type="text"
-          inputMode="decimal"
+          decimal
+          label={label}
+          aria-label={label}
           value={draft[key]}
-          onChange={e => setDraft({ ...draft, [key]: e.target.value })}
-          onFocus={e => e.target.select()}
+          onChange={v => setDraft({ ...draft, [key]: cleanPriceTyping(v) })}
         />
       </label>
     );
@@ -78,7 +81,7 @@ const PriceEditSheet: React.FC<Props> = ({ item, roomsCount, side, onClose, onSa
       className={`price-sheet${side === 'worker' ? ' price-sheet--worker' : ''}`}
     >
       {item && draft && (
-        <div className="sheet__content price-sheet__content">
+        <div className="sheet__content price-sheet__content numpad-reserve">
           <div className="sheet__title">{itemTitle(item, t)}</div>
           <div className="sheet__sub">
             {t(KIND_CATALOG_KEY[item.kind])} · {t('pe.rooms', { n: roomsCount })}

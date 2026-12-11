@@ -1,0 +1,13 @@
+/* looks like the form's other fields (an IonInput under a stacked label) */
+input.price-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 0 8px;
+  border: none;
+  background: none;
+  color: var(--color-text);
+  font-size: 16px;
+  font-family: inherit;
+  outline: none;
+}
+input.price-input::placeholder { color: var(--color-text-muted); }

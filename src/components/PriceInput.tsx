@@ -1,25 +1,29 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { IonInput } from '@ionic/react';
+import { NumInput } from './NumPad';
 import { cleanPriceTyping, parsePrice, priceText } from '../lib/priceInput';
+import './PriceInput.css';
 
 /**
- * A price in a form row: empty instead of «0», spaces and a decimal comma allowed.
+ * A price in a form row, typed on our number pad: empty instead of «0», a decimal comma allowed.
  * Keeps its own text while the master types («12,» is not a number yet).
  */
-const PriceInput: React.FC<{ value: number | undefined; onChange: (v: number) => void }> = ({ value, onChange }) => {
+const PriceInput: React.FC<{ value: number | undefined; onChange: (v: number) => void; label?: string }> = ({ value, onChange, label }) => {
   const [text, setText] = useState(priceText(value));
-  const focused = useRef(false);
+  const typing = useRef(false);
   // a value set from outside (loading the item) replaces the text unless the master is typing
-  useEffect(() => { if (!focused.current) setText(priceText(value)); }, [value]);
+  useEffect(() => { if (!typing.current) setText(priceText(value)); }, [value]);
   return (
-    <IonInput
-      inputmode="decimal"
+    <NumInput
+      className="price-input"
+      decimal
       placeholder="0"
+      label={label}
+      aria-label={label}
       value={text}
-      onIonFocus={() => { focused.current = true; }}
-      onIonBlur={() => { focused.current = false; setText(priceText(value)); }}
-      onIonInput={e => {
-        const s = cleanPriceTyping(e.detail.value ?? '');
+      onFocus={() => { typing.current = true; }}
+      onBlur={() => { typing.current = false; setText(priceText(value)); }}
+      onChange={v => {
+        const s = cleanPriceTyping(v);
         setText(s);
         onChange(parsePrice(s));
       }}

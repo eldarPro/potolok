@@ -4,7 +4,7 @@ import {
   IonHeader, IonToolbar, IonTitle, IonContent,
   IonButtons, IonBackButton, IonIcon, useIonViewWillEnter,
 } from '@ionic/react';
-import { chevronBackOutline, addOutline, chevronForwardOutline } from 'ionicons/icons';
+import { chevronBackOutline, chevronForwardOutline, addOutline } from 'ionicons/icons';
 import { useLocation, useParams } from 'react-router-dom';
 import { getProject, saveProjectPricing } from '../lib/storage';
 import { uuid } from '../lib/uuid';
@@ -12,6 +12,8 @@ import { EstimateAdjustment, Project, ProjectPricing } from '../types';
 import { EstimateItem, ItemPrices, changedFor, projectEstimate, projectItems, resetSideAll, roomsUsing, withPrices } from '../lib/pricing';
 import { KIND_CATALOG_KEY, itemTitle, unitLabel } from '../lib/estimateFormat';
 import { fmtRub, parseDecimal } from '../lib/format';
+import { projectTitle } from '../lib/clientContact';
+import { NumInput } from '../components/NumPad';
 import PriceEditSheet from '../components/PriceEditSheet';
 import { useT } from '../lib/i18n';
 import { useConfirm, usePrompt } from '../components/Dialogs';
@@ -131,27 +133,31 @@ const ProjectPrices: React.FC = () => {
       </IonHeader>
 
       <IonContent className={`prices-content${worker ? ' prices-content--worker' : ''}`}>
+        {/* the project these prices are for, as on the estimate */}
+        <div className={`prices-hero${worker ? ' prices-hero--worker' : ''}`}>
+          <div className="prices-hero__name">{projectTitle(project) || t('pd.project')}</div>
+          <div className="prices-hero__sub">{t('pp.sub')}</div>
+        </div>
         <div className="prices-list">
           {/* ── Client adjustments ── */}
           {!worker && <div className="card prices-card">
             <div className="prices-card__label">{t('pp.clientAdj')}</div>
             <label className="prices-row prices-row--input">
               <span className="prices-row__name">{t('pp.discount')}</span>
-              <input
+              <NumInput
                 className="prices-input"
-                type="text"
-                inputMode="decimal"
+                decimal
                 placeholder="0"
+                label={t('pp.discount')}
+                aria-label={t('pp.discount')}
                 value={discountDraft}
-                onChange={e => saveDiscount(e.target.value)}
+                onChange={v => saveDiscount(v.replace('.', ','))}
               />
             </label>
             {est.discount > 0 && (
               <div className="prices-hint">{t('sum.subtotal')} {fmtRub(est.clientSubtotal)} · −{fmtRub(est.discount)}</div>
             )}
           </div>}
-
-          {worker ? linesCard('workerLines', 'pp.workerLines') : linesCard('clientLines', 'pp.clientLines')}
 
           {/* ── Item prices ── */}
           <div className="card prices-card">
@@ -165,20 +171,24 @@ const ProjectPrices: React.FC = () => {
                   {newGroup && <div className="prices-group">{t(KIND_CATALOG_KEY[item.kind])}</div>}
                   <button className="prices-row" onClick={() => setEditing(item)}>
                     <span className="prices-row__name">
-                      {itemTitle(item, t)}
-                      {changedFor(item, side) && <span className="prices-badge">{t('pp.changed')}</span>}
-                      <small>
-                        {worker
-                          ? t('pp.clientPrice', { v: `${fmtRub(item.prices.price)}/${u}` })
-                          : t('pp.install', { v: `${fmtRub(item.prices.priceInstall)}/${u}` })}
-                      </small>
+                      {changedFor(item, side) && <i className="prices-row__dot" aria-label={t('pp.changed')} />}
+                      <span>
+                        {itemTitle(item, t)}
+                        <span className="prices-row__other">
+                          {' · '}
+                          <span>
+                            {worker
+                              ? t('pp.clientPrice', { v: `${fmtRub(item.prices.price)}/${u}` })
+                              : t('pp.install', { v: `${fmtRub(item.prices.priceInstall)}/${u}` })}
+                          </span>
+                        </span>
+                        {changedFor(item, side) && (
+                          <small className="prices-row__was">{t('pp.catalog', { v: `${fmtRub(worker ? item.base.priceInstall : item.base.price)}/${u}` })}</small>
+                        )}
+                      </span>
                     </span>
-                    <span className="prices-row__value">
-                      {fmtRub(worker ? item.prices.priceInstall : item.prices.price)}/{u}
-                      {changedFor(item, side) && (
-                        <small>{t('pp.catalog', { v: fmtRub(worker ? item.base.priceInstall : item.base.price) })}</small>
-                      )}
-                    </span>
+                    <span className="prices-row__value">{fmtRub(worker ? item.prices.priceInstall : item.prices.price)}/{u}</span>
+                    {/* the row opens the price to change it */}
                     <IonIcon icon={chevronForwardOutline} className="prices-row__chevron" />
                   </button>
                 </React.Fragment>
@@ -189,6 +199,9 @@ const ProjectPrices: React.FC = () => {
           {changedCount > 0 && (
             <button className="prices-reset" onClick={() => askReset()}>{t(worker ? 'pp.resetAllWorker' : 'pp.resetAll')}</button>
           )}
+
+          {/* own lines last, as on the estimate: works after the rooms */}
+          {worker ? linesCard('workerLines', 'pp.workerLines') : linesCard('clientLines', 'pp.clientLines')}
         </div>
 
         <PriceEditSheet

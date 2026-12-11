@@ -770,6 +770,7 @@ const s: Record<string, string> = {
   'ws.roomsHint': 'Tap a room to give it its own shrinkage',
   'pp.title': 'Project prices',
   'pp.titleWorker': 'Crew rates',
+  'pp.sub': 'For this project only — the price list stays as it is',
   'pp.clientPrice': 'client {v}',
   'pp.lineHintWorker': 'Positive for a bonus, negative for a deduction',
   'pp.resetAllWorker': 'Reset rates to price list',

@@ -743,6 +743,7 @@ const s: Record<string, string> = {
   'ws.roomsHint': 'Bir odaya kendi payını vermek için dokunun',
   'pp.title': 'Proje fiyatları',
   'pp.titleWorker': 'Ekip ücretleri',
+  'pp.sub': 'Yalnızca bu proje için — fiyat listesi değişmez',
   'pp.clientPrice': 'müşteri {v}',
   'pp.lineHintWorker': 'Artı — ek ödeme, eksi — kesinti',
   'pp.resetAllWorker': 'Ücretleri listeye döndür',

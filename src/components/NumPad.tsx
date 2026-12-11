@@ -5,7 +5,7 @@ import { backspaceOutline } from 'ionicons/icons';
 import './NumPad.css';
 import { useT } from '../lib/i18n';
 
-// In-app number keypad for sizes. A NumInput never opens the system keyboard: focusing it
+// In-app number keypad for sizes, prices and percents. A NumInput never opens the system keyboard: focusing it
 // shows this pad at the bottom, OVER the app — nothing is resized, so the drawing never
 // re-fits. Whoever holds the fields makes room for it:
 //  • pinned fields (manual measure window): the window reserves the pad's height

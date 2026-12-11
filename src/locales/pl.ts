@@ -745,6 +745,7 @@ const s: Record<string, string> = {
   'ws.roomsHint': 'Stuknij pomieszczenie, by nadać mu własny skurcz',
   'pp.title': 'Ceny projektu',
   'pp.titleWorker': 'Stawki ekipy',
+  'pp.sub': 'Tylko dla tego projektu — cennik się nie zmienia',
   'pp.clientPrice': 'klient {v}',
   'pp.lineHintWorker': 'Plus — dopłata, minus — potrącenie',
   'pp.resetAllWorker': 'Przywróć stawki z cennika',

@@ -804,6 +804,7 @@ const s: Record<string, string> = {
   'ws.roomsHint': 'Нажмите на помещение, чтобы задать ему свою усадку',
   'pp.title': 'Цены проекта',
   'pp.titleWorker': 'Ставки бригаде',
+  'pp.sub': 'Только для этого проекта — ценник не меняется',
   'pp.clientPrice': 'клиенту {v}',
   'pp.lineHintWorker': 'Плюс — доплата, минус — удержание',
   'pp.resetAllWorker': 'Сбросить ставки к ценнику',

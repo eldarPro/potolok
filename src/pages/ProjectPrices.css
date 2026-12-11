@@ -2,6 +2,27 @@
   --background: var(--color-bg);
 }
 
+/* ── Hero: the project, as on the estimate; green on the crew's side ── */
+.prices-hero {
+  background: linear-gradient(180deg, var(--color-primary) 0%, var(--color-primary-dark) 100%);
+  color: #fff;
+  padding: 0 20px 16px;
+}
+.prices-hero--worker {
+  background: linear-gradient(180deg, var(--color-worker) 0%, var(--color-worker-dark) 100%);
+}
+.prices-hero__name {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.prices-hero__sub {
+  font-size: 13px;
+  opacity: 0.85;
+  margin-top: 4px;
+}
+
 .prices-list {
   display: flex;
   flex-direction: column;
@@ -14,19 +35,31 @@
   overflow: hidden;
 }
 
-.prices-card__label,
-.prices-group {
-  font-size: 10px;
+/* a card's title, like a room's name on the estimate */
+.prices-card__label {
+  font-size: 16px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.9px;
-  color: var(--color-text-muted);
-  padding: 10px 16px 4px;
+  color: var(--color-text);
+  padding: 12px 16px 4px;
 }
 
+/* a section inside a card — the estimate's section heading: caps, a rule to the right */
 .prices-group {
-  color: var(--color-primary);
-  padding-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  padding: 14px 16px 4px;
+}
+.prices-group::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--color-border);
 }
 
 .prices-row {
@@ -34,7 +67,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 12px 9px 16px;
+  padding: 8px 16px;
   border: none;
   background: none;
   font-family: inherit;
@@ -53,48 +86,56 @@
 .prices-row__name {
   flex: 1;
   min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 400;
+  line-height: 1.35;
   color: var(--color-text);
 }
 
-.prices-row__name small,
-.prices-row__value small {
-  display: block;
-  font-size: 11.5px;
-  font-weight: 400;
+/* the other side's price, quiet, after the name */
+.prices-row__other {
   color: var(--color-text-muted);
-  margin-top: 3px;
+}
+/* «монтаж 20 ₽/м» moves to the next line whole, never split inside */
+.prices-row__other > span { white-space: nowrap; }
+
+/* a price changed for this project: an amber dot, and the price list's price under it */
+.prices-row__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-changed);
+  flex-shrink: 0;
+  align-self: center;
+}
+.prices-row__was {
+  display: block;
+  font-size: 12px;
+  color: var(--color-changed);
+  margin-top: 1px;
 }
 
 .prices-row__value {
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 500;
   color: var(--color-text);
   text-align: right;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.prices-row__chevron {
+  font-size: 16px;
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+  margin-left: -4px;
 }
 
 .prices-row__value--minus {
   color: var(--color-success);
-}
-
-.prices-row__chevron {
-  font-size: 15px;
-  color: var(--color-text-muted);
-  flex-shrink: 0;
-}
-
-.prices-badge {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: var(--color-changed-light);
-  color: var(--color-changed);
-  font-size: 10.5px;
-  font-weight: 700;
-  vertical-align: 1px;
 }
 
 .prices-input {
@@ -157,7 +198,6 @@
   --background: var(--color-worker);
 }
 
-.prices-content--worker .prices-add,
-.prices-content--worker .prices-group {
+.prices-content--worker .prices-add {
   color: var(--color-worker);
 }

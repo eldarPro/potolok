@@ -743,6 +743,7 @@ const s: Record<string, string> = {
   'ws.roomsHint': 'Touchez une pièce pour lui donner son propre retrait',
   'pp.title': 'Prix du projet',
   'pp.titleWorker': 'Tarifs de l\'équipe',
+  'pp.sub': 'Pour ce projet seulement — la liste de prix ne change pas',
   'pp.clientPrice': 'client {v}',
   'pp.lineHintWorker': 'Positif pour une prime, négatif pour une retenue',
   'pp.resetAllWorker': 'Rétablir les tarifs équipe',

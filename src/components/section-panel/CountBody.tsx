@@ -10,6 +10,7 @@ import { cleanPriceTyping, parsePrice, priceText } from '../../lib/priceInput';
 import { fmtRub } from '../../lib/format';
 import { META, SEARCH_FROM, SectionProps, useSubPage, matches } from './model';
 import { Empty, Search } from './parts';
+import { NumInput } from '../NumPad';
 
 // ═══ Accessories and services: no drawing needed, the count is set right here ═══
 // Beside the price list, the master can type an item of their own for this room
@@ -216,11 +217,11 @@ const CustomForm: React.FC<{
       <div className="spanel__split-fields">
         <label className="spanel__field spanel__split-field">
           <small>{t('ci.client', { unit })}</small>
-          <PriceField value={d.price} onChange={v => set('price', v)} />
+          <PriceField value={d.price} onChange={v => set('price', v)} label={t('ci.client', { unit })} />
         </label>
         <label className="spanel__field spanel__split-field">
           <small>{t('ci.crew', { unit })}</small>
-          <PriceField value={d.priceInstall} onChange={v => set('priceInstall', v)} worker />
+          <PriceField value={d.priceInstall} onChange={v => set('priceInstall', v)} worker label={t('ci.crew', { unit })} />
         </label>
       </div>
       {!editing && (
@@ -244,13 +245,13 @@ const CustomForm: React.FC<{
   );
 };
 
-/** A price typed with the system keyboard: spaces and a decimal comma allowed, empty instead of «0» */
-const PriceField: React.FC<{ value: number; onChange: (v: number) => void; worker?: boolean }> = ({ value, onChange, worker }) => {
+/** A price typed on our number pad: a decimal comma allowed, empty instead of «0» */
+const PriceField: React.FC<{ value: number; onChange: (v: number) => void; worker?: boolean; label?: string }> = ({ value, onChange, worker, label }) => {
   const [text, setText] = useState(priceText(value));
   return (
     <span className={`spanel__money${worker ? ' spanel__money--worker' : ''}`}>
-      <input inputMode="decimal" placeholder="0" value={text}
-        onChange={e => { const s = cleanPriceTyping(e.target.value); setText(s); onChange(parsePrice(s)); }}
+      <NumInput decimal placeholder="0" value={text} label={label} aria-label={label}
+        onChange={v => { const s = cleanPriceTyping(v); setText(s); onChange(parsePrice(s)); }}
         onBlur={() => setText(priceText(value))} />
       <i>₽</i>
     </span>

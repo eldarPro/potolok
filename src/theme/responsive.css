@@ -60,10 +60,11 @@
     padding-right: max(28px, calc((100% - 1064px) / 2));
   }
   .summary-tabs { max-width: 440px; }
-  .summary-total {
-    width: calc(100% - 56px);
-    max-width: 1064px;
-    margin-inline: auto;
+  .summary-overview { max-width: 1120px; margin-inline: auto; padding: 18px 28px 4px; }
+  .summary-due,
+  .summary-footer .doc-bar {
+    padding-left: max(28px, calc((100% - 1064px) / 2));
+    padding-right: max(28px, calc((100% - 1064px) / 2));
   }
   .summary-list { max-width: 1120px; margin-inline: auto; padding-inline: 28px; }
   .summary-line { min-height: 52px; column-gap: 20px; }
@@ -110,7 +111,8 @@
   .adaptive-page--navigation { padding-left: 88px; }
   .summary-line { grid-template-columns: minmax(0, 1fr) minmax(180px, 0.7fr) auto; align-items: center; }
   .summary-line__name { grid-column: 1; grid-row: 1; }
-  .summary-line__calc { grid-column: 2; grid-row: 1; text-align: right; }
+  .summary-line__calc { display: block; grid-column: 2; grid-row: 1; text-align: right; padding-left: 0; }
+  .summary-line__qty { display: none; }
   .summary-line__total { grid-column: 3; grid-row: 1; min-width: 100px; text-align: right; }
   .adaptive-page > ion-header > ion-toolbar {
     --padding-start: 16px;

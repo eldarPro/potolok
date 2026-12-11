@@ -1,5 +1,5 @@
 import { EstimateItem, EstimateSide, ItemKind, ItemUnit, lineTotal } from './pricing';
-import { fmtNum } from './format';
+import { fmtNum, fmtPrice } from './format';
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -48,4 +48,13 @@ export const sectionedItems = (items: EstimateItem[], side: EstimateSide) => {
     if (group) group.items.push(item); else out.push({ key, items: [item] });
   }
   return out;
+};
+
+/** «24,5 м²» «+ 2 доп. угл.» — a line's quantity for the screen: no trailing zeros, no rate */
+export const lineQty = (item: EstimateItem, side: EstimateSide, t: T) => {
+  const cornerRate = side === 'client' ? item.prices.priceCorner : item.prices.priceInstallCorner;
+  let s = `${fmtPrice(Math.round(item.qty * 100) / 100)} ${unitLabel(item.unit, t)}`;
+  if (item.corners > 0 && cornerRate > 0)
+    s += ` + ${item.corners} ${t(item.kind === 'fabric' ? 'sum.extraCorners' : 'sum.cornersShort')}`;
+  return s;
 };

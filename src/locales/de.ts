@@ -743,6 +743,7 @@ const s: Record<string, string> = {
   'ws.roomsHint': 'Tippen Sie auf einen Raum, um ihm einen eigenen Schrumpf zu geben',
   'pp.title': 'Projektpreise',
   'pp.titleWorker': 'Sätze des Teams',
+  'pp.sub': 'Nur für dieses Projekt — die Preisliste bleibt unverändert',
   'pp.clientPrice': 'Kunde {v}',
   'pp.lineHintWorker': 'Plus für einen Zuschlag, minus für einen Abzug',
   'pp.resetAllWorker': 'Sätze auf Preisliste zurücksetzen',
