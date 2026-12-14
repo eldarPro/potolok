@@ -29,9 +29,12 @@ await page.goto(`${BASE}/project/${projectId}/room/${roomId}`);
 
 Sign-in gate: in dev (no `VITE_AUTH_URL`) the app opens on the welcome slides
 until `ceiling_auth` exists. Seed it together with the data, or go through the
-flow itself: for a +79… number the stub confirms the operator's push 5 s after
-«Продолжить»; «Окно не пришло» → call code `4567`, SMS code `1234` (foreign
-numbers start with the SMS). Full walk: `screenshots/auth-mobile-id/verify.mjs`.
+flow itself: for a +79… number the stub confirms the operator's window 5 s after
+«Продолжить» (a number ending in 0: the window fails then → the cards with
+«Окно не пришло»); «Получить код по-другому» and other numbers → three cards:
+Telegram and WhatsApp code `1234`, call code `4567`. Stub limits: 3 message
+codes and 2 calls (10 s apart) per attempt → «Слишком много кодов». Full walk:
+`screenshots/auth-channel-choice/verify.mjs`.
 
 ```js
 localStorage.setItem('ceiling_auth', JSON.stringify({ phone: '+79123456789', token: 'stub',

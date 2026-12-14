@@ -4,6 +4,7 @@ import {
   businessOutline, calculatorOutline, cloudOfflineOutline, pencilOutline, sparklesOutline, walletOutline,
 } from 'ionicons/icons';
 import { useT } from '../lib/i18n';
+import { siteLinks } from '../lib/site';
 import { AuthError, AuthSession, CodeState, requestCode } from '../lib/auth';
 import { cachedBillingEnabled, fetchBillingEnabled } from '../lib/billing';
 import { countryByIso, defaultCountryIso, formatIntl, isValidLocal, toE164 } from '../lib/phone';
@@ -30,6 +31,17 @@ interface Props {
 /** First launch: one slide with the whole flow, then sign-in by phone; the confirmation runs in a sheet over it. */
 const Welcome: React.FC<Props> = ({ onSignedIn }) => {
   const { t, lang } = useT();
+  // «…соглашаетесь с {offer} и {privacy}»: the two placeholders become links to the documents
+  const legalText = () => {
+    const links = siteLinks(lang);
+    const words: Record<string, [string, string]> = {
+      offer: [t('auth.legalOffer'), links.offer],
+      privacy: [t('auth.legalPrivacy'), links.privacy],
+    };
+    return t('auth.legal').split(/\{(offer|privacy)\}/).map((part, i) => i % 2
+      ? <a key={i} href={words[part][1]} target="_blank" rel="noopener noreferrer">{words[part][0]}</a>
+      : part);
+  };
   const track = useRef<HTMLDivElement>(null);
   const [slide, setSlide] = useState(0);
   // «7 дней бесплатно» only while subscriptions are on (switched in /admin)
@@ -117,7 +129,7 @@ const Welcome: React.FC<Props> = ({ onSignedIn }) => {
           {Array.from({ length: SLIDES }, (_, i) => <i key={i} className={i === slide ? 'on' : ''} onClick={() => goTo(i)} />)}
         </div>
         {last
-          ? <p className="welcome__legal">{t('auth.legal')}</p>
+          ? <p className="welcome__legal">{legalText()}</p>
           : <button className="action-btn action-btn--expand" onClick={() => goTo(slide + 1)}>{t('auth.begin')}</button>}
       </div>
 

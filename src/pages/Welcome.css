@@ -226,6 +226,11 @@
   color: var(--color-text-muted);
 }
 
+.welcome__legal a {
+  color: inherit;
+  text-decoration: underline;
+}
+
 @media (min-width: 700px) {
   .welcome__track,
   .welcome__bottom {

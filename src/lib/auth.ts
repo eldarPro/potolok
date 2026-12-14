@@ -1,28 +1,36 @@
-import { API_URL, APP_CODE, ApiError, api as apiCall } from './api';
+import { API_URL, APP_CODE, ApiError, api as apiCall, apiHeaders } from './api';
 
-// Sign-in by phone number. The server picks the channel and cascades:
-//   push   — Mobile ID: the operator shows a dialog on the SIM, the master taps «OK»;
-//   flash_call — a call comes in, the code is the last digits of the calling number;
-//   sms    — a code by SMS (foreign numbers start here; Russian ones only on request).
+// Sign-in by phone number:
+//   push   — the operator's window on the SIM, the master taps «OK». Only for
+//            numbers whose operator shows it (the server knows);
+//   choose — otherwise, or when the window was not confirmed (reason
+//            'push_failed'), the master picks how to get a code:
+//   telegram / whatsapp — our code in a message; flash_call — a call comes in,
+//            the code is the last digits of the calling number;
+//   sms    — SmsGold servers only (its own code after the window).
 //
 // Server at VITE_AUTH_URL (roomline_backend, AuthController):
 //   POST /auth/request_code { phone, mode: 'sign_in', app } → state
 //   GET  /auth/status?request_id=…            → state | { status: 'expired' } | verified
+//   POST /auth/send_code { request_id, channel } → state (+ error too_early | limit | code_unavailable)
 //   POST /auth/verify_code { request_id, code } → verified | state + status 'wrong' | expired
-//   POST /auth/next_channel { request_id }      → state (429 = too early / no SMS left)
-//   state = { request_id, status: 'pending', channel, code_length, attempts_left, next_channel, next_in }
-// Without VITE_AUTH_URL the dev build uses a local stub that walks every channel
-// (push confirmed after STUB_CONFIRM_MS, call code STUB_CALL_CODE, SMS code
-// STUB_SMS_CODE) and a production build skips sign-in entirely, so a build
+//   state = { request_id, status: 'pending', channel, reason, channels, code_length, attempts_left,
+//             resend_in, call_in, retry_in }
+// Without VITE_AUTH_URL the dev build uses a local stub with every path (see
+// `stubStart`) and a production build skips sign-in entirely, so a build
 // without a backend never locks masters out of their projects.
 
 export const TRIAL_DAYS = 7;
 export const POLL_MS = 2000;
 export const STUB_CONFIRM_MS = 5000;
 export const STUB_CALL_CODE = '4567';
+/** the stub's code in Telegram or WhatsApp */
 export const STUB_SMS_CODE = '1234';
-/** the stub's waits before «Прислать SMS» / «ещё раз», shorter than the server's for testing by hand */
-export const STUB_SMS_AFTER_S = 10;
+/** the stub's wait before «ещё раз», shorter than the server's for testing by hand */
+export const STUB_RESEND_S = 10;
+/** the stub's codes per attempt: messages and calls apart, small to reach the limit by hand */
+export const STUB_MAX_MESSAGES = 3;
+export const STUB_MAX_CALLS = 2;
 
 export const AUTH_MODE: 'server' | 'stub' | 'off' = API_URL ? 'server' : import.meta.env.DEV ? 'stub' : 'off';
 
@@ -85,23 +93,36 @@ export class AuthError extends Error {
   constructor(public code: 'network' | 'server') { super(code); }
 }
 
-export type Channel = 'push' | 'flash_call' | 'sms';
+/** Channels that send a code the master types. */
+export type CodeChannel = 'telegram' | 'whatsapp' | 'flash_call' | 'sms';
+export type Channel = 'push' | 'choose' | CodeChannel;
+
+export const isCodeChannel = (c: Channel | null | undefined): c is CodeChannel =>
+  c === 'telegram' || c === 'whatsapp' || c === 'flash_call' || c === 'sms';
 
 export interface CodeState {
   requestId: string;
   channel: Channel;
-  /** digits to type; null while waiting for the push */
+  /** 'push_failed': the choice after an unconfirmed window; 'undelivered': the code can't get through */
+  reason: 'push_failed' | 'undelivered' | null;
+  /** what the master may pick now; empty once the codes are used up */
+  channels: CodeChannel[];
+  /** digits to type; null in the window and in the choice */
   codeLength: number | null;
   /** tries left for the current code; null when nothing is typed */
   attemptsLeft: number | null;
-  /** what «next» gives: a flash call after the push, an SMS after that; null once SMS are used up */
-  nextChannel: Channel | null;
-  /** seconds until «next» is allowed */
-  nextIn: number;
+  /** seconds until the same channel may be sent again */
+  resendIn: number;
+  /** seconds until a call may be made again */
+  callIn: number;
+  /** when `channels` is empty: seconds until any code */
+  retryIn: number | null;
 }
 
+export type SendError = 'too_early' | 'limit' | 'code_unavailable' | 'unknown_channel';
+
 export type CodeStatus =
-  | { status: 'pending' | 'wrong'; state: CodeState }
+  | { status: 'pending' | 'wrong'; state: CodeState; error?: SendError }
   | { status: 'expired' }
   | { status: 'verified'; session: AuthSession };
 
@@ -114,13 +135,13 @@ async function api<T>(path: string, init: { method?: 'POST'; body?: unknown } = 
 }
 
 export interface ServerCode {
-  status: string; request_id?: string; channel?: Channel; code_length?: number | null; attempts_left?: number | null;
-  next_channel?: Channel | null; next_in?: number;
+  status: string; request_id?: string; channel?: Channel; reason?: CodeState['reason'];
+  channels?: CodeChannel[]; code_length?: number | null; attempts_left?: number | null;
+  resend_in?: number; call_in?: number; retry_in?: number | null; error?: string;
   token?: string; trial_ends_at?: string; access?: ServerAccess; account?: { id: string };
 }
 
-/** A Russian mobile can get the operator's push; everyone else starts with an SMS code. */
-export const firstChannel = (phone: string): Channel => /^\+79\d{9}$/.test(phone) ? 'push' : 'sms';
+const SEND_ERRORS: SendError[] = ['too_early', 'limit', 'code_unavailable', 'unknown_channel'];
 
 /** The server's answer as the app sees it (exported for tests). */
 export function toStatus(r: ServerCode, phone: string): CodeStatus {
@@ -132,43 +153,68 @@ export function toStatus(r: ServerCode, phone: string): CodeStatus {
     return { status: 'verified', session: r.access ? { ...base, ...accessPatch(toAccess(r.access)) } : base };
   }
   if ((r.status === 'pending' || r.status === 'wrong') && r.request_id && r.channel) {
-    return {
+    const out: CodeStatus = {
       status: r.status,
       state: {
-        requestId: r.request_id, channel: r.channel, codeLength: r.code_length ?? null, attemptsLeft: r.attempts_left ?? null,
-        nextChannel: r.next_channel ?? null, nextIn: Math.max(0, r.next_in ?? 0),
+        requestId: r.request_id, channel: r.channel, reason: r.reason ?? null, channels: r.channels ?? [],
+        codeLength: r.code_length ?? null, attemptsLeft: r.attempts_left ?? null,
+        resendIn: Math.max(0, r.resend_in ?? 0), callIn: Math.max(0, r.call_in ?? 0), retryIn: r.retry_in ?? null,
       },
     };
+    const error = SEND_ERRORS.find(e => e === r.error);
+    return error ? { ...out, error } : out;
   }
   return { status: 'expired' };
 }
 
-// ── Stub: every channel without a server ──
+// ── Stub: every path without a server ──
+//   +79… — the window: confirmed after STUB_CONFIRM_MS; on numbers ending in 0
+//          it fails then instead (the choice with «Окно не пришло»);
+//   other numbers — the choice at once;
+//   codes: call STUB_CALL_CODE, Telegram and WhatsApp STUB_SMS_CODE;
+//   STUB_MAX_MESSAGES / STUB_MAX_CALLS per attempt, then «Слишком много кодов».
 
-interface StubAttempt { phone: string; channel: Channel; at: number; tries: number; sms: number; done: boolean }
+interface StubAttempt {
+  phone: string; channel: Channel; reason: CodeState['reason']; at: number; started: number;
+  tries: number; messages: number; calls: number; callAt: number; done: boolean;
+}
 const stubs = new Map<string, StubAttempt>();
 const STUB_MAX_TRIES = 3;
-const STUB_MAX_SMS = 3;
+const STUB_TTL_S = 15 * 60;
+const STUB_CHANNELS: CodeChannel[] = ['telegram', 'whatsapp', 'flash_call'];
+
+const stubAllowed = (a: StubAttempt, c: CodeChannel) =>
+  c === 'flash_call' ? a.calls < STUB_MAX_CALLS : a.messages < STUB_MAX_MESSAGES;
+
+const secsLeft = (until: number) => Math.max(0, Math.ceil((until - Date.now()) / 1000));
 
 function stubState(id: string, a: StubAttempt): CodeState {
-  const coded = a.channel !== 'push';
-  const next: Channel | null = a.channel === 'push' ? 'flash_call' : a.sms < STUB_MAX_SMS ? 'sms' : null;
+  const coded = isCodeChannel(a.channel);
   const left = coded ? Math.max(0, STUB_MAX_TRIES - a.tries) : null;
-  const wait = a.channel === 'push' || left === 0 ? 0 : Math.ceil((a.at + STUB_SMS_AFTER_S * 1000 - Date.now()) / 1000);
-  return { requestId: id, channel: a.channel, codeLength: coded ? 4 : null, attemptsLeft: left, nextChannel: next, nextIn: Math.max(0, wait) };
+  const channels = STUB_CHANNELS.filter(c => stubAllowed(a, c));
+  return {
+    requestId: id, channel: a.channel, reason: a.reason, channels,
+    codeLength: coded ? 4 : null, attemptsLeft: left,
+    resendIn: coded && left ? secsLeft(a.at + STUB_RESEND_S * 1000) : 0,
+    callIn: a.callAt ? secsLeft(a.callAt + STUB_RESEND_S * 1000) : 0,
+    retryIn: channels.length ? null : secsLeft(a.started + STUB_TTL_S * 1000),
+  };
 }
 
 function stubSession(phone: string): CodeStatus {
   return { status: 'verified', session: { phone, token: 'stub', trialEndsAt: trialEnd(new Date()).toISOString(), signedInAt: new Date().toISOString() } };
 }
 
+/** The stub's first step for a number (exported for tests). */
+export const stubStart = (phone: string): Channel => /^\+79\d{9}$/.test(phone) ? 'push' : 'choose';
+
 // ── API ──
 
 export async function requestCode(phone: string): Promise<CodeState> {
   if (AUTH_MODE !== 'server') {
     const id = String(Date.now() + Math.random());
-    const channel = firstChannel(phone);
-    const a = { phone, channel, at: Date.now(), tries: 0, sms: channel === 'sms' ? 1 : 0, done: false };
+    const now = Date.now();
+    const a: StubAttempt = { phone, channel: stubStart(phone), reason: null, at: now, started: now, tries: 0, messages: 0, calls: 0, callAt: 0, done: false };
     stubs.set(id, a);
     return stubState(id, a);
   }
@@ -180,12 +226,15 @@ export async function requestCode(phone: string): Promise<CodeState> {
   return r.state;
 }
 
-/** Polled while the sheet is open: the push may be confirmed, or the server may move on to the call. */
+/** Polled while the sheet is open: the window may be confirmed or turn into the choice. */
 export async function pollCode(requestId: string, phone: string): Promise<CodeStatus> {
   if (AUTH_MODE !== 'server') {
     const a = stubs.get(requestId);
     if (!a || a.done) return { status: 'expired' };
-    if (a.channel === 'push' && Date.now() >= a.at + STUB_CONFIRM_MS) { a.done = true; return stubSession(a.phone); }
+    if (a.channel === 'push' && Date.now() >= a.at + STUB_CONFIRM_MS) {
+      if (!a.phone.endsWith('0')) { a.done = true; return stubSession(a.phone); }
+      Object.assign(a, { channel: 'choose', reason: 'push_failed' });
+    }
     return { status: 'pending', state: stubState(requestId, a) };
   }
   return toStatus(await api<ServerCode>(`/auth/status?request_id=${encodeURIComponent(requestId)}`), phone);
@@ -195,30 +244,49 @@ export async function verifyCode(requestId: string, phone: string, code: string)
   if (AUTH_MODE !== 'server') {
     const a = stubs.get(requestId);
     if (!a || a.done) return { status: 'expired' };
-    const ok = a.tries < STUB_MAX_TRIES && code === (a.channel === 'flash_call' ? STUB_CALL_CODE : STUB_SMS_CODE);
-    if (a.channel !== 'push' && a.tries < STUB_MAX_TRIES) a.tries++;
+    const coded = isCodeChannel(a.channel);
+    const ok = coded && a.tries < STUB_MAX_TRIES && code === (a.channel === 'flash_call' ? STUB_CALL_CODE : STUB_SMS_CODE);
+    if (coded && a.tries < STUB_MAX_TRIES) a.tries++;
     if (ok) { a.done = true; return stubSession(a.phone); }
     return { status: 'wrong', state: stubState(requestId, a) };
   }
   return toStatus(await api<ServerCode>('/auth/verify_code', { method: 'POST', body: { request_id: requestId, code } }), phone);
 }
 
-/** «Окно не пришло» / «Прислать SMS» / «ещё раз». Too early or no SMS left → just the current state. */
-export async function nextChannel(requestId: string, phone: string): Promise<CodeStatus> {
+/**
+ * The master picked how to get a code (or «ещё раз»). Refusals come back with
+ * the current state and `error`: too early, the limit, or the provider failed.
+ */
+export async function sendCode(requestId: string, phone: string, channel: CodeChannel): Promise<CodeStatus> {
   if (AUTH_MODE !== 'server') {
     const a = stubs.get(requestId);
     if (!a || a.done) return { status: 'expired' };
     const s = stubState(requestId, a);
-    if (s.nextIn > 0 || !s.nextChannel) return { status: 'pending', state: s };
-    Object.assign(a, { channel: s.nextChannel, at: Date.now(), tries: 0, sms: a.sms + (s.nextChannel === 'sms' ? 1 : 0) });
+    const refuse = (error: SendError): CodeStatus => ({ status: 'pending', state: s, error });
+    if (!STUB_CHANNELS.includes(channel)) return refuse('unknown_channel');
+    if ((channel === a.channel && s.resendIn > 0) || (channel === 'flash_call' && s.callIn > 0)) return refuse('too_early');
+    if (!stubAllowed(a, channel)) return refuse('limit');
+    const now = Date.now();
+    const call = channel === 'flash_call';
+    Object.assign(a, {
+      channel, reason: null, at: now, tries: 0,
+      messages: a.messages + (call ? 0 : 1), calls: a.calls + (call ? 1 : 0), callAt: call ? now : a.callAt,
+    });
     return { status: 'pending', state: stubState(requestId, a) };
   }
+  // a refusal still carries the state, so the body is read on 4xx/5xx too
+  let res: Response;
   try {
-    return toStatus(await apiCall<ServerCode>('/auth/next_channel', { method: 'POST', body: { request_id: requestId } }), phone);
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 429) return pollCode(requestId, phone);
-    throw new AuthError(e instanceof ApiError && e.code === 'network' ? 'network' : 'server');
+    res = await fetch(`${API_URL}/auth/send_code`, {
+      method: 'POST', headers: apiHeaders(), body: JSON.stringify({ request_id: requestId, channel }),
+    });
+  } catch {
+    throw new AuthError('network');
   }
+  const body = await res.json().catch(() => null) as ServerCode | null;
+  // an answer without the state (the IP's request limit, a proxy error) is not «expired»
+  if (!body || (!res.ok && !body.request_id)) throw new AuthError('server');
+  return toStatus(body, phone);
 }
 
 // ── Account on the server ──

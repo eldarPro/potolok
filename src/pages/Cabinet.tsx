@@ -24,6 +24,7 @@ import { useSync } from '../components/SyncProvider';
 import { isPaid, noSubscription, setAutoRenew } from '../lib/billing';
 import { useBilling } from '../components/BillingProvider';
 import { formatE164 } from '../lib/phone';
+import { siteHost, siteLinks } from '../lib/site';
 import './Cabinet.css';
 
 /** The handbook isn't ready for masters yet; the page and its route stay, only the menu item is hidden */
@@ -123,6 +124,7 @@ const Cabinet: React.FC = () => {
 
   const isEmpty = !profile.name.trim();
   const initial = profile.name.trim()[0]?.toUpperCase() ?? '';
+  const links = siteLinks(lang);
 
   return (
     <AdaptivePage inTabs layout="overview" className="cabinet-page">
@@ -206,12 +208,6 @@ const Cabinet: React.FC = () => {
                 <span slot="end" className={`cabinet-sub-state cabinet-sub-state--${syncBad ? 'none' : 'trial'}`}>{syncState()}</span>
               </IonItem>
             )}
-            {session && (
-              <IonItem button detail={false} onClick={deleteAsk} lines="full" className="cabinet-logout">
-                <IonIcon icon={trashOutline} slot="start" className="cabinet-menu-icon" />
-                <IonLabel>{t('cab.delete')}</IonLabel>
-              </IonItem>
-            )}
             {/* last row of the same card, in red; signing out still asks first */}
             {session && (
               <IonItem button detail={false} onClick={signOutAsk} lines="none" className="cabinet-logout">
@@ -220,6 +216,19 @@ const Cabinet: React.FC = () => {
               </IonItem>
             )}
           </IonList>
+
+          {/* documents and the site, then account deletion: required to exist, kept out of the menu */}
+          <nav className="cabinet-footer">
+            <a href={links.privacy} target="_blank" rel="noopener noreferrer">{t('cab.privacy')}</a>
+            <a href={links.offer} target="_blank" rel="noopener noreferrer">{t('cab.offer')}</a>
+            <a href={links.contacts} target="_blank" rel="noopener noreferrer">{t('cab.contacts')}</a>
+            <a href={links.home} target="_blank" rel="noopener noreferrer">{t('cab.site', { host: siteHost })}</a>
+            {session && (
+              <button type="button" className="cabinet-footer__delete" onClick={deleteAsk}>
+                <IonIcon icon={trashOutline} />{t('cab.delete')}
+              </button>
+            )}
+          </nav>
         </div>
         <UnitsSheet
           isOpen={unitsOpen}
