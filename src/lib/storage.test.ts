@@ -67,3 +67,73 @@ describe('withRoom', () => {
     expect(withRoom(p, asRoom(room('c'))).rooms.map(r => r.id)).toEqual(['a', 'c']);
   });
 });
+
+describe('price list samples (audit P1-02, P1-03)', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('are added once: a short or empty list survives a restart', async () => {
+    const { seedCatalog, loadFabrics, loadNiches, upsertFabric, deleteFabric } = await import('./storage');
+    seedCatalog();
+    expect(loadFabrics()).toHaveLength(3);
+    expect(loadFabrics().every(f => (f as { seed?: boolean }).seed)).toBe(true);
+    const keep = loadFabrics().slice(0, 2).map(f => ({ ...f, price: 777 }));
+    for (const f of loadFabrics()) deleteFabric(f.id);
+    keep.forEach(upsertFabric);
+    for (const n of loadNiches()) await import('./storage').then(s => s.deleteNiche(n.id));
+
+    seedCatalog(); // the next start
+    expect(loadFabrics().map(f => f.id).sort()).toEqual(keep.map(f => f.id).sort());
+    expect(loadFabrics().every(f => f.price === 777 && !(f as { seed?: boolean }).seed)).toBe(true);
+    expect(loadNiches()).toEqual([]);
+  });
+
+  it('are written in the phone’s language and priced for its market', async () => {
+    const { seedCatalog, loadFabrics, loadAccessories } = await import('./storage');
+    localStorage.setItem('app_lang', 'de');
+    localStorage.setItem('ceiling_currency', 'EUR');
+    localStorage.setItem('ceiling_units', 'metric');
+    seedCatalog();
+    const matte = loadFabrics().find(f => f.isDefault)!;
+    expect(matte.title).toBe('Matt weiß');
+    expect(matte.price).toBe(25);
+    expect(loadAccessories()[0].unit).toBe('Stk.');
+  });
+
+  it('a fresh phone in Russia gets Russian roubles as before', async () => {
+    const { seedCatalog, loadFabrics } = await import('./storage');
+    localStorage.setItem('app_lang', 'ru');
+    localStorage.setItem('ceiling_currency', 'RUB');
+    localStorage.setItem('ceiling_units', 'metric');
+    seedCatalog();
+    expect(loadFabrics().find(f => f.isDefault)).toMatchObject({ title: 'Матовое белое', price: 500 });
+  });
+
+  it('an install from before the flag keeps its lists as they are', async () => {
+    const { seedCatalog, loadFabrics } = await import('./storage');
+    localStorage.setItem('ceiling_fabrics', JSON.stringify([{ id: 'own', title: 'Своё', price: 1 }]));
+    seedCatalog();
+    expect(loadFabrics().map(f => f.id)).toEqual(['own']);
+  });
+
+  it('deleting records the deletion for cloud sync', async () => {
+    const { deleteProject } = await import('./storage');
+    upsertProject(project('p1', []) as unknown as Project);
+    deleteProject('p1');
+    expect(JSON.parse(localStorage.getItem('ceiling_deleted')!)).toEqual({ p1: 'project' });
+  });
+});
+
+describe('saving a room from an open editor (audit P1-04)', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('keeps a client name that arrived from another phone meanwhile', async () => {
+    const { getProject, saveRoomInProject } = await import('./storage');
+    upsertProject(project('p', [room('r1'), room('r2')]) as unknown as Project);
+    const open = getProject('p')!; // the editor's copy
+    upsertProject({ ...open, clientName: 'Новый клиент' }); // sync wrote this
+    saveRoomInProject('p', { ...open.rooms[0], name: 'Кухня' });
+    const saved = getProject('p')!;
+    expect(saved.clientName).toBe('Новый клиент');
+    expect(saved.rooms.map(r => r.name)).toEqual(['Кухня', 'r2']);
+  });
+});

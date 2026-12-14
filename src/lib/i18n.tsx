@@ -7,6 +7,8 @@ import { de } from '../locales/de';
 import { fr } from '../locales/fr';
 import { es } from '../locales/es';
 import { tr } from '../locales/tr';
+import { setFormatLocale } from './format';
+import { LANG_KEY, pickLang } from './lang';
 
 export type Lang = 'ru' | 'en' | 'uk' | 'pl' | 'de' | 'fr' | 'es' | 'tr';
 
@@ -28,6 +30,10 @@ export interface Locale {
 
 const locales: Record<Lang, Locale> = { ru, en, uk, pl, de, fr, es, tr };
 
+/** A string outside React (sample data written in the master's language) */
+export const stringOf = (lang: string, key: string): string =>
+  locales[lang as Lang]?.strings[key] ?? ru.strings[key] ?? key;
+
 interface I18nCtx {
   lang: Lang;
   setLang: (lang: Lang) => void;
@@ -39,12 +45,12 @@ interface I18nCtx {
 
 const Ctx = createContext<I18nCtx>(null!);
 
-const STORAGE_KEY = 'app_lang';
+const STORAGE_KEY = LANG_KEY;
 
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [lang, setLangState] = useState<Lang>(() => {
     const saved = localStorage.getItem(STORAGE_KEY) as Lang | null;
-    return saved && locales[saved] ? saved : 'ru';
+    return saved && locales[saved] ? saved : pickLang(typeof navigator === 'undefined' ? [] : navigator.languages ?? [navigator.language]);
   });
 
   const setLang = (l: Lang) => {
@@ -52,6 +58,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setLangState(l);
   };
 
+  setFormatLocale(lang);
   const locale = locales[lang];
 
   const t = (key: string, vars?: Record<string, string | number>): string => {

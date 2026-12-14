@@ -1,4 +1,6 @@
 import React from 'react';
+import { useUnits } from '../../lib/useUnits';
+import { useMoney } from '../../lib/money';
 import { IonList, IonItem, IonLabel, IonSelect, IonSelectOption, IonText } from '@ionic/react';
 import { LightingCatalogItem, LightingType } from '../../types';
 import { loadLightings, upsertLighting } from '../../lib/storage';
@@ -14,6 +16,7 @@ const empty = (): Omit<LightingCatalogItem, 'id'> => ({
 
 const LightingForm: React.FC = () => {
   const { t } = useT();
+  const money = useMoney();
   const { form, set, setForm, isNew, error, submit } = useCatalogForm({ load: loadLightings, save: upsertLighting, empty });
 
   const handleTypeChange = (type: LightingType) => {
@@ -27,7 +30,9 @@ const LightingForm: React.FC = () => {
     }));
   };
 
-  const unitLabel = t(UNIT_LABEL[form.unit]);
+  const u = useUnits();
+  const perM = form.unit === 'meter';
+  const unitLabel = perM ? u.lenU : t(UNIT_LABEL[form.unit]);
 
   return (
     <PriceFormPage kind="lighting" isNew={isNew} backHref="/price-list/lightings" error={error} onSave={submit}>
@@ -55,8 +60,8 @@ const LightingForm: React.FC = () => {
           <IonText slot="end" color="medium">{unitLabel}</IonText>
         </IonItem>
 
-        <PriceField label={t('prf.client', { unit: unitLabel })} value={form.price} onChange={v => set('price', v)} />
-        <PriceField label={t('prf.crew', { unit: unitLabel })} value={form.priceInstall} onChange={v => set('priceInstall', v)} />
+        <PriceField dim={perM ? 'm' : undefined} label={t('prf.client', { cur: money.sym, unit: unitLabel })} value={form.price} onChange={v => set('price', v)} />
+        <PriceField dim={perM ? 'm' : undefined} label={t('prf.crew', { cur: money.sym, unit: unitLabel })} value={form.priceInstall} onChange={v => set('priceInstall', v)} />
         <DescriptionField value={form.description} onChange={v => set('description', v)} />
 
         <IonItem>

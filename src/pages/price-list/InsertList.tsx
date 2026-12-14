@@ -16,8 +16,8 @@ const InsertList: React.FC = () => {
       card={item => ({
         swatch: <div className="price-item-card__dot" style={{ background: item.color }} />,
         tags: item.isDefault && <span className="price-item-card__badge">{t('cf.default')}</span>,
-        client: [{ value: item.price, unit: t('unit.m') }],
-        worker: [{ value: item.priceInstall, unit: t('unit.m') }],
+        client: [{ value: item.price, unit: '{u}', dim: 'm' }],
+        worker: [{ value: item.priceInstall, unit: '{u}', dim: 'm' }],
       })}
     />
   );

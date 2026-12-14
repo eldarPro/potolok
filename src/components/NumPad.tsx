@@ -1,9 +1,11 @@
 import React, { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { decimalComma } from '../lib/format';
 import { createPortal } from 'react-dom';
 import { IonIcon } from '@ionic/react';
 import { backspaceOutline } from 'ionicons/icons';
 import './NumPad.css';
 import { useT } from '../lib/i18n';
+import { fractionKeys, loadUnitPrefs, sixteenthKeys, trailingFraction, typeFtIn } from '../lib/units';
 
 // In-app number keypad for sizes, prices and percents. A NumInput never opens the system keyboard: focusing it
 // shows this pad at the bottom, OVER the app — nothing is resized, so the drawing never
@@ -36,6 +38,10 @@ export interface NumInputProps {
   placeholder?: string;
   /** allow a decimal separator */
   decimal?: boolean;
+  /** a length: in feet and inches the pad types «6′6¾» (a «′» key and a row of fractions) */
+  length?: boolean;
+  /** a code of this many digits (sign-in): leading zeros are kept, nothing past the last digit */
+  code?: number;
   /** what's being typed, shown in the pad's header */
   label?: React.ReactNode;
   /** replace «Назад»/«Далее» with own keys (up to 3: two in the right column + bottom-right);
@@ -103,10 +109,16 @@ const ensureVisible = (el: HTMLElement) => {
   else if (r.top < top) sc.scrollBy({ top: r.top - top, behavior: 'smooth' });
 };
 
-const visibleFields = () =>
-  [...fields.keys()]
-    .filter(el => el.isConnected && el.offsetParent != null)
+// A field in a sheet (ion-modal) moves only among that sheet's fields: the page's own fields
+// under it stay out of «Назад»/«Далее» and the «2 из 3» count.
+const scopeOf = (el: HTMLElement) => el.closest('ion-modal');
+
+const visibleFields = () => {
+  const scope = active ? scopeOf(active.el) : null;
+  return [...fields.keys()]
+    .filter(el => el.isConnected && el.offsetParent != null && scopeOf(el) === scope)
     .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+};
 
 const activate = (el: HTMLInputElement) => {
   const props = fields.get(el);
@@ -178,16 +190,22 @@ const done = () => {
 
 const MAX_LEN = 7;
 
+/** the field types feet and inches: a length while the master measures in feet */
+const inFeet = (p: NumInputProps) => !!p.length && loadUnitPrefs().system === 'imperial';
+
 const press = (key: string) => {
   if (!active) return;
   const { props, el } = active;
   const p = props.current;
   const cur = active.fresh ? '' : p.value;
   let next = cur;
-  if (key === 'back') next = active.fresh ? '' : cur.slice(0, -1);
+  if (inFeet(p)) next = typeFtIn(cur, key);
+  else if (key === 'back') next = active.fresh ? '' : cur.slice(0, -1);
   else if (key === '.') {
     if (!p.decimal || /[.,]/.test(cur)) return;
     next = (cur || '0') + '.';
+  } else if (/^\d+$/.test(key) && p.code) {
+    next = (cur + key).slice(0, p.code);
   } else if (/^\d+$/.test(key)) {
     if (cur.replace(/[.,]/, '').length + key.length > MAX_LEN) return;
     next = cur === '0' || (cur === '' && key === '00') ? key.slice(0, 1) : cur + key;
@@ -273,6 +291,7 @@ export const NumInput: React.FC<NumInputProps> = props => {
         if (/^\d$/.test(e.key)) press(e.key);
         else if (e.key === 'Backspace') press('back');
         else if (e.key === '.' || e.key === ',') press('.');
+        else if (e.key === "'") press('ft');
         else if (e.key === 'Enter') done();
         else if (e.key === 'Escape') { props.onEscape?.(); close(!!props.onEscape); }
         else if (e.key === 'Tab') return;
@@ -353,6 +372,13 @@ export const NumPad: React.FC = () => {
   const idx = list.indexOf(active.el);
   const isLast = idx === list.length - 1;
   const actions = p.actions;
+  const feet = inFeet(p);
+  const precision = loadUnitPrefs().precision;
+  const sixteenths = sixteenthKeys(precision);
+  const typedFrac = active!.fresh ? '' : trailingFraction(p.value);
+  const fracKey = (f: string) => (
+    <Key key={f} className={`npad__frac${typedFrac === f ? ' npad__frac--on' : ''}`} onPress={() => press(f)}>{f}</Key>
+  );
 
   return createPortal(
     <div className={`npad${p.pinned ? '' : ' npad--slide'}`} ref={padRef} onPointerDown={e => e.preventDefault()}>
@@ -360,6 +386,14 @@ export const NumPad: React.FC = () => {
         <span className="npad__label">{p.label}</span>
         {list.length > 1 && idx >= 0 && <span className="npad__prog">{t('pad.progress', { i: idx + 1, n: list.length })}</span>}
       </div>
+      {feet && (
+        <div className="npad__fracs">
+          {fractionKeys(precision).map(fracKey)}
+        </div>
+      )}
+      {feet && sixteenths.length > 0 && (
+        <div className="npad__fracs npad__fracs--16">{sixteenths.map(fracKey)}</div>
+      )}
       <div className="npad__grid">
         {['1', '2', '3'].map(k => <Key key={k} onPress={() => press(k)}>{k}</Key>)}
         <Key className="npad__key--fn" onPress={() => press('back')} repeat><IonIcon icon={backspaceOutline} /></Key>
@@ -381,7 +415,9 @@ export const NumPad: React.FC = () => {
           ? <Key onPress={() => press('00')}>00</Key>
           : <Key className="npad__key--fn" onPress={() => { armSwallow(); close(); }}>{t('pad.hide')}</Key>}
         <Key onPress={() => press('0')}>0</Key>
-        <Key className="npad__key--fn" onPress={() => press('.')} disabled={!p.decimal}>,</Key>
+        {feet
+          ? <Key className="npad__key--fn npad__key--ft" onPress={() => press('ft')}>′ {t('pad.feet')}</Key>
+          : <Key className="npad__key--fn" onPress={() => press('.')} disabled={!p.decimal}>{decimalComma('.')}</Key>}
         {actions && <ActionKey a={actions[2]} />}
       </div>
     </div>,

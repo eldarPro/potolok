@@ -1,4 +1,6 @@
 import React, { useRef, useState } from 'react';
+import { useUnits } from '../lib/useUnits';
+import { useMoney } from '../lib/money';
 import { IonIcon } from '@ionic/react';
 import {
   layersOutline, reorderThreeOutline, bulbOutline, buildOutline, briefcaseOutline, albumsOutline,
@@ -9,7 +11,7 @@ import { countRealCorners } from '../lib/geometry';
 import { calcRoomClientPrice } from '../lib/pricing';
 import { useT } from '../lib/i18n';
 import './RoomSheet.css';
-import { fmtRub } from '../lib/format';
+
 
 export type SheetSection = 'diagonals' | 'fabric' | 'profile' | 'lighting' | 'niche' | 'accessories' | 'services';
 
@@ -53,6 +55,8 @@ const totalButtonStyle: React.CSSProperties = {
 
 const RoomSheet: React.FC<Props> = ({ room, pricing, onOpenSection, onOpenEstimate, active = null, wideLayout = false }) => {
   const { t } = useT();
+  const money = useMoney();
+  const u = useUnits();
   const [expanded, setExpandedState] = useState(readExpanded);
   const touchY = useRef<number | null>(null);
 
@@ -88,7 +92,7 @@ const RoomSheet: React.FC<Props> = ({ room, pricing, onOpenSection, onOpenEstima
       sub: !drawn ? '—'
         : segs.length === 0 ? t('rs.notSelected')
         : wallsWithoutProfile > 0 ? t('rs.noProfileWalls', { n: wallsWithoutProfile })
-        : t('rs.walls', { n: segs.length, m: profileLen.toFixed(2) }),
+        : t('rs.walls', { n: segs.length, m: u.qty(profileLen) }),
       status: !drawn ? 'none' : wallsWithoutProfile > 0 ? 'need' : 'ok',
     },
     {
@@ -119,7 +123,7 @@ const RoomSheet: React.FC<Props> = ({ room, pricing, onOpenSection, onOpenEstima
 
   const missing = rows.filter(r => r.status === 'need').map(r => r.title.toLowerCase());
   const total = calcRoomClientPrice(room, pricing);
-  const totalText = `≈ ${fmtRub(total)}`;
+  const totalText = `≈ ${money.fmt(total)}`;
 
   // Nothing to say once everything required is chosen
   const hint = !drawn
@@ -150,9 +154,9 @@ const RoomSheet: React.FC<Props> = ({ room, pricing, onOpenSection, onOpenEstima
         <div style={{ flex: 1, minWidth: 0 }}>
           {drawn && (
             <div style={{ fontSize: 17, fontWeight: 700, color: '#fff' }}>
-              {room.areaSqm.toFixed(2)} {t('unit.sqm')}
+              {u.area(room.areaSqm)}
               <span style={{ fontSize: 13, fontWeight: 400, color: 'rgba(255,255,255,0.45)' }}>
-                {' '}· {room.perimeterM.toFixed(2)} {t('unit.m')} · {t('re.corners')}: {countRealCorners(pts)}
+                {' '}· {u.len(room.perimeterM)} · {t('re.corners')}: {countRealCorners(pts)}
               </span>
             </div>
           )}
@@ -200,7 +204,7 @@ const RoomSheet: React.FC<Props> = ({ room, pricing, onOpenSection, onOpenEstima
       </button>)}
     </div>
     <div className="room-sheet-wide__total">
-      <span>{room.areaSqm.toFixed(2)} {t('unit.sqm')} · {room.perimeterM.toFixed(2)} {t('unit.m')}</span>
+      <span>{u.area(room.areaSqm)} · {u.len(room.perimeterM)}</span>
       <button onClick={onOpenEstimate} style={totalButtonStyle}>
         <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>{t('rs.total')}</span>
         <strong>{totalText} ›</strong>

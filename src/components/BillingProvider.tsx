@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { fmtMoney } from '../lib/format';
 import { IonIcon, IonSpinner } from '@ionic/react';
 import {
   addOutline, checkmarkCircle, cloudDoneOutline, createOutline, folderOpenOutline,
@@ -8,7 +9,7 @@ import { accessPatch } from '../lib/auth';
 import {
   PaidAction, Plan, POLL_MS, checkPayment, defaultPlan, fetchPlans, isLocked, noSubscription, openPaymentPage, perMonth, savingPct, startPayment,
 } from '../lib/billing';
-import { fmtRub } from '../lib/format';
+
 import { useT } from '../lib/i18n';
 import { useAuth } from './AuthProvider';
 import ActionButton from './ActionButton';
@@ -31,6 +32,9 @@ export const fullDate = (iso: string, lang: string) =>
   new Date(iso).toLocaleDateString(lang, { day: 'numeric', month: 'long', year: 'numeric' });
 
 type Step = 'plans' | 'waiting' | 'done';
+/** The subscription is sold in roubles, whatever the master prices ceilings in */
+const rub = (v: number) => fmtMoney(v, 'RUB');
+
 const GIVE_UP_MS = 10 * 60_000;
 
 const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -48,6 +52,8 @@ const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const payment = useRef<{ id: string; since: number } | null>(null);
+  /** the bank has been quiet too long: no more polling, «Проверить ещё раз» still asks */
+  const [slow, setSlow] = useState(false);
 
   const open = useCallback((why?: PaidAction, then?: () => void) => {
     if (hidden) { then?.(); return; } // nothing to subscribe to
@@ -55,6 +61,7 @@ const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     onContinue.current = then;
     setStep('plans');
     setError('');
+    setSlow(false);
     setOpen(true);
   }, [hidden]);
 
@@ -85,8 +92,13 @@ const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
         payment.current = null;
         setError(t('pay.canceled'));
         setStep('plans');
-      } else if (Date.now() - p.since > GIVE_UP_MS) {
+      } else if (r.status === 'mismatch') {
         payment.current = null;
+        setError(t('pay.mismatch'));
+        setStep('plans');
+      } else if (Date.now() - p.since > GIVE_UP_MS) {
+        // the payment is kept: a late confirmation is still picked up by hand, no paying twice
+        setSlow(true);
       }
     } catch { /* offline: next tick or «Проверить ещё раз» */ }
   }, [session, update, t]);
@@ -94,11 +106,11 @@ const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
   // waiting for the bank: poll, and check at once when the master comes back to the app
   useEffect(() => {
     if (step !== 'waiting') return;
-    const every = setInterval(() => { void check(); }, POLL_MS);
+    const every = slow ? undefined : setInterval(() => { void check(); }, POLL_MS);
     const onVisible = () => { if (document.visibilityState === 'visible') void check(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => { clearInterval(every); document.removeEventListener('visibilitychange', onVisible); };
-  }, [step, check]);
+  }, [step, check, slow]);
 
   const pay = async () => {
     if (!session || !selected || busy) return;
@@ -107,6 +119,7 @@ const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
     try {
       const p = await startPayment(session.token, selected);
       payment.current = { id: p.id, since: Date.now() };
+      setSlow(false);
       if (p.confirmationUrl) openPaymentPage(p.confirmationUrl);
       setStep('waiting');
       if (!p.confirmationUrl) await check();
@@ -146,8 +159,8 @@ const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
                       {saving > 0 && <span className="pay-plan__badge">−{saving}%</span>}
                       <span className="pay-plan__dot" />
                       <span className="pay-plan__name">{t(`pay.plan.${p.code}`)}</span>
-                      <span className="pay-plan__price">{fmtRub(p.price)}</span>
-                      <span className="pay-plan__per">{p.months > 1 ? t('pay.perMonth', { price: fmtRub(perMonth(p)) }) : t('pay.monthly')}</span>
+                      <span className="pay-plan__price">{rub(p.price)}</span>
+                      <span className="pay-plan__per">{p.months > 1 ? t('pay.perMonth', { price: rub(perMonth(p)) }) : t('pay.monthly')}</span>
                     </button>
                   );
                 })}
@@ -160,7 +173,7 @@ const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
               </div>
               {error && <div className="pay-sheet__error">{error}</div>}
               <ActionButton solid disabled={!plan || busy} onClick={pay}>
-                {plan ? t('pay.pay', { price: fmtRub(plan.price) }) : '…'}
+                {plan ? t('pay.pay', { price: rub(plan.price) }) : '…'}
               </ActionButton>
               <div className="pay-sheet__fine">{t('pay.fine')}<br />{t('pay.fineRenew')}</div>
             </>
@@ -170,7 +183,7 @@ const BillingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) 
             <div className="pay-sheet__center">
               <IonSpinner name="crescent" className="pay-sheet__spin" />
               <div className="pay-sheet__title">{t('pay.waitTitle')}</div>
-              <div className="pay-sheet__sub">{t('pay.waitSub')}</div>
+              <div className="pay-sheet__sub">{t(slow ? 'pay.waitSlow' : 'pay.waitSub')}</div>
               <ActionButton icon={refreshOutline} onClick={() => { void check(); }}>{t('pay.checkAgain')}</ActionButton>
               <button className="pay-sheet__text-btn" onClick={close}>{t('pay.close')}</button>
             </div>

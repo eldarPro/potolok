@@ -1,13 +1,13 @@
 import React, { useMemo, useState } from 'react';
+import { useMoney } from '../../lib/money';
 import { IonIcon, IonToggle } from '@ionic/react';
 import { checkmarkOutline, trashOutline, addOutline } from 'ionicons/icons';
 import { Accessory, AdditionalService, RoomAccessoryItem, RoomServiceItem } from '../../types';
 import { uuid } from '../../lib/uuid';
 import { useT } from '../../lib/i18n';
 import { useConfirm } from '../Dialogs';
-import { ACCESSORY_UNITS, CustomDraft, draftOf, editedAccessory, editedService, emptyDraft, newCustomAccessory, newCustomService, offListItems, sameTitle } from '../../lib/customItems';
+import { accessoryUnits, CustomDraft, draftOf, editedAccessory, editedService, emptyDraft, newCustomAccessory, newCustomService, offListItems, sameTitle } from '../../lib/customItems';
 import { cleanPriceTyping, parsePrice, priceText } from '../../lib/priceInput';
-import { fmtRub } from '../../lib/format';
 import { META, SEARCH_FROM, SectionProps, useSubPage, matches } from './model';
 import { Empty, Search } from './parts';
 import { NumInput } from '../NumPad';
@@ -23,6 +23,7 @@ type Editing = { mode: 'new' } | { mode: 'edit'; refId: string } | null;
 
 export const CountBody: React.FC<SectionProps> = ({ section, room, pricing, accessories, services, onChange, onSaveToPriceList, onToast }) => {
   const { t } = useT();
+  const money = useMoney();
   const confirm = useConfirm();
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState<Editing>(null);
@@ -115,7 +116,7 @@ export const CountBody: React.FC<SectionProps> = ({ section, room, pricing, acce
       <div className="spanel__body">
         <CustomForm
           isAcc={isAcc}
-          initial={line ? draftOf(line.item) : emptyDraft()}
+          initial={line ? draftOf(line.item) : emptyDraft(t('unit.pcs'))}
           catalog={catalog}
           editing={!!line}
           onTake={takeCatalog}
@@ -156,14 +157,14 @@ export const CountBody: React.FC<SectionProps> = ({ section, room, pricing, acce
       {q && shown.length + shownOwn.length === 0 && <Empty text={t('proj.noResults')} />}
       {shownOwn.map(l => (
         <Stepper key={l.refId} title={l.item.title} own={t('ci.own')}
-          sub={`${fmtRub(priceOf(l.refId, l.item.price))}/${unitOf(l.item.unit)}`}
+          sub={`${money.price(priceOf(l.refId, l.item.price))}/${unitOf(l.item.unit)}`}
           qty={l.quantity}
           onTitle={() => setEditing({ mode: 'edit', refId: l.refId })}
           onSet={qty => qty <= 0 ? removeOwn(l) : setQty(l.refId, qty)} />
       ))}
       {shown.map(c => (
         <Stepper key={c.id} title={c.title}
-          sub={`${fmtRub(priceOf(c.id, c.price))}${c.unit ? `/${c.unit}` : ''}`}
+          sub={`${money.price(priceOf(c.id, c.price))}${c.unit ? `/${c.unit}` : ''}`}
           qty={qtyOf(c.id)} onSet={qty => setQty(c.id, qty)} />
       ))}
       <button className="spanel__addrow" onClick={() => setEditing({ mode: 'new' })}>
@@ -185,6 +186,7 @@ const CustomForm: React.FC<{
   onRemove?: () => void;
 }> = ({ isAcc, initial, catalog, editing, onSubmit, onTake, onToPrice, onRemove }) => {
   const { t } = useT();
+  const money = useMoney();
   const [d, setD] = useState(initial);
   const [toPrice, setToPrice] = useState(false);
   const set = <K extends keyof CustomDraft>(k: K, v: CustomDraft[K]) => setD(x => ({ ...x, [k]: v }));
@@ -200,7 +202,7 @@ const CustomForm: React.FC<{
       </label>
       {twin && (
         <div className="spanel__twin">
-          <span>{t('ci.inPrice')} <b>«{twin.title}»</b> · {fmtRub(twin.price)}</span>
+          <span>{t('ci.inPrice')} <b>«{twin.title}»</b> · {money.price(twin.price)}</span>
           <button onClick={() => onTake(twin.id)}>{t('ci.take')}</button>
         </div>
       )}
@@ -208,7 +210,7 @@ const CustomForm: React.FC<{
         <div className="spanel__field">
           <small>{t('af.unit')}</small>
           <div className="spanel__chips">
-            {ACCESSORY_UNITS.map(u => (
+            {accessoryUnits(t, d.unit).map(u => (
               <button key={u} className={u === d.unit ? 'on' : ''} onClick={() => set('unit', u)}>{u}</button>
             ))}
           </div>
@@ -247,13 +249,14 @@ const CustomForm: React.FC<{
 
 /** A price typed on our number pad: a decimal comma allowed, empty instead of «0» */
 const PriceField: React.FC<{ value: number; onChange: (v: number) => void; worker?: boolean; label?: string }> = ({ value, onChange, worker, label }) => {
+  const money = useMoney();
   const [text, setText] = useState(priceText(value));
   return (
     <span className={`spanel__money${worker ? ' spanel__money--worker' : ''}`}>
       <NumInput decimal placeholder="0" value={text} label={label} aria-label={label}
         onChange={v => { const s = cleanPriceTyping(v); setText(s); onChange(parsePrice(s)); }}
         onBlur={() => setText(priceText(value))} />
-      <i>₽</i>
+      <i>{money.sym}</i>
     </span>
   );
 };

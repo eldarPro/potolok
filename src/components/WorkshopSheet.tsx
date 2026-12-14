@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useUnits } from '../lib/useUnits';
 import { IonIcon, useIonToast } from '@ionic/react';
 import {
   bulbOutline, chatboxEllipsesOutline, checkmarkOutline, chevronForward, constructOutline, contractOutline, cubeOutline,
@@ -195,7 +196,8 @@ const RoomShrink: React.FC<{
 );
 
 const WorkshopSheet: React.FC<Props> = ({ project, target, onClose, onChange }) => {
-  const { t, nRooms } = useT();
+  const { t, nRooms, lang } = useT();
+  const u = useUnits();
   const [order, setOrder] = useState<Shrink>(loadShrink);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<DocBusy>('');
@@ -260,7 +262,7 @@ const WorkshopSheet: React.FC<Props> = ({ project, target, onClose, onChange }) 
   };
   const build = () => {
     saveShrink(order);
-    return buildWorkshopPdf(saveNote(), rooms, order, loadMasterProfile(), t);
+    return buildWorkshopPdf(saveNote(), rooms, order, loadMasterProfile(), t, lang);
   };
 
   /** Send the order: the PDF just previewed, or a fresh one */
@@ -322,7 +324,7 @@ const WorkshopSheet: React.FC<Props> = ({ project, target, onClose, onChange }) 
         <div className="ws-title">{t('ws.title')}</div>
         <div className="ws-sub">
           {rooms.length
-            ? `${rooms.length} ${nRooms(rooms.length)} · ${t('sum.objectDims', { area: all.areaSqm.toFixed(2), per: all.perimeterM.toFixed(2) })}`
+            ? `${rooms.length} ${nRooms(rooms.length)} · ${t('sum.objectDims', { area: u.area(all.areaSqm), per: u.len(all.perimeterM) })}`
             : t('ws.pickRooms')}
         </div>
 

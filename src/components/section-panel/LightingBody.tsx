@@ -1,11 +1,12 @@
 import React from 'react';
+import { useUnits } from '../../lib/useUnits';
+import { useMoney } from '../../lib/money';
 import { IonIcon } from '@ionic/react';
 import { trashOutline } from 'ionicons/icons';
 import { LightingCatalogItem, RoomLightingElement } from '../../types';
 import { useT } from '../../lib/i18n';
 import { LightIcon } from '../LightMarks';
 import { useConfirm } from '../Dialogs';
-import { fmtRub } from '../../lib/format';
 import { SectionProps, AddChoice } from './model';
 import { Empty, AddRow, ItemRow } from './parts';
 
@@ -13,6 +14,8 @@ import { Empty, AddRow, ItemRow } from './parts';
 export const LightingBody: React.FC<SectionProps> = ({ room, lightings, pricing, onChange, onPlaceLighting, focus, onFocus }) => {
   const activeGroup = focus?.kind === 'lightGroup' ? focus.id : null;
   const { t } = useT();
+  const money = useMoney();
+  const u = useUnits();
   const confirm = useConfirm();
   if (lightings.length === 0) return <div className="spanel__body"><Empty text={t('mat.noLightCatalog')} sub={t('mat.noLightCatalogSub')} addTo="lightings" /></div>;
   const els = room.lighting ?? [];
@@ -28,10 +31,10 @@ export const LightingBody: React.FC<SectionProps> = ({ room, lightings, pricing,
   const qty = (g: { item: LightingCatalogItem; els: RoomLightingElement[] }) => g.item.placement === 'path'
     ? g.els.reduce((s, e) => s + (e.kind === 'path' ? e.lengthM : 0), 0) : g.els.length;
   const amount = (g: { item: LightingCatalogItem; els: RoomLightingElement[] }) => g.item.placement === 'path'
-    ? `${qty(g).toFixed(2)} ${t('unit.m')}` : `${qty(g)} ${t('unit.pcs')}`;
+    ? u.qty(qty(g)) : `${qty(g)} ${t('unit.pcs')}`;
   const choices: AddChoice[] = lightings.map(l => ({
     id: l.id, sym: <LightIcon type={l.type} color={l.color} size={20} />, title: l.title,
-    price: `${fmtRub(price(l))}/${l.placement === 'path' ? t('unit.m') : t('unit.pcs')}`,
+    price: l.placement === 'path' ? `${money.price(u.perLen(price(l)))}/${u.lenU}` : `${money.price(price(l))}/${t('unit.pcs')}`,
     onPick: () => onPlaceLighting(l),
   }));
 

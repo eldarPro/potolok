@@ -1,4 +1,5 @@
 import jsPDF from 'jspdf';
+import { fmtFtIn, loadUnitPrefs, unitsNow } from './units';
 import { Project, Room } from '../types';
 import { Point, sampleArc, tessellateRoom, vertexLabels } from './geometry';
 import { fitBox } from './shrink';
@@ -7,7 +8,6 @@ import { profileKind, takesInsert } from './fabric';
 import { accessLine } from './clientContact';
 import { CrewPlan, crewPlan } from './crewPlan';
 import { fmtItemQty } from './workshopItems';
-import { decimalComma, fmtFixed2 } from './format';
 import { Font, RGB, centred, table } from './workshopPdf';
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
@@ -53,7 +53,7 @@ export function addCrewPages(doc: jsPDF, project: Project, rooms: Room[], t: T, 
   const client = [project.clientName, project.phone].filter(Boolean).join(' · ');
   const access = accessLine(project, f => t(`np.${f}`).toLowerCase());
   const where = [project.address, access].filter(Boolean).join(' · ');
-  const unit = (u: string) => (u === 'm2' ? t('unit.sqm') : u);
+  const U = unitsNow(t, true);
 
   rooms.filter(r => r.points.length >= 3).forEach((room, idx) => {
     const plan = crewPlan(room);
@@ -70,7 +70,7 @@ export function addCrewPages(doc: jsPDF, project: Project, rooms: Room[], t: T, 
     y += 8;
     font(9.5, true); if (client) { doc.text(client, M, y); y += 4.6; }
     font(9.5, false, GREY); if (where) { doc.text(doc.splitTextToSize(where, W - 2 * M) as string[], M, y); y += 4.6; }
-    doc.text(`${t('pdf.area')}: ${fmtFixed2(room.areaSqm)} ${t('unit.sqm')}   ${t('pdf.perimeter')}: ${fmtFixed2(room.perimeterM)} ${t('unit.m')}`, M, y);
+    doc.text(`${t('pdf.area')}: ${U.area(room.areaSqm)}   ${t('pdf.perimeter')}: ${U.len(room.perimeterM)}`, M, y);
     y += 4;
 
     // what goes under the drawing, so the drawing takes the rest of the page (no less than 70 mm)
@@ -114,11 +114,11 @@ export function addCrewPages(doc: jsPDF, project: Project, rooms: Room[], t: T, 
     if (plan.lights.length) {
       need(lightsH);
       font(10, true, WORKER); doc.text(t('crew.lights').toUpperCase(), M, y); y += 2;
-      const from = (a?: { wall: string; cm: number }) => (a ? t('crew.from', { cm: a.cm, wall: a.wall }) : '—');
+      const from = (a?: { wall: string; cm: number }) => (a ? t('crew.from', { cm: U.cm(a.cm), wall: a.wall }) : '—');
       y = table(doc, M, y, W - 2 * M, ['№', t('crew.what'), t('crew.anchor'), t('crew.anchor')],
         plan.lights.map(l => [
           String(l.n),
-          l.path ? `${l.title} · ${fmtFixed2(l.lengthM ?? 0)} ${t('unit.m')} (${t('crew.start')})` : l.title,
+          l.path ? `${l.title} · ${U.qty(l.lengthM ?? 0)} (${t('crew.start')})` : l.title,
           from(l.anchors[0]), from(l.anchors[1]),
         ]), [0.07, 0.45, 0.24, 0.24], ['l', 'l', 'r', 'r'], font, [true, false, false, false]) + 6;
     }
@@ -132,7 +132,7 @@ export function addCrewPages(doc: jsPDF, project: Project, rooms: Room[], t: T, 
           n.title,
           n.pcs ? '—' : n.kind === 'wall' ? n.walls.join(', ') : n.kind === 'cross' ? t('crew.across', { a: n.walls[0], b: n.walls[1] })
             : n.kind === 'inside' ? t('crew.inside') : t('crew.byDrawing'),
-          n.pcs ? `${n.pcs} ${t('unit.pcs')}` : `${fmtFixed2(n.lengthM)} ${t('unit.m')}`,
+          n.pcs ? `${n.pcs} ${t('unit.pcs')}` : U.qty(n.lengthM),
           n.caps ? String(n.caps) : '—',
         ]), [0.38, 0.32, 0.16, 0.14], ['l', 'l', 'r', 'r'], font, [false, false, true, false]) + 6;
     }
@@ -145,11 +145,11 @@ export function addCrewPages(doc: jsPDF, project: Project, rooms: Room[], t: T, 
     doc.text(t('crew.materials').toUpperCase(), M + colW + 6, y);
     y += 2;
     const yWalls = table(doc, M, y, colW, [t('ws.wall'), t('crew.length'), t('crew.profile')],
-      plan.walls.map(w => [w.name, `${decimalComma((w.lengthCm / 100).toFixed(2))} ${t('unit.m')}`,
+      plan.walls.map(w => [w.name, U.len(w.lengthCm / 100),
         w.profile ? (w.insert ? `${w.profile} + ${t('crew.insertShort')}` : w.profile) : t('crew.noProfile')]),
       [0.18, 0.24, 0.58], ['l', 'r', 'l'], font, [true, false, false]);
     const yMat = table(doc, M + colW + 6, y, colW, [t('crew.what'), t('crew.qty')],
-      plan.materials.map(m => [m.title, fmtItemQty(Math.round(m.qty * 100) / 100, unit(m.unit), t)]),
+      plan.materials.map(m => [m.title, fmtItemQty(Math.round(m.qty * 100) / 100, m.unit, t)]),
       [0.66, 0.34], ['l', 'r'], font, [false, true]);
     y = Math.max(yWalls, yMat) + 6;
 
@@ -208,7 +208,7 @@ function drawPlan(doc: jsPDF, room: Room, plan: CrewPlan, bx: number, by: number
     let out = { x: dir.y, y: -dir.x };
     if (inside({ x: mid.x + out.x * 2, y: mid.y + out.y * 2 }, poly)) out = { x: -out.x, y: -out.y };
     const w = plan.walls[i];
-    if (w) { font(9, true); centred(doc, `${labels[i]}–${labels[(i + 1) % n]}  ${w.lengthCm}`, mid.x + out.x * 4.5, mid.y + out.y * 4.5, 9, dir); }
+    if (w) { font(9, true); centred(doc, `${labels[i]}–${labels[(i + 1) % n]}  ${drawCmPdf(w.lengthCm)}`, mid.x + out.x * 4.5, mid.y + out.y * 4.5, 9, dir); }
   });
 
   // corner letters
@@ -251,3 +251,9 @@ function drawPlan(doc: jsPDF, room: Room, plan: CrewPlan, bx: number, by: number
     }
   }
 }
+
+/** a size on the crew's plan: bare cm (mm if the master draws in them), or «6' 6 3/4"» for a master in feet (PDF fonts have no ¾) */
+const drawCmPdf = (cm: number) => {
+  const p = loadUnitPrefs();
+  return p.system === 'imperial' ? fmtFtIn(cm, p, true) : p.metric === 'mm' ? String(Math.round(cm * 10)) : String(cm);
+};

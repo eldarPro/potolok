@@ -30,7 +30,7 @@ const lastImage = (versions: { image: string }[]) => versions[versions.length - 
 const EXAMPLES = ['fit.ex1', 'fit.ex2', 'fit.ex3', 'fit.ex4'];
 
 const Fittings: React.FC = () => {
-  const { t } = useT();
+  const { t, lang } = useT();
   const router = useIonRouter();
   const history = useHistory();
   const [presentToast] = useIonToast();
@@ -56,7 +56,7 @@ const Fittings: React.FC = () => {
     const fittings: RecentItem[] = loadFittings().map(f => ({
       key: f.id,
       image: lastImage(f.visualization.versions),
-      title: t('fit.itemTitle', { date: new Date(f.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) }),
+      title: t('fit.itemTitle', { date: new Date(f.createdAt).toLocaleDateString(lang, { day: 'numeric', month: 'short' }) }),
       sub: t('fit.itemSub', { n: f.visualization.versions.length }),
       linked: false,
       href: `/fitting/${f.id}`,

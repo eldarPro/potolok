@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   Change, FILE_CONCURRENCY, KV, LIST_KEYS, PushResult, RemoteDoc, SCHEMA_VERSION, Transport,
-  diff, hash, loadState, mapPool, pendingCount, readLocal, rememberFiles, syncRound, toWire,
+  LocalUnreadable, SyncAborted, diff, guarded, hash, loadDeleted, loadState, mapPool, pendingCount, readLocal, recordDeletion,
+  recoverUnreadable, rememberFiles, syncBacklog, syncRound, toWire,
 } from './sync';
 
 // ── fakes ──
@@ -15,6 +16,13 @@ const memKV = (init: Record<string, unknown> = {}): KV & { dump: () => Record<st
     dump: () => Object.fromEntries(m),
   };
 };
+
+/** A UUID like the server's StoredFile ids, stable for the same bytes. */
+const fileId = (url: string) => {
+  const hex = [...hash(url)].map(c => c.charCodeAt(0).toString(16)).join('').padEnd(32, '0').slice(0, 32);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+};
+const AI1 = '00000000-0000-4000-8000-0000000000a1';
 
 /** Same rules as roomline_backend's SyncPush/SyncPull, in memory. */
 class FakeServer {
@@ -32,12 +40,16 @@ class FakeServer {
         const list = [...this.docs.values()].filter(d => d.seq > from).sort((a, b) => a.seq - b.seq);
         return { changes: list.map(({ at: _a, seq: _s, ...d }) => d), next: String(list.at(-1)?.seq ?? from), more: false };
       },
-      upload: async url => { this.uploads++; const id = `f${hash(url)}`; this.files.set(id, url); return id; },
+      upload: async url => { this.uploads++; const id = fileId(url); this.files.set(id, url); return id; },
       download: async id => { this.downloads++; return this.files.get(id)!; },
     };
   }
 
+  /** ids the server refuses as too large */
+  tooLarge = new Set<string>();
+
   push(c: Change): PushResult {
+    if (this.tooLarge.has(c.id) && !c.deleted) return { id: c.id, status: 'rejected', version: 0, error: 'too_large' };
     const doc = this.docs.get(c.id);
     const write = (): PushResult => {
       const version = (doc?.version ?? 0) + 1;
@@ -81,10 +93,12 @@ describe('diff', () => {
     const kv = memKV({ [LIST_KEYS.fabric]: [{ id: 'f1', title: 'Мат' }] });
     await syncRound(kv, server.transport());
     kv.set(LIST_KEYS.fabric, '[]');
-    expect(diff(readLocal(kv), loadState(kv))).toMatchObject([{ id: 'f1', kind: 'fabric', deleted: true, base_version: 1 }]);
+    recordDeletion(kv, 'fabric', 'f1');
+    expect(diff(readLocal(kv), loadState(kv), new Date(), loadDeleted(kv))).toMatchObject([{ id: 'f1', kind: 'fabric', deleted: true, base_version: 1 }]);
     await syncRound(kv, server.transport());
     expect(server.docs.get('f1')?.deleted).toBe(true);
     expect(loadState(kv).docs.f1).toBeUndefined();
+    expect(loadDeleted(kv)).toEqual({});
   });
 
   it('sends project totals for the server lists', () => {
@@ -117,6 +131,7 @@ describe('two devices', () => {
     await syncRound(a, server.transport());
     await syncRound(b, server.transport());
     a.set(LIST_KEYS.project, JSON.stringify([project('p2')]));
+    recordDeletion(a, 'project', 'p1');
     await syncRound(a, server.transport());
     await syncRound(b, server.transport());
     expect(projects(b).map((p: { id: string }) => p.id)).toEqual(['p2']);
@@ -187,12 +202,12 @@ describe('images', () => {
 
   it('the server already has: referred to by id, never uploaded', async () => {
     const server = new FakeServer();
-    server.files.set('ai1', IMG);
+    server.files.set(AI1, IMG);
     const kv = memKV({ [LIST_KEYS.project]: [withImage('p1')] });
-    rememberFiles(kv, [[IMG, 'ai1']]);
+    rememberFiles(kv, [[IMG, AI1]]);
     await syncRound(kv, server.transport());
     expect(server.uploads).toBe(0);
-    expect(server.docs.get('p1')!.data.rooms[0].visualization.versions[0].image).toBe('file:ai1');
+    expect(server.docs.get('p1')!.data.rooms[0].visualization.versions[0].image).toBe(`file:${AI1}`);
   });
 
   it('wait in the document until uploaded', () => {
@@ -227,7 +242,7 @@ describe('a phone joining the account', () => {
 
     // fresh install: seeded catalog, profile with just the phone, one project made before sign-in
     const b = memKV({
-      [LIST_KEYS.fabric]: [{ id: 'fb', title: 'Мат (по умолчанию)' }],
+      [LIST_KEYS.fabric]: [{ id: 'fb', title: 'Мат (по умолчанию)', seed: true }],
       [LIST_KEYS.lighting]: [{ id: 'lb', title: 'Спот' }],
       ceiling_master_profile: { name: '', company: '', phone: '+79120000000', city: '', email: '' },
       [LIST_KEYS.project]: [project('p2')],
@@ -289,6 +304,160 @@ describe('a big account on a new phone', () => {
     const r = await syncRound(kv, { ...t, upload: async () => { throw new Error('refused'); } });
     expect(r.pending).toBe(pendingCount(kv));
     expect(server.docs.has('p2')).toBe(true);
+  });
+});
+
+describe('audit: storage that went wrong never deletes the cloud', () => {
+  it('a list that cannot be read stops the round; the server keeps everything', async () => {
+    const server = new FakeServer();
+    const kv = memKV({ [LIST_KEYS.project]: [project('p1'), project('p2')] });
+    await syncRound(kv, server.transport());
+    kv.set(LIST_KEYS.project, '[{"id":"p1",');
+    await expect(syncRound(kv, server.transport())).rejects.toBeInstanceOf(LocalUnreadable);
+    expect([...server.docs.values()].filter(d => d.deleted)).toEqual([]);
+    expect(kv.get(LIST_KEYS.project)).toBe('[{"id":"p1",'); // nothing written over it
+
+    // restoring puts it aside and takes the cloud's copy
+    recoverUnreadable(kv);
+    expect(kv.get(`${LIST_KEYS.project}_broken`)).toBe('[{"id":"p1",');
+    await syncRound(kv, server.transport());
+    expect(projects(kv).map((p: { id: string }) => p.id).sort()).toEqual(['p1', 'p2']);
+  });
+
+  it('a lost key sends no deletions and the projects come back', async () => {
+    const server = new FakeServer();
+    const kv = memKV({ [LIST_KEYS.project]: [project('p1'), project('p2')] });
+    await syncRound(kv, server.transport());
+    kv.remove(LIST_KEYS.project);
+    expect(diff(readLocal(kv), loadState(kv), new Date(), loadDeleted(kv))).toEqual([]);
+    await syncRound(kv, server.transport());
+    expect([...server.docs.values()].filter(d => d.deleted)).toEqual([]);
+    expect(projects(kv)).toHaveLength(2);
+  });
+
+  it('deleting the last project on purpose still reaches the server', async () => {
+    const server = new FakeServer();
+    const kv = memKV({ [LIST_KEYS.project]: [project('p1')] });
+    await syncRound(kv, server.transport());
+    kv.set(LIST_KEYS.project, '[]');
+    recordDeletion(kv, 'project', 'p1');
+    await syncRound(kv, server.transport());
+    expect(server.docs.get('p1')?.deleted).toBe(true);
+    expect(projects(kv)).toEqual([]);
+  });
+});
+
+describe('audit: work done during a round', () => {
+  it('a project saved while photos download is not written over', async () => {
+    const server = new FakeServer();
+    const a = memKV({ [LIST_KEYS.project]: [project('p1', { rooms: [{ id: 'r', visualization: { versions: [{ image: IMG }] } }] })] });
+    await syncRound(a, server.transport());
+    const b = memKV({ [LIST_KEYS.project]: [] });
+    const t = server.transport();
+    const slow: Transport = {
+      ...t,
+      download: async id => {
+        // the master saves another project while the photo is on its way
+        b.set(LIST_KEYS.project, JSON.stringify([project('mine'), ...projects(b)]));
+        return t.download(id);
+      },
+    };
+    await syncRound(b, slow);
+    expect(projects(b).map((p: { id: string }) => p.id).sort()).toEqual(['mine', 'p1']);
+    expect(server.docs.has('mine')).toBe(true);
+  });
+
+  it('a round of a session that ended writes nothing', async () => {
+    const server = new FakeServer();
+    const kv = memKV({ [LIST_KEYS.project]: [project('p1')] });
+    let alive = true;
+    const t = server.transport();
+    const g = guarded(kv, { ...t, pull: async since => { alive = false; return t.pull(since); } }, () => alive);
+    await expect(syncRound(g.kv, g.t)).rejects.toBeInstanceOf(SyncAborted);
+    expect(kv.get('ceiling_sync')).toBeNull();
+    expect(server.docs.size).toBe(0);
+  });
+});
+
+describe('audit: what the cloud lacks is visible and comes back', () => {
+  it('a document from a newer app is pulled again once this app can read it', async () => {
+    const server = new FakeServer();
+    server.docs.set('p9', { id: 'p9', kind: 'project', data: project('p9'), deleted: false, version: 1,
+      schema_version: SCHEMA_VERSION + 1, at: '', seq: 1 });
+    server.seq = 1;
+    const kv = memKV();
+    await syncRound(kv, server.transport());
+    expect(loadState(kv).needsUpgrade).toBe(true);
+    // the app is updated (the state was written by the older one); the record itself is not edited again
+    const st = loadState(kv);
+    kv.set('ceiling_sync', JSON.stringify({ ...st, skippedBy: SCHEMA_VERSION - 1 }));
+    server.docs.get('p9')!.schema_version = SCHEMA_VERSION;
+    await syncRound(kv, server.transport());
+    expect(projects(kv).map((p: { id: string }) => p.id)).toEqual(['p9']);
+    expect(loadState(kv).needsUpgrade).toBe(false);
+  });
+
+  it('a refused document is not counted as synced', async () => {
+    const server = new FakeServer();
+    server.tooLarge.add('big');
+    const kv = memKV({ [LIST_KEYS.project]: [project('big'), project('ok')] });
+    const r = await syncRound(kv, server.transport());
+    expect(r.rejected).toBe(1);
+    expect(syncBacklog(kv).rejected).toEqual([{ id: 'big', error: 'too_large' }]);
+    expect(server.docs.has('big')).toBe(false);
+    // changed content is tried again
+    server.tooLarge.clear();
+    kv.set(LIST_KEYS.project, JSON.stringify([project('big', { notes: 'короче' }), project('ok')]));
+    await syncRound(kv, server.transport());
+    expect(server.docs.has('big')).toBe(true);
+    expect(syncBacklog(kv).rejected).toEqual([]);
+  });
+
+  it('a project waiting for a refused photo counts as pending', async () => {
+    const server = new FakeServer();
+    const t = server.transport();
+    const kv = memKV({ [LIST_KEYS.project]: [project('p1', { rooms: [{ id: 'r', visualization: { versions: [{ image: IMG }] } }] })] });
+    const r = await syncRound(kv, { ...t, upload: async () => { throw new Error('refused'); } });
+    expect(r.pending).toBe(1);
+    expect(pendingCount(kv)).toBe(1);
+  });
+});
+
+describe('audit: text is text', () => {
+  it('a note starting with "file:" or "pending:" syncs as it is', async () => {
+    const server = new FakeServer();
+    const a = memKV({ [LIST_KEYS.project]: [project('p1', { notes: 'file:замер' }), project('p2', { notes: 'pending: позвонить' })] });
+    await syncRound(a, server.transport());
+    expect(server.docs.has('p2')).toBe(true);
+    const b = memKV();
+    await syncRound(b, server.transport());
+    expect(projects(b).map((p: { notes: string }) => p.notes).sort()).toEqual(['file:замер', 'pending: позвонить']);
+  });
+
+  it('a file the server lost does not stop the other projects', async () => {
+    const server = new FakeServer();
+    const a = memKV({ [LIST_KEYS.project]: [project('p1', { rooms: [{ id: 'r', visualization: { versions: [{ image: IMG }] } }] }), project('p2')] });
+    await syncRound(a, server.transport());
+    server.files.clear();
+    const t = server.transport();
+    const b = memKV();
+    await syncRound(b, { ...t, download: async () => { throw new Error('404'); } });
+    expect(projects(b)).toHaveLength(2);
+  });
+
+  it('the version that won a conflict is reported as pulled (the list refreshes)', async () => {
+    const server = new FakeServer();
+    const a = memKV({ [LIST_KEYS.project]: [project('p1')] });
+    const b = memKV();
+    await syncRound(a, server.transport());
+    await syncRound(b, server.transport());
+    a.set(LIST_KEYS.project, JSON.stringify([project('p1', { clientName: 'A', updatedAt: '2026-11-25T12:00:00.000Z' })]));
+    await syncRound(a, server.transport());
+    // B pulls first (its edit is unsynced, so the pull leaves it), then loses on push
+    b.set(LIST_KEYS.project, JSON.stringify([project('p1', { clientName: 'B', updatedAt: '2026-11-25T11:00:00.000Z' })]));
+    const r = await syncRound(b, server.transport());
+    expect(projects(b)[0].clientName).toBe('A');
+    expect(r.pulled).toBeGreaterThan(0);
   });
 });
 

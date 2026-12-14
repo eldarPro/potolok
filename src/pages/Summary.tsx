@@ -1,4 +1,6 @@
 import AdaptivePage from '../components/AdaptivePage';
+import { useUnits } from '../lib/useUnits';
+import { useMoney } from '../lib/money';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   IonHeader, IonToolbar, IonTitle, IonContent, IonFooter,
@@ -14,7 +16,7 @@ import {
 } from '../lib/pricing';
 import { itemTitle, lineCalc, lineQty, sectionedItems } from '../lib/estimateFormat';
 import RoomThumb from '../components/RoomThumb';
-import { fmtDec1, fmtNum, fmtPrice, fmtRub } from '../lib/format';
+import { fmtNum } from '../lib/format';
 import { buildEstimatePdf, loadPdfFonts } from '../lib/estimatePdf';
 import { savePdf, sharePdf } from '../lib/sharePdf';
 import PriceEditSheet from '../components/PriceEditSheet';
@@ -28,10 +30,11 @@ import { DocActionBar, DocBusy, DocPreviewSheet } from '../components/DocActions
 import { pdfPageImages } from '../lib/pdfPages';
 import type jsPDF from 'jspdf';
 
-const signedRub = (v: number) => `${v < 0 ? '−' : '+'}${fmtRub(Math.abs(v))}`;
-
 const Summary: React.FC = () => {
-  const { t, tn, nRooms } = useT();
+  const { t, tn, nRooms, lang } = useT();
+  const money = useMoney();
+  const u = useUnits();
+  const signedRub = (v: number) => `${v < 0 ? '−' : '+'}${money.fmt(Math.abs(v))}`;
   const { id } = useParams<{ id: string }>();
   const location = useLocation();
   const router = useIonRouter();
@@ -82,7 +85,7 @@ const Summary: React.FC = () => {
   const objectRow = all.rooms > 1 && (
     <div className="summary-sums__row summary-sums__row--object">
       <span>{t('sum.object')}</span>
-      <span>{t('sum.objectDims', { area: all.areaSqm.toFixed(2), per: all.perimeterM.toFixed(2) })}</span>
+      <span>{t('sum.objectDims', { area: u.area(all.areaSqm), per: u.len(all.perimeterM) })}</span>
     </div>
   );
   const advance = advanceOf(project);
@@ -92,14 +95,14 @@ const Summary: React.FC = () => {
   const lines = worker ? pricing.workerLines : pricing.clientLines;
   const linesSum = lines.reduce((sum, l) => sum + l.amount, 0);
 
-  const savePrices = (item: EstimateItem, prices: ItemPrices) => {
-    setProject(saveProjectPricing(project, withPrices(pricing, item, prices)));
+  const savePrices = (item: EstimateItem, prices: ItemPrices, reset?: boolean) => {
+    setProject(saveProjectPricing(project, withPrices(pricing, item, prices, side, reset)));
     setEditing(null);
   };
 
   const pdfFileName = `${worker ? 'naryad' : 'smeta'}_${projectTitle(project).replace(/[\s/\\,.]+/g, '_') || 'project'}.pdf`;
   const pdfTitle = t(worker ? 'pdf.workerTitle' : 'pd.estimate');
-  const build = () => buildEstimatePdf(project, est, side, t, loadMasterProfile());
+  const build = () => buildEstimatePdf(project, est, side, t, loadMasterProfile(), lang);
   const fail = (key: string) => (e: unknown) => {
     console.error(e);
     presentToast({ message: t(key), duration: 2500, color: 'danger', position: 'top' });
@@ -132,7 +135,7 @@ const Summary: React.FC = () => {
   };
 
   const openPrices = () => router.push(`/project/${id}/prices${worker ? '?side=worker' : ''}`, 'forward', 'push');
-  const date = new Date().toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric' });
+  const date = new Date().toLocaleDateString(lang, { day: 'numeric', month: 'long', year: 'numeric' });
 
   return (
     <AdaptivePage layout="summary">
@@ -169,8 +172,8 @@ const Summary: React.FC = () => {
         <div className="summary-overview">
           <div className="summary-overview__row">
             <span className="summary-overview__facts">
-              <b>{fmtRub(worker ? est.workerTotal : est.clientTotal)}</b>
-              {' · '}{fmtDec1(totalSqm)} {t('unit.sqm')} · {est.rooms.length} {nRooms(est.rooms.length)}
+              <b>{money.fmt(worker ? est.workerTotal : est.clientTotal)}</b>
+              {' · '}{u.area1(totalSqm)} · {est.rooms.length} {nRooms(est.rooms.length)}
             </span>
             <button className="summary-overview__prices" onClick={openPrices}>
               <IonIcon icon={createOutline} />
@@ -184,14 +187,14 @@ const Summary: React.FC = () => {
           {worker && est.clientTotal > 0 && (
             <div className="summary-margin">
               <div className="summary-margin__row">
-                <span>{t('sum.margin', { client: fmtRub(est.clientTotal), worker: fmtRub(est.workerTotal) })}</span>
-                <b>{fmtRub(est.clientTotal - est.workerTotal)}</b>
+                <span>{t('sum.margin', { client: money.fmt(est.clientTotal), worker: money.fmt(est.workerTotal) })}</span>
+                <b>{money.fmt(est.clientTotal - est.workerTotal)}</b>
               </div>
               <small><IonIcon icon={lockClosedOutline} />{t('sum.marginHint')}</small>
               {advance && (
                 <div className="summary-margin__row summary-margin__row--advance">
                   <span>{t('adv.clientPaid')}</span>
-                  <b>{fmtRub(advance.amount)}</b>
+                  <b>{money.fmt(advance.amount)}</b>
                 </div>
               )}
             </div>
@@ -215,12 +218,12 @@ const Summary: React.FC = () => {
                     <span className="summary-room__name">{r.room.name}</span>
                     {isCollapsed && (
                       <span className="summary-room__brief">
-                        {fmtPrice(Math.round(r.room.areaSqm * 100) / 100)} {t('unit.sqm')}
+                        {u.area(r.room.areaSqm)}
                         {lineCount > 0 && ` · ${t('rs.positions', { n: lineCount })}`}
                       </span>
                     )}
                   </span>
-                  {roomTotal > 0 && <span className="summary-room__total">{fmtRub(roomTotal)}</span>}
+                  {roomTotal > 0 && <span className="summary-room__total">{money.fmt(roomTotal)}</span>}
                   <IonIcon
                     icon={chevronDownOutline}
                     className={`summary-room__chevron${isCollapsed ? ' summary-room__chevron--closed' : ''}`}
@@ -228,7 +231,7 @@ const Summary: React.FC = () => {
                 </button>
                 {!isCollapsed && (
                   <div className="summary-room__dims">
-                    {fmtPrice(Math.round(r.room.areaSqm * 100) / 100)} {t('unit.sqm')} · {fmtPrice(Math.round(r.room.perimeterM * 100) / 100)} {t('unit.m')} · {tn('sum.cornersN', roomCorners(r.room))}
+                    {u.area(r.room.areaSqm)} · {u.len(r.room.perimeterM)} · {tn('sum.cornersN', roomCorners(r.room))}
                     <HelpHint title={t('help.cornersTitle')}>{t('help.corners')}</HelpHint>
                   </div>
                 )}
@@ -238,7 +241,7 @@ const Summary: React.FC = () => {
                     {g.items.map(item => {
                       const changed = changedFor(item, side);
                       return (
-                        <button key={item.itemId} className="summary-line" onClick={() => setEditing(item)}>
+                        <button key={`${item.itemId}#${item.base.price}#${item.base.priceInstall}`} className="summary-line" onClick={() => setEditing(item)}>
                           <span className="summary-line__name">
                             {changed && <i className="summary-line__dot" aria-label={t('pp.changed')} />}
                             <span>
@@ -248,7 +251,7 @@ const Summary: React.FC = () => {
                           </span>
                           {/* the rate is shown where it was changed; wide screens give it a column */}
                           <span className={`summary-line__calc${changed ? ' summary-line__calc--changed' : ''}`}>
-                            {lineCalc(item, side, t)}
+                            {lineCalc(item, side, t, money.currency)}
                           </span>
                           <span className="summary-line__total">{fmtNum(lineTotal(item, side))}</span>
                         </button>
@@ -287,10 +290,10 @@ const Summary: React.FC = () => {
               {objectRow}
               {(est.discount > 0 || lines.length > 0) && (
                 <>
-                  <div className="summary-sums__row"><span>{t('sum.rooms')}</span><span>{fmtRub(est.clientSubtotal)}</span></div>
+                  <div className="summary-sums__row"><span>{t('sum.rooms')}</span><span>{money.fmt(est.clientSubtotal)}</span></div>
                   {est.discount > 0 && (
                     <div className="summary-sums__row summary-sums__row--minus">
-                      <span>{t('sum.discountRooms', { pct: pricing.discountPct })}</span><span>−{fmtRub(est.discount)}</span>
+                      <span>{t('sum.discountRooms', { pct: pricing.discountPct })}</span><span>−{money.fmt(est.discount)}</span>
                     </div>
                   )}
                   {lines.length > 0 && (
@@ -301,22 +304,22 @@ const Summary: React.FC = () => {
               {advance ? (
                 <>
                   <div className="summary-sums__row">
-                    <span>{t(est.discount > 0 || lines.length > 0 ? 'sum.total' : 'adv.cost')}</span><span>{fmtRub(est.clientTotal)}</span>
+                    <span>{t(est.discount > 0 || lines.length > 0 ? 'sum.total' : 'adv.cost')}</span><span>{money.fmt(est.clientTotal)}</span>
                   </div>
                   <button className="summary-sums__advance" onClick={() => setShowAdvance(true)}>
                     <span>
                       {t('adv.title')}
-                      <small>{fmtAdvanceDate(advance.date)} · {t(`adv.m.${advance.method}`).toLowerCase()}</small>
+                      <small>{fmtAdvanceDate(advance.date, false, lang)} · {t(`adv.m.${advance.method}`).toLowerCase()}</small>
                     </span>
-                    <b>−{fmtRub(advance.amount)}<IonIcon icon={createOutline} /></b>
+                    <b>−{money.fmt(advance.amount)}<IonIcon icon={createOutline} /></b>
                   </button>
                   <div className="summary-sums__row summary-sums__row--final">
-                    <span>{t('adv.left')}</span><span>{fmtRub(left)}</span>
+                    <span>{t('adv.left')}</span><span>{money.fmt(left)}</span>
                   </div>
                 </>
               ) : (
                 <div className="summary-sums__row summary-sums__row--final">
-                  <span>{t('sum.totalLabel')}</span><span>{fmtRub(est.clientTotal)}</span>
+                  <span>{t('sum.totalLabel')}</span><span>{money.fmt(est.clientTotal)}</span>
                 </div>
               )}
             </div>
@@ -325,12 +328,12 @@ const Summary: React.FC = () => {
               {objectRow}
               {lines.length > 0 && (
                 <>
-                  <div className="summary-sums__row"><span>{t('sum.rooms')}</span><span>{fmtRub(est.workerSubtotal)}</span></div>
+                  <div className="summary-sums__row"><span>{t('sum.rooms')}</span><span>{money.fmt(est.workerSubtotal)}</span></div>
                   <div className="summary-sums__row"><span>{t('sum.extra')}</span><span>{signedRub(linesSum)}</span></div>
                 </>
               )}
               <div className="summary-sums__row summary-sums__row--final">
-                <span>{t('sum.workerTotal')}</span><span>{fmtRub(est.workerTotal)}</span>
+                <span>{t('sum.workerTotal')}</span><span>{money.fmt(est.workerTotal)}</span>
               </div>
             </div>
           )}
@@ -349,7 +352,7 @@ const Summary: React.FC = () => {
           roomsCount={editing ? roomsUsing(est, editing.itemId) : 0}
           onClose={() => setEditing(null)}
           side={side}
-          onSave={prices => editing && savePrices(editing, prices)}
+          onSave={(prices, reset) => editing && savePrices(editing, prices, reset)}
         />
       </IonContent>
 
@@ -359,10 +362,10 @@ const Summary: React.FC = () => {
           const label = (
             <span className="summary-due__label">
               {t(worker ? 'sum.workerTotal' : advance ? 'adv.left' : 'sum.totalLabel')}
-              {!worker && advance && <small>✓ {t('adv.received', { v: fmtRub(advance.amount) })}</small>}
+              {!worker && advance && <small>✓ {t('adv.received', { v: money.fmt(advance.amount) })}</small>}
             </span>
           );
-          const amount = <b className="summary-due__amount">{fmtRub(total)}</b>;
+          const amount = <b className="summary-due__amount">{money.fmt(total)}</b>;
           return !worker && advance
             ? <button className="summary-due" onClick={() => setShowAdvance(true)}>{label}{amount}</button>
             : <div className="summary-due">{label}{amount}</div>;

@@ -1,4 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useUnits } from '../lib/useUnits';
+import { CM_PER_IN, lengthInput, parseLength } from '../lib/units';
+import { useMoney } from '../lib/money';
 import { IonIcon } from '@ionic/react';
 import {
   closeOutline, checkmarkOutline, chevronForwardOutline, removeOutline, gitCommitOutline, resizeOutline, bulbOutline,
@@ -23,14 +26,13 @@ import {
 import { setNicheSizes, changeNicheWalls, setCrossEnd, DEPTH_OPTIONS, clampDepth } from '../lib/nicheEdit';
 import { diagonalCm, diagonalKey, shapeDiagonals, reshapeByDiagonals, diagonalRangeCm } from '../lib/diagonals';
 import {
-  reshapedRoom, resizedPoints, wallCm, roundEdge, bendEdge, setWallProfile,
+  reshapedRoom, resizedPoints, wallCm as wallCmWhole, wallCmFine, roundEdge, bendEdge, setWallProfile,
   deleteVertex, cornerAngle, squareCorner, cornerPointsAtAngle, nudgeVertex, nudgeLight,
 } from '../lib/roomEdit';
 import { nicheLight, nicheStripLine, setNicheLight, setNicheLightLength, defaultStrip } from '../lib/nicheLight';
 import { useT } from '../lib/i18n';
 import { LightIcon } from './LightMarks';
 import { wallArcIcon, wallLineIcon } from '../lib/icons';
-import { fmtRub, parseDecimal } from '../lib/format';
 import { createPortal } from 'react-dom';
 import { Empty, Search, usePopoverStyle } from './section-panel/parts';
 import { SEARCH_FROM, matches } from './section-panel/model';
@@ -77,6 +79,10 @@ interface PickSpec {
 }
 
 const ElementCard: React.FC<Props> = props => {
+  const money = useMoney();
+  const u = useUnits();
+  // walls to the mm when sizes are read in mm or inches, else to the cm
+  const wallCm = u.imperial || u.prefs.metric === 'mm' ? wallCmFine : wallCmWhole;
   const { room, selection, pricing, onChange, onSelect, onHeight } = props;
   const { t } = useT();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -157,12 +163,16 @@ const ElementCard: React.FC<Props> = props => {
    *  (one that can't be applied stays in the field, red).
    *  Instant: every valid number typed goes on at once; `valid` says which can */
   const sizeField = (
-    current: number, apply: (cm: number) => void, error: boolean, step = true, unit = t('re.cm'), decimals = 0,
+    current: number, apply: (cm: number) => void, error: boolean, step = true, unit = u.fieldU, decimals = 0,
     instant?: { valid: (v: number) => boolean },
   ) => {
     const k = 10 ** decimals;
-    const typed = draft == null ? current : Math.round(parseFloat(draft) * k) / k;
-    const dirty = draft != null && typed > 0 && typed !== current;
+    // a length in feet («6′6¾») or mm is converted to cm, unchanged while the text is what was shown
+    const feet = unit !== '°' && (u.imperial || u.prefs.metric === 'mm');
+    const shownText = feet ? lengthInput(current, u.prefs) : String(current);
+    const read = (text: string) => (feet ? parseLength(text, u.prefs) : Math.round(parseFloat(text) * k) / k);
+    const typed = draft == null ? current : read(draft);
+    const dirty = draft != null && typed > 0 && (feet ? draft !== shownText : typed !== current);
     // «Done» and leaving the field can both fire for one entry — apply it once
     const commit = () => {
       if (!dirty) { setDraft(null); return; }
@@ -172,14 +182,18 @@ const ElementCard: React.FC<Props> = props => {
       setDraft(null);
     };
     const bump = (d: number) => {
-      const v = Math.max(1, Math.round(((typed > 0 ? typed : current) + d) * k) / k);
+      const base = typed > 0 ? typed : current;
+      // in feet one step is the smallest shown fraction of an inch
+      const p = u.prefs.precision;
+      const v = feet ? Math.max(1, (Math.round((base / CM_PER_IN) * p) + d) / p * CM_PER_IN)
+        : Math.max(1, Math.round((base + d) * k) / k);
       setDraft(null);
       if (!instant || instant.valid(v)) apply(v);
     };
     const type = (text: string) => {
       setDraft(text);
       committed.current = null;
-      const v = Math.round(parseFloat(text) * k) / k;
+      const v = read(text);
       if (instant && v > 0 && v !== current && instant.valid(v)) apply(v);
     };
     return (
@@ -189,8 +203,9 @@ const ElementCard: React.FC<Props> = props => {
           <NumInput
             inputRef={inputRef} sticky group="ecard"
             decimal={decimals > 0}
+            length={unit !== '°'}
             label={unit === '°' ? t('ec.angle') : `${t('ec.length')}, ${unit}`}
-            value={draft ?? String(current)}
+            value={draft ?? shownText}
             onChange={type}
             onBlur={() => { if (instant) setDraft(null); else commit(); }}
             onEnter={() => { if (instant) setDraft(null); else commit(); }}
@@ -233,10 +248,10 @@ const ElementCard: React.FC<Props> = props => {
     const wallM = edgeLengthM(pts, i);
     pick = {
       title: `${t('prof.sheetTitle')} ${name}`,
-      sub: `${wallM.toFixed(2)} ${t('unit.m')}`,
+      sub: u.len(wallM),
       options: props.profiles.map(p => ({
         id: p.id, title: p.title, mark: swatch(p.color),
-        price: `${priceOf(p)} ₽/${t('unit.m')}`, total: `≈ ${fmtRub(priceOf(p) * wallM)}`,
+        price: `${money.price(u.perLen(priceOf(p)))}/${u.lenU}`, total: `≈ ${money.fmt(priceOf(p) * wallM)}`,
       })),
       selectedId: seg?.profileId ?? null,
       noneLabel: t('mat.noProfileBtn'),
@@ -254,7 +269,7 @@ const ElementCard: React.FC<Props> = props => {
         t('ec.profile'),
         seg ? swatch(seg.profile.color) : null,
         seg ? seg.profile.title : t('mat.noProfile'),
-        seg ? `${priceOf(seg.profile)} ₽/${t('unit.m')}` : '',
+        seg ? `${money.price(u.perLen(priceOf(seg.profile)))}/${u.lenU}` : '',
       )}
       {actions([
         { icon: cutOutline, label: t('mat.split'), onClick: () => props.onSplitWall(i) },
@@ -287,7 +302,7 @@ const ElementCard: React.FC<Props> = props => {
     const moved = target == null ? pts : inRange ? cornerPointsAtAngle(pts, i, target) : null;
     body = <>
       {head(gitCommitOutline, '#4C9AFF', `${t('ec.corner')} ${labels[i]}`,
-        `${prevWall} ${wallCm(pts, (i - 1 + n) % n)} ${t('re.cm')} · ${nextWall} ${wallCm(pts, i)} ${t('re.cm')}`)}
+        `${prevWall} ${u.cm(wallCm(pts, (i - 1 + n) % n))} · ${nextWall} ${u.cm(wallCm(pts, i))}`)}
       <div className="ecard__label">{t('ec.angle')}</div>
       {sizeField(shown, deg => {
         const m = cornerPointsAtAngle(pts, i, deg);
@@ -296,7 +311,7 @@ const ElementCard: React.FC<Props> = props => {
       <div className={`ecard__hint${moved == null ? ' ecard__hint--error' : ''}`}>
         {!inRange ? t('ec.angleRange', { min: MIN_ANGLE, max: 360 - MIN_ANGLE })
           : moved == null ? t('ec.angleError')
-          : moved !== pts ? `${prevWall} ${wallCm(pts, (i - 1 + n) % n)} → ${wallCm(moved, (i - 1 + n) % n)} · ${nextWall} ${wallCm(pts, i)} → ${wallCm(moved, i)} ${t('re.cm')}`
+          : moved !== pts ? `${prevWall} ${u.cm(wallCm(pts, (i - 1 + n) % n))} → ${u.cm(wallCm(moved, (i - 1 + n) % n))} · ${nextWall} ${u.cm(wallCm(pts, i))} → ${u.cm(wallCm(moved, i))}`
           : t('ec.angleHint', { a: prevWall, b: nextWall })}
       </div>
       <button
@@ -323,16 +338,16 @@ const ElementCard: React.FC<Props> = props => {
     const key = diagonalKey(i, j);
     const cm = diagonalCm(pts, i, j);
     const fixing = shapeDiagonals(pts, key);
-    const typed = draft == null ? NaN : Math.round(parseFloat(draft));
+    const typed = draft == null ? NaN : u.imperial || u.prefs.metric === 'mm' ? (draft === lengthInput(cm, u.prefs) ? cm : parseLength(draft, u.prefs)) : Math.round(parseFloat(draft));
     const target = typed > 0 && typed !== cm ? typed : null;
     const reshaped = target != null ? reshapeByDiagonals(pts, fixing, { [key]: target }) : pts;
     const range = reshaped == null ? diagonalRangeCm(pts, fixing, {}, key) : null;
     body = <>
-      {head(resizeOutline, '#F9A825', `${t('ec.diagonal')} ${labels[i]}–${labels[j]}`, t('ec.byDrawing', { cm }))}
+      {head(resizeOutline, '#F9A825', `${t('ec.diagonal')} ${labels[i]}–${labels[j]}`, t('ec.byDrawing', { cm: u.cm(cm) }))}
       <div className="ecard__label">{t('ec.measured')}</div>
       {sizeField(cm, () => { if (reshaped && reshaped !== pts) onChange(reshapedRoom(room, reshaped, fixing)); }, reshaped == null, false)}
       <div className={`ecard__hint${range ? ' ecard__hint--error' : ''}`}>
-        {range ? t('diag.range', { min: range[0], max: range[1] }) : t('ec.diagHint')}
+        {range ? t('diag.range', { min: u.cm(range[0]), max: u.cm(range[1]) }) : t('ec.diagHint')}
       </div>
       {actions([
         { icon: listOutline, label: t('ec.allDiagonals'), onClick: () => props.onOpenSection('diagonals') },
@@ -346,28 +361,29 @@ const ElementCard: React.FC<Props> = props => {
     const item = el.catalogItem;
     const isPath = el.kind === 'path';
     const qty = el.kind === 'path' ? el.lengthM : 1;
-    const unit = isPath ? t('unit.m') : t('mc.pcs');
+    const unit = isPath ? u.lenU : t('mc.pcs');
+    const rateOf = (l: LightingCatalogItem) => (isPath ? u.perLen(priceOf(l)) : priceOf(l));
     const same = props.lightings.filter(l => l.placement === (isPath ? 'path' : 'point'));
     const replace = (l: LightingCatalogItem) =>
       onChange({ lighting: (room.lighting ?? []).map(e => e.id === el.id ? { ...e, catalogItemId: l.id, catalogItem: { ...l } } : e) });
     const lightMark = (l: LightingCatalogItem) => <span className="ecard__symbol"><LightIcon type={l.type} color={l.color} size={20} /></span>;
     pick = {
       title: t('ec.type'),
-      sub: isPath ? `${qty.toFixed(2)} ${t('unit.m')}` : undefined,
+      sub: isPath ? u.qty(qty) : undefined,
       options: same.map(l => ({
         id: l.id, title: l.title, mark: lightMark(l),
-        price: `${priceOf(l)} ₽/${unit}`, total: isPath ? `≈ ${fmtRub(priceOf(l) * qty)}` : undefined,
+        price: `${money.price(rateOf(l))}/${unit}`, total: isPath ? `≈ ${money.fmt(priceOf(l) * qty)}` : undefined,
       })),
       selectedId: el.catalogItemId,
       onPick: id => { const l = same.find(x => x.id === id); if (l) replace(l); },
     };
     body = <>
       {head(isPath ? analyticsOutline : bulbOutline, '#F9A825', item.title,
-        isPath ? `${qty.toFixed(2)} ${t('unit.m')} · ${priceOf(item)} ₽/${unit}` : `${priceOf(item)} ₽ + ${t('mat.install')} ${installOf(item)} ₽`)}
-      {same.length > 1 && selectRow(t('ec.type'), lightMark(item), item.title, `${priceOf(item)} ₽/${unit}`)}
+        isPath ? `${u.qty(qty)} · ${money.price(rateOf(item))}/${unit}` : `${money.price(priceOf(item))} + ${t('mat.install')} ${money.price(installOf(item))}`)}
+      {same.length > 1 && selectRow(t('ec.type'), lightMark(item), item.title, `${money.price(rateOf(item))}/${unit}`)}
       <div className="ecard__price">
-        <span>{isPath ? `${qty.toFixed(2)} ${t('unit.m')} × ${priceOf(item)} ₽` : `1 ${t('mc.pcs')} × ${priceOf(item)} ₽`}</span>
-        <b>{fmtRub(priceOf(item) * qty)}</b>
+        <span>{isPath ? `${u.qty(qty)} × ${money.price(rateOf(item))}` : `1 ${t('mc.pcs')} × ${money.price(priceOf(item))}`}</span>
+        <b>{money.fmt(priceOf(item) * qty)}</b>
       </div>
       {!isPath && <>
         {(() => {
@@ -379,7 +395,7 @@ const ElementCard: React.FC<Props> = props => {
           const wallV = edgeLabel(pts, (f.corner - 1 + n) % n).replace(/ /g, ''), wallU = edgeLabel(pts, f.corner).replace(/ /g, '');
           return <>
             <div className="ecard__label">{t('ec.toWalls')}</div>
-            <div className="ecard__hint">{`${wallV} ${Math.round(c.u)} · ${wallU} ${Math.round(c.v)} ${t('re.cm')}`}</div>
+            <div className="ecard__hint">{`${wallV} ${u.cm(c.u)} · ${wallU} ${u.cm(c.v)}`}</div>
           </>;
         })()}
         <div className="ecard__label">{t('ec.nudge')}</div>
@@ -421,11 +437,11 @@ const ElementCard: React.FC<Props> = props => {
     const cost = nicheCost(room, el, pricing);
     const capRate = cost.parts.find(p => p.part === 'caps')?.rate ?? pricing?.overrides[nicheCapId(el.nicheId)]?.price ?? nc.priceCap ?? 0;
     const partText = (p: NicheCostPart) =>
-      p.part === 'length' ? `${p.qty.toFixed(2)} ${t('unit.m')} × ${p.rate} ₽`
-      : p.part === 'corners' ? `${p.qty} ${t('sum.cornersShort')} × ${p.rate} ₽`
-      : p.part === 'caps' ? `${p.qty} ${t('nc.capsShort')} × ${p.rate} ₽`
-      : p.part === 'curve' ? `${t('nc.curve')} ${p.qty.toFixed(2)} ${t('unit.m')} × ${p.rate} ₽`
-      : `${t('nc.cornice')} ${p.qty.toFixed(2)} ${t('unit.m')} × ${p.rate} ₽`;
+      p.part === 'length' ? `${u.qty(p.qty)} × ${money.price(u.perLen(p.rate))}`
+      : p.part === 'corners' ? `${p.qty} ${t('sum.cornersShort')} × ${money.price(p.rate)}`
+      : p.part === 'caps' ? `${p.qty} ${t('nc.capsShort')} × ${money.price(p.rate)}`
+      : p.part === 'curve' ? `${t('nc.curve')} ${u.qty(p.qty)} × ${money.price(u.perLen(p.rate))}`
+      : `${t('nc.cornice')} ${u.qty(p.qty)} × ${money.price(u.perLen(p.rate))}`;
     // LED strip in the niche: tied to it, so it follows the niche's line and length
     const light = nicheLight(room, el.id);
     const canLight = el.kind !== 'count' && nicheStripLine(room, el) != null;
@@ -440,10 +456,10 @@ const ElementCard: React.FC<Props> = props => {
     };
     stripPick = {
       title: t('nc.lightIn'),
-      sub: `${(light?.lengthM ?? lengthM).toFixed(2)} ${t('unit.m')}`,
+      sub: u.qty(light?.lengthM ?? lengthM),
       options: strips.map(l => ({
         id: l.id, title: l.title, mark: stripMark(l),
-        price: `${priceOf(l)} ₽/${t('unit.m')}`, total: `≈ ${fmtRub(priceOf(l) * (light?.lengthM ?? lengthM))}`,
+        price: `${money.price(u.perLen(priceOf(l)))}/${u.lenU}`, total: `≈ ${money.fmt(priceOf(l) * (light?.lengthM ?? lengthM))}`,
       })),
       selectedId: light?.catalogItemId ?? null,
       noneLabel: t('nc.noLight'),
@@ -461,16 +477,16 @@ const ElementCard: React.FC<Props> = props => {
       wall ? `${t('mat.wall')} ${chainName}` : null,
       cross ? t('nc.acrossFrom', { a: wallName(cross.a.edge), b: wallName(cross.b.edge) }) : null,
       inside ? `${t(inside.shape === 'points' ? 'nc.contour' : `nc.shape_${inside.shape}`)} ${t('nc.inside')}` : null,
-      `${lengthM.toFixed(2)} ${t('unit.m')}`,
+      u.qty(lengthM),
       m.caps ? `${m.caps} ${t('nc.capsShort')}` : null,
       m.turns ? `${m.turns} ${t('sum.cornersShort')}` : null,
     ].filter(Boolean).join(' · ');
     pick = {
       title: t('ec.type'),
-      sub: `${lengthM.toFixed(2)} ${t('unit.m')}`,
+      sub: u.qty(lengthM),
       options: same.map(x => ({
         id: x.id, title: x.title, mark: lineMark(NICHE_COLOR),
-        price: `${priceOf(x)} ₽/${t('unit.m')}`, total: `≈ ${fmtRub(priceOf(x) * lengthM)}`,
+        price: `${money.price(u.perLen(priceOf(x)))}/${u.lenU}`, total: `≈ ${money.fmt(priceOf(x) * lengthM)}`,
       })),
       selectedId: el.nicheId,
       onPick: id => {
@@ -502,7 +518,7 @@ const ElementCard: React.FC<Props> = props => {
         <div className="ecard__chips">
           {DEPTH_OPTIONS.map(d => (
             <button key={d} className={`ecard__chip${width === d ? ' ecard__chip--on' : ''}`} onClick={() => patch({ widthCm: d })}>
-              {d} {t('re.cm')}
+              {u.cm(d)}
             </button>
           ))}
           <div className="ecard__chip-field">
@@ -564,7 +580,7 @@ const ElementCard: React.FC<Props> = props => {
         <div className="ecard__chips">
           {DEPTH_OPTIONS.map(d => (
             <button key={d} className={`ecard__chip${wall.depthCm === d ? ' ecard__chip--on' : ''}`} onClick={() => patch({ depthCm: d })}>
-              {d} {t('re.cm')}
+              {u.cm(d)}
             </button>
           ))}
           {/* any other depth — a deep plasterboard box, several curtain rows */}
@@ -591,7 +607,7 @@ const ElementCard: React.FC<Props> = props => {
 
     body = <>
       {head(albumsOutline, NICHE_COLOR, nc.title, sub)}
-      {same.length > 1 && selectRow(t('ec.type'), lineMark(NICHE_COLOR), nc.title, `${priceOf(nc)} ₽/${t('unit.m')}`)}
+      {same.length > 1 && selectRow(t('ec.type'), lineMark(NICHE_COLOR), nc.title, `${money.price(u.perLen(priceOf(nc)))}/${u.lenU}`)}
       {placement}
       {path && <>
         <div className="ecard__label">{t('nc.caps')}</div>
@@ -599,7 +615,7 @@ const ElementCard: React.FC<Props> = props => {
           <button className="ecard__btn" disabled={m.caps <= 0} onClick={() => patch({ caps: m.caps - 1 })}>−</button>
           <div className="ecard__count">
             <b>{m.caps}</b> {t('unit.pcs')}
-            {capRate > 0 && <span> · {capRate} ₽/{t('unit.pcs')}</span>}
+            {capRate > 0 && <span> · {money.price(capRate)}/{t('unit.pcs')}</span>}
           </div>
           <button className="ecard__btn" disabled={m.caps >= 2} onClick={() => patch({ caps: m.caps + 1 })}>+</button>
         </div>
@@ -635,14 +651,14 @@ const ElementCard: React.FC<Props> = props => {
       </>}
       {light ? (
         <div className="ecard__price ecard__price--lines">
-          <div><span>{t('nc.nichePart')} · {cost.parts.map(partText).join(' + ')}</span><span>{fmtRub(cost.total)}</span></div>
-          <div><span>{light.catalogItem.title} · {light.lengthM.toFixed(2)} {t('unit.m')} × {priceOf(light.catalogItem)} ₽</span><span>{fmtRub(lightCost)}</span></div>
-          <div className="ecard__price-sum"><span>{t('nc.total')}</span><b>{fmtRub(cost.total + lightCost)}</b></div>
+          <div><span>{t('nc.nichePart')} · {cost.parts.map(partText).join(' + ')}</span><span>{money.fmt(cost.total)}</span></div>
+          <div><span>{light.catalogItem.title} · {u.qty(light.lengthM)} × {money.price(u.perLen(priceOf(light.catalogItem)))}</span><span>{money.fmt(lightCost)}</span></div>
+          <div className="ecard__price-sum"><span>{t('nc.total')}</span><b>{money.fmt(cost.total + lightCost)}</b></div>
         </div>
       ) : (
         <div className="ecard__price">
           <span>{cost.parts.map(partText).join(' + ')}</span>
-          <b>{fmtRub(cost.total)}</b>
+          <b>{money.fmt(cost.total)}</b>
         </div>
       )}
       {actions([
@@ -665,27 +681,27 @@ const ElementCard: React.FC<Props> = props => {
     const fabric = room.fabric;
     pick = {
       title: t('ec.fabric'),
-      sub: `${room.areaSqm.toFixed(2)} ${t('unit.sqm')}`,
+      sub: u.area(room.areaSqm),
       options: props.fabrics.map(f => ({
         id: f.id, title: f.title, mark: swatch(f.color),
-        price: `${priceOf(f)} ₽/${t('unit.sqm')}`, total: `≈ ${fmtRub(priceOf(f) * room.areaSqm)}`,
+        price: `${money.price(u.perArea(priceOf(f)))}/${u.areaU}`, total: `≈ ${money.fmt(priceOf(f) * room.areaSqm)}`,
       })),
       selectedId: room.fabricId,
       onPick: id => { const f = props.fabrics.find(x => x.id === id); if (f) onChange({ fabricId: f.id, fabric: { ...f } }); },
     };
     body = <>
       {head(layersOutline, '#4C9AFF', fabric ? fabric.title : t('mat.tabFabric'),
-        `${room.areaSqm.toFixed(2)} ${t('unit.sqm')} · ${room.perimeterM.toFixed(2)} ${t('unit.m')} · ${t('re.corners')}: ${countRealCorners(pts)}`)}
+        `${u.area(room.areaSqm)} · ${u.len(room.perimeterM)} · ${t('re.corners')}: ${countRealCorners(pts)}`)}
       {props.fabrics.length > 0 && selectRow(
         t('ec.fabric'),
         fabric ? swatch(fabric.color) : null,
         fabric ? fabric.title : t('rs.notSelected'),
-        fabric ? `${priceOf(fabric)} ₽/${t('unit.sqm')}` : '',
+        fabric ? `${money.price(u.perArea(priceOf(fabric)))}/${u.areaU}` : '',
       )}
       {fabric && (
         <div className="ecard__price">
-          <span>{room.areaSqm.toFixed(2)} {t('unit.sqm')} × {priceOf(fabric)} ₽</span>
-          <b>{fmtRub(priceOf(fabric) * room.areaSqm)}</b>
+          <span>{u.area(room.areaSqm)} × {money.price(u.perArea(priceOf(fabric)))}</span>
+          <b>{money.fmt(priceOf(fabric) * room.areaSqm)}</b>
         </div>
       )}
     </>;
@@ -709,14 +725,15 @@ const NumField: React.FC<{
   /** what the number pad says when the field has no label of its own */
   padLabel?: string;
 }> = ({ label, value, accent, onCommit, placeholder, padLabel }) => {
-  const { t } = useT();
+  const u = useUnits();
   const [draft, setDraft] = useState<string | null>(null);
   const shown = Math.round(value);
+  const shownText = lengthInput(value, u.prefs);
   const commit = () => {
     if (draft == null) return;
-    const v = parseDecimal(draft);
+    const v = parseLength(draft, u.prefs);
     setDraft(null);
-    if (Number.isFinite(v) && v >= 0 && Math.round(v) !== shown) onCommit(v);
+    if (Number.isFinite(v) && v >= 0 && (u.imperial || u.prefs.metric === 'mm' ? draft !== shownText : Math.round(v) !== shown)) onCommit(v);
   };
   return (
     <div className="ecard__num">
@@ -724,14 +741,15 @@ const NumField: React.FC<{
       <label className={`ecard__field${accent ? ' ecard__field--accent' : ''}${draft != null ? ' ecard__field--active' : ''}`}>
         <NumInput
           sticky group="ecard"
-          label={`${label ?? padLabel ?? placeholder ?? ''}, ${t('re.cm')}`.replace(/^, /, '')}
-          value={draft ?? (placeholder ? '' : String(shown))}
+          length
+          label={`${label ?? padLabel ?? placeholder ?? ''}, ${u.fieldU}`.replace(/^, /, '')}
+          value={draft ?? (placeholder ? '' : shownText)}
           placeholder={placeholder}
           onChange={setDraft}
           onBlur={commit}
           onEscape={() => setDraft(null)}
         />
-        <span className="ecard__unit">{t('re.cm')}</span>
+        <span className="ecard__unit">{u.fieldU}</span>
       </label>
     </div>
   );

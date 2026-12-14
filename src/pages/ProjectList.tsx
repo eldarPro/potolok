@@ -1,4 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useUnits } from '../lib/useUnits';
+import { moneyIn } from '../lib/money';
+import { projectCurrency } from '../lib/currency';
 import AdaptivePage from '../components/AdaptivePage';
 import {
   IonHeader, IonToolbar, IonTitle, IonContent,
@@ -26,7 +29,7 @@ import { useT } from '../lib/i18n';
 import './ProjectList.css';
 import { APPLIED_EVENT } from '../lib/dataEvents';
 import { useBilling } from '../components/BillingProvider';
-import { fmtDec1, fmtNum, fmtRub } from '../lib/format';
+import { fmtNum } from '../lib/format';
 
 const projectArea = (p: Project) => p.rooms.reduce((s, r) => s + r.areaSqm, 0);
 const projectPrice = (p: Project) => projectEstimate(p).clientTotal;
@@ -77,6 +80,7 @@ const ClientAvatar: React.FC<{ name: string }> = ({ name }) => {
 
 const ProjectList: React.FC = () => {
   const { t, lang } = useT();
+  const u = useUnits();
   const trialShown = useTrialBannerVisible();
   const [projects, setProjects] = useState<Project[]>([]);
   const [query, setQuery] = useState('');
@@ -295,11 +299,11 @@ const ProjectList: React.FC = () => {
                               <StatusPill status={status} />
                               {p.rooms.length === 0
                                 ? <span className="chip">{t('proj.noRooms')}</span>
-                                : sqm > 0 && <span className="chip">{fmtDec1(sqm)} {t('unit.sqm')}</span>}
+                                : sqm > 0 && <span className="chip">{u.area1(sqm)}</span>}
                             </div>
                             {price > 0 && (
                               <div className="project-card__sum">
-                                {fmtRub(price)}
+                                {moneyIn(projectCurrency(p)).fmt(price)}
                                 {advance && status !== 'cancelled' && (
                                   <small>{t('adv.leftShort', { v: fmtNum(remainingAfter(price, advance)) })}</small>
                                 )}
@@ -313,7 +317,7 @@ const ProjectList: React.FC = () => {
                     <IonItemOptions side="end">
                       <IonItemOption className="project-swipe-advance" onClick={e => openAdvance(p, (e.currentTarget as HTMLElement).closest('ion-item-sliding'))}>
                         <div className="project-swipe-option">
-                          <b className="project-swipe-option__rub">₽</b>
+                          <b className="project-swipe-option__rub">{moneyIn(projectCurrency(p)).sym}</b>
                           {t('adv.title')}
                         </div>
                       </IonItemOption>

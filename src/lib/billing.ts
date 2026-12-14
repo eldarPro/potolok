@@ -104,7 +104,8 @@ export async function startPayment(token: string, plan: string): Promise<Payment
 }
 
 export interface PaymentState {
-  status: 'pending' | 'succeeded' | 'canceled';
+  /** mismatch = the bank took another amount than the plan's: support sorts it out, nothing is extended */
+  status: 'pending' | 'succeeded' | 'canceled' | 'mismatch';
   access: Access | null;
 }
 

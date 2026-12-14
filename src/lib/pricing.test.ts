@@ -162,3 +162,49 @@ describe('objectTotals', () => {
     expect(objectTotals([])).toEqual({ rooms: 0, areaSqm: 0, perimeterM: 0 });
   });
 });
+
+describe('audit: the same item picked at different prices', () => {
+  const spot = (price: number) => ({ id: 'spot', title: 'Спот', type: 'spot', placement: 'point', unit: 'pcs', symbol: '', price, priceInstall: price / 2, color: '', description: '' });
+  const light = (id: string, price: number) => ({ id, kind: 'point', catalogItemId: 'spot', catalogItem: spot(price), x: 0, y: 0 });
+  const roomWith = (id: string, lights: unknown[], fabricPrice?: number) => ({
+    id, name: id, points: [], fabricId: fabricPrice ? 'f' : null,
+    fabric: fabricPrice ? { id: 'f', title: 'Мат', price: fabricPrice, priceCorner: 0, priceInstall: 100, priceInstallCorner: 0 } : null,
+    profileSegments: [], lighting: lights, selectedAccessories: [], selectedServices: [], selectedNiches: [],
+    areaSqm: 10, perimeterM: 0, visualization: null,
+  }) as unknown as Room;
+
+  it('each use keeps its own price, whatever the order (P1-07)', () => {
+    const a = roomItems(roomWith('r', [light('1', 150), light('2', 250)]));
+    const b = roomItems(roomWith('r', [light('2', 250), light('1', 150)]));
+    const total = (items: ReturnType<typeof roomItems>, side: 'client' | 'worker') => items.reduce((s, i) => s + lineTotal(i, side), 0);
+    expect(total(a, 'client')).toBe(400);
+    expect(total(b, 'client')).toBe(400);
+    expect(total(a, 'worker')).toBe(200);
+  });
+
+  it("a project price still applies to every use", () => {
+    const p = { id: 'p', rooms: [roomWith('r', [light('1', 150), light('2', 250)])], pricing: { ...emptyPricing(), overrides: { spot: { price: 300 } } } } as unknown as Project;
+    expect(projectEstimate(p).clientSubtotal).toBe(600);
+  });
+
+  it('setting one price for rooms picked at 500 and 700 really sets it, reset brings both back (P2-04)', () => {
+    for (const order of [[500, 700], [700, 500]]) {
+      const p = { id: 'p', rooms: order.map((v, i) => roomWith(`r${i}`, [], v)), pricing: emptyPricing() } as unknown as Project;
+      const est = projectEstimate(p);
+      expect(est.clientSubtotal).toBe(12000);
+      const [item] = est.rooms[0].items;
+      expect(item.mixed).toBe(true);
+      expect(item.range!.min.price).toBe(500);
+      expect(item.range!.max.price).toBe(700);
+
+      const set = withPrices(est.pricing, item, { ...item.prices, price: 500 }, 'client');
+      const after = projectEstimate({ ...p, pricing: set });
+      expect(after.clientSubtotal).toBe(10000);
+      expect(changedFor(after.rooms[0].items[0], 'client')).toBe(true);
+
+      const back = withPrices(set, after.rooms[0].items[0], resetSide(after.rooms[0].items[0], 'client'), 'client', true);
+      expect(projectEstimate({ ...p, pricing: back }).clientSubtotal).toBe(12000);
+      expect(resetSideAll(set, after.rooms.flatMap(r => r.items), 'client').overrides).toEqual({});
+    }
+  });
+});

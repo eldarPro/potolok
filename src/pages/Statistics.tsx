@@ -1,4 +1,6 @@
 import AdaptivePage from '../components/AdaptivePage';
+import { useUnits } from '../lib/useUnits';
+import { projectCurrency, sumByCurrency } from '../lib/currency';
 import React from 'react';
 import {
   IonHeader, IonToolbar, IonTitle, IonContent,
@@ -10,7 +12,7 @@ import { Room } from '../types/index';
 import { roomEstimate } from '../lib/pricing';
 import { useT } from '../lib/i18n';
 import './Statistics.css';
-import { fmtDec1, fmtNum } from '../lib/format';
+import { fmtDec1, fmtMoney } from '../lib/format';
 
 // Catalog prices — statistics look across projects, so no project overrides
 const calcClient = (room: Room) => roomEstimate(room).client;
@@ -19,6 +21,7 @@ const calcWorker = (room: Room) => roomEstimate(room).worker;
 
 const Statistics: React.FC = () => {
   const { t } = useT();
+  const u = useUnits();
   const projects = loadProjects();
   const allRooms = projects.flatMap(p => p.rooms.filter(r => r.areaSqm > 0));
 
@@ -28,8 +31,12 @@ const Statistics: React.FC = () => {
   const totalPerimeter = allRooms.reduce((s, r) => s + r.perimeterM, 0);
   const avgArea = totalRooms > 0 ? totalArea / totalRooms : 0;
 
-  const totalClient = allRooms.reduce((s, r) => s + calcClient(r), 0);
-  const totalWorker = allRooms.reduce((s, r) => s + calcWorker(r), 0);
+  // projects priced in different currencies are never added together
+  const priced = projects.flatMap(p => p.rooms.filter(r => r.areaSqm > 0).map(r => ({ cur: projectCurrency(p), client: calcClient(r), worker: calcWorker(r) })));
+  const totalClient = priced.reduce((s, r) => s + r.client, 0);
+  const totalWorker = priced.reduce((s, r) => s + r.worker, 0);
+  const sums = (value: (r: typeof priced[number]) => number) =>
+    sumByCurrency(priced, r => r.cur, value).map(([c, v]) => fmtMoney(v, c)).join(' · ');
 
   // Most used fabric
   const fabricCounts: Record<string, { title: string; count: number }> = {};
@@ -114,8 +121,8 @@ const Statistics: React.FC = () => {
               </div>
               <div className="stats-hero-sep" />
               <div className="stats-hero-item">
-                <div className="stats-hero-value">{fmtDec1(totalArea)}</div>
-                <div className="stats-hero-label">{t('unit.sqm')}</div>
+                <div className="stats-hero-value">{fmtDec1(u.areaQty(totalArea))}</div>
+                <div className="stats-hero-label">{u.areaU}</div>
               </div>
             </div>
           </div>
@@ -128,20 +135,20 @@ const Statistics: React.FC = () => {
                 <div className="stats-rows">
                   <div className="stats-row">
                     <span className="stats-row-label">{t('stat.fabricArea')}</span>
-                    <span className="stats-row-value">{fmtDec1(totalArea)} {t('unit.sqm')}</span>
+                    <span className="stats-row-value">{u.area1(totalArea)}</span>
                   </div>
                   <div className="stats-row">
                     <span className="stats-row-label">{t('stat.profilePerimeter')}</span>
-                    <span className="stats-row-value">{fmtDec1(totalPerimeter)} {t('unit.m')}</span>
+                    <span className="stats-row-value">{u.qty1(totalPerimeter)}</span>
                   </div>
                   <div className="stats-row">
                     <span className="stats-row-label">{t('stat.avgArea')}</span>
-                    <span className="stats-row-value">{fmtDec1(avgArea)} {t('unit.sqm')}</span>
+                    <span className="stats-row-value">{u.area1(avgArea)}</span>
                   </div>
                   {totalProfileM > 0 && (
                     <div className="stats-row">
                       <span className="stats-row-label">{t('stat.totalProfile')}</span>
-                      <span className="stats-row-value">{fmtDec1(totalProfileM)} {t('unit.m')}</span>
+                      <span className="stats-row-value">{u.qty1(totalProfileM)}</span>
                     </div>
                   )}
                 </div>
@@ -155,18 +162,18 @@ const Statistics: React.FC = () => {
                 <div className="stats-rows">
                   <div className="stats-row">
                     <span className="stats-row-label">{t('stat.totalBudget')}</span>
-                    <span className="stats-row-value stats-row-value--primary">{fmtNum(totalClient)} ₽</span>
+                    <span className="stats-row-value stats-row-value--primary">{sums(r => r.client)}</span>
                   </div>
                   {totalWorker > 0 && (
                     <div className="stats-row">
                       <span className="stats-row-label">{t('stat.workerPay')}</span>
-                      <span className="stats-row-value">{fmtNum(totalWorker)} ₽</span>
+                      <span className="stats-row-value">{sums(r => r.worker)}</span>
                     </div>
                   )}
                   {totalWorker > 0 && (
                     <div className="stats-row">
                       <span className="stats-row-label">{t('stat.markup')}</span>
-                      <span className="stats-row-value">{fmtNum(totalClient - totalWorker)} ₽</span>
+                      <span className="stats-row-value">{sums(r => r.client - r.worker)}</span>
                     </div>
                   )}
                 </div>
@@ -208,7 +215,7 @@ const Statistics: React.FC = () => {
                   {totalPathM > 0 && (
                     <div className="stats-row">
                       <span className="stats-row-label">{t('stat.tracks')}</span>
-                      <span className="stats-row-value">{fmtDec1(totalPathM)} {t('unit.m')}</span>
+                      <span className="stats-row-value">{u.qty1(totalPathM)}</span>
                     </div>
                   )}
                 </div>

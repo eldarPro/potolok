@@ -1,17 +1,14 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { IonIcon, IonSpinner } from '@ionic/react';
 import {
-  businessOutline, calculatorOutline, callOutline, chevronBackOutline, cloudOfflineOutline,
-  pencilOutline, sparklesOutline, walletOutline,
+  businessOutline, calculatorOutline, cloudOfflineOutline, pencilOutline, sparklesOutline, walletOutline,
 } from 'ionicons/icons';
 import { useT } from '../lib/i18n';
-import {
-  AUTH_MODE, AuthError, AuthSession, CallRequest, POLL_MS, STUB_CONFIRM_MS,
-  checkCall, requestCall,
-} from '../lib/auth';
+import { AuthError, AuthSession, CodeState, requestCode } from '../lib/auth';
 import { cachedBillingEnabled, fetchBillingEnabled } from '../lib/billing';
-import { countryByIso, defaultCountryIso, formatE164, formatIntl, isValidLocal, toE164 } from '../lib/phone';
+import { countryByIso, defaultCountryIso, formatIntl, isValidLocal, toE164 } from '../lib/phone';
 import PhoneInput from '../components/PhoneInput';
+import SignInSheet from '../components/SignInSheet';
 import brandMark from '../assets/brand/mark.svg';
 import '../components/ActionButton.css';
 import './Welcome.css';
@@ -30,7 +27,7 @@ interface Props {
   onSignedIn: (s: AuthSession) => void;
 }
 
-/** First launch: one slide with the whole flow, then sign-in by phone with a confirmation call. */
+/** First launch: one slide with the whole flow, then sign-in by phone; the confirmation runs in a sheet over it. */
 const Welcome: React.FC<Props> = ({ onSignedIn }) => {
   const { t, lang } = useT();
   const track = useRef<HTMLDivElement>(null);
@@ -44,7 +41,7 @@ const Welcome: React.FC<Props> = ({ onSignedIn }) => {
   }, []);
   const [country, setCountry] = useState(() => countryByIso(defaultCountryIso(navigator.languages ?? [navigator.language], lang)));
   const [local, setLocal] = useState('');
-  const [call, setCall] = useState<CallRequest | null>(null);
+  const [attempt, setAttempt] = useState<CodeState | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -58,69 +55,17 @@ const Welcome: React.FC<Props> = ({ onSignedIn }) => {
     if (el) setSlide(Math.round(el.scrollLeft / el.clientWidth));
   };
 
-  // back from the call screen (change number / timed out) — land on the sign-in slide again
-  useLayoutEffect(() => {
-    const el = track.current;
-    if (!call && el) el.scrollLeft = slide * el.clientWidth;
-  }, [call]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // wait for the call: ask the server every POLL_MS; a dropped connection just retries
-  useEffect(() => {
-    if (!call) return;
-    const phone = toE164(country, local);
-    let alive = true;
-    const id = setInterval(async () => {
-      try {
-        const r = await checkCall(call.requestId, phone);
-        if (!alive) return;
-        if (r.status === 'verified') { clearInterval(id); onSignedIn(r.session); }
-        else if (r.status === 'expired') { clearInterval(id); setCall(null); setError(t('auth.expired')); }
-      } catch (e) {
-        if (alive && e instanceof AuthError && e.code === 'server') { clearInterval(id); setCall(null); setError(t('auth.callError')); }
-      }
-    }, POLL_MS);
-    return () => { alive = false; clearInterval(id); };
-  }, [call]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const start = async () => {
     if (!isValidLocal(local, country)) { setError(t('auth.badPhone')); return; }
     setBusy(true); setError('');
     try {
-      setCall(await requestCall(toE164(country, local)));
+      setAttempt(await requestCode(toE164(country, local)));
     } catch (e) {
-      setError(t(e instanceof AuthError && e.code === 'network' ? 'auth.netError' : 'auth.callError'));
+      setError(t(e instanceof AuthError && e.code === 'network' ? 'auth.netError' : 'auth.codeError'));
     } finally {
       setBusy(false);
     }
   };
-
-  if (call) {
-    return (
-      <div className="welcome welcome--call">
-        <div className="blue-hero welcome__hero">
-          <button className="welcome__back" onClick={() => setCall(null)} aria-label={t('auth.back')}>
-            <IonIcon icon={chevronBackOutline} />
-            <span>{t('auth.callTitle')}</span>
-          </button>
-          <p>{formatIntl(country, local)}</p>
-        </div>
-        <div className="welcome__card blue-hero-overlap">
-          <div className="welcome__call-icon"><IonIcon icon={callOutline} /></div>
-          <div className="welcome__call-free">{t('auth.callFree')}</div>
-          <a className="welcome__call-btn" href={`tel:${call.phoneToCall}`}>
-            <IonIcon icon={callOutline} />
-            <span>{formatE164(call.phoneToCall)}</span>
-          </a>
-          <div className="welcome__waiting">
-            <IonSpinner name="dots" />
-            <span>{t('auth.waiting')}</span>
-          </div>
-          {AUTH_MODE === 'stub' && <div className="welcome__hint">{t('auth.stubHint', { s: STUB_CONFIRM_MS / 1000 })}</div>}
-          <button className="welcome__link" onClick={() => setCall(null)}>{t('auth.changePhone')}</button>
-        </div>
-      </div>
-    );
-  }
 
   const last = slide === SLIDES - 1;
 
@@ -175,6 +120,14 @@ const Welcome: React.FC<Props> = ({ onSignedIn }) => {
           ? <p className="welcome__legal">{t('auth.legal')}</p>
           : <button className="action-btn action-btn--expand" onClick={() => goTo(slide + 1)}>{t('auth.begin')}</button>}
       </div>
+
+      <SignInSheet
+        start={attempt}
+        phone={toE164(country, local)}
+        shown={formatIntl(country, local)}
+        onSignedIn={onSignedIn}
+        onClose={e => { setAttempt(null); if (e) setError(e); }}
+      />
     </div>
   );
 };

@@ -5,7 +5,9 @@ import { letterhead } from './letterhead';
 import { advanceOf, fmtAdvanceDate, remainingAfter } from './advance';
 import { EstimateSide, ProjectEstimate, lineTotal, objectTotals, roomCorners } from './pricing';
 import { itemTitle, lineCalc, sectionedItems } from './estimateFormat';
-import { fmtRub } from './format';
+import { unitsNow } from './units';
+import { fmtMoney } from './format';
+import { projectCurrency } from './currency';
 import { addCrewPages } from './crewPdf';
 import regularUrl from '../assets/fonts/NotoSans-Regular.ttf?url';
 import boldUrl from '../assets/fonts/NotoSans-Bold.ttf?url';
@@ -14,7 +16,6 @@ type T = (key: string, vars?: Record<string, string | number>) => string;
 
 // Noto Sans has no U+2212 minus sign, so amounts take an en dash in the PDF
 const MINUS = '\u2013';
-const signed = (v: number) => `${v < 0 ? MINUS : '+'}${fmtRub(Math.abs(v))}`;
 
 // jsPDF's built-in fonts have no Cyrillic, so embed Noto Sans. The files are
 // fetched once, on the first PDF, and kept as base64 for the session.
@@ -46,7 +47,12 @@ const BRAND: [number, number, number] = [30, 136, 229];
 const LOGO = 16;
 
 /** The client estimate or the crew work order as an A4 PDF; the client one opens with the master's letterhead */
-export async function buildEstimatePdf(project: Project, est: ProjectEstimate, side: EstimateSide, t: T, master?: MasterProfile): Promise<jsPDF> {
+export async function buildEstimatePdf(project: Project, est: ProjectEstimate, side: EstimateSide, t: T, master?: MasterProfile, lang = 'ru'): Promise<jsPDF> {
+  const currency = projectCurrency(project);
+  // fractions of an inch as «3/4»: the PDF font has no ¾
+  const U = unitsNow(t, true);
+  const fmtRub = (v: number) => fmtMoney(v, currency);
+  const signed = (v: number) => `${v < 0 ? MINUS : '+'}${fmtRub(Math.abs(v))}`;
   const f = await loadPdfFonts();
   const doc = new jsPDF('p', 'mm', 'a4');
   doc.addFileToVFS('NotoSans-Regular.ttf', f.regular);
@@ -103,7 +109,7 @@ export async function buildEstimatePdf(project: Project, est: ProjectEstimate, s
   // entrance, floor, intercom — only the crew goes there
   const access = side === 'worker' ? accessLine(project, f => t(`np.${f}`).toLowerCase()) : '';
   if (access) { doc.text(`${t('pdf.access')}: ${access}`, MARGIN, y); y += 6; }
-  doc.text(`${t('pdf.date')}: ${new Date().toLocaleDateString('ru')}`, MARGIN, y); y += 6;
+  doc.text(`${t('pdf.date')}: ${new Date().toLocaleDateString(lang)}`, MARGIN, y); y += 6;
   rule(); y += 8;
 
   est.rooms.forEach((r, i) => {
@@ -115,7 +121,7 @@ export async function buildEstimatePdf(project: Project, est: ProjectEstimate, s
     right(fmtRub(side === 'client' ? r.client : r.worker), y);
     y += 5;
     font(9, false, GREY);
-    doc.text(`${t('pdf.area')}: ${r.room.areaSqm.toFixed(2)} ${t('unit.sqm')}   ${t('pdf.perimeter')}: ${r.room.perimeterM.toFixed(2)} ${t('unit.m')}   ${t('pdf.corners')}: ${roomCorners(r.room)}`, MARGIN, y);
+    doc.text(`${t('pdf.area')}: ${U.area(r.room.areaSqm)}   ${t('pdf.perimeter')}: ${U.len(r.room.perimeterM)}   ${t('pdf.corners')}: ${roomCorners(r.room)}`, MARGIN, y);
     y += 6;
     for (const g of groups) for (const item of g.items) {
       ensure(10);
@@ -125,7 +131,7 @@ export async function buildEstimatePdf(project: Project, est: ProjectEstimate, s
       right(fmtRub(lineTotal(item, side)), y);
       y += 4.6 * title.length;
       font(9, false, GREY);
-      doc.text(lineCalc(item, side, t), MARGIN + 4, y);
+      doc.text(lineCalc(item, side, t, currency), MARGIN + 4, y);
       y += 6;
     }
     y += 2;
@@ -160,7 +166,7 @@ export async function buildEstimatePdf(project: Project, est: ProjectEstimate, s
     font(10.5, false, DARK);
     doc.text(t('sum.object'), MARGIN, y);
     font(10.5, true, DARK);
-    right(t('sum.objectDims', { area: all.areaSqm.toFixed(2), per: all.perimeterM.toFixed(2) }), y);
+    right(t('sum.objectDims', { area: U.area(all.areaSqm), per: U.len(all.perimeterM) }), y);
     y += 8;
   }
   if (side === 'client') {
@@ -174,7 +180,7 @@ export async function buildEstimatePdf(project: Project, est: ProjectEstimate, s
     const adv = advanceOf(project);
     if (adv) {
       row(t(est.discount > 0 || lines.length > 0 ? 'sum.total' : 'adv.cost'), fmtRub(est.clientTotal));
-      row(t('adv.pdfRow', { date: fmtAdvanceDate(adv.date, true) }), `${MINUS}${fmtRub(adv.amount)}`);
+      row(t('adv.pdfRow', { date: fmtAdvanceDate(adv.date, true, lang) }), `${MINUS}${fmtRub(adv.amount)}`);
       y += 2;
       row(t('adv.left'), fmtRub(remainingAfter(est.clientTotal, adv)), 15, true);
     } else {
@@ -183,7 +189,7 @@ export async function buildEstimatePdf(project: Project, est: ProjectEstimate, s
     // one room: its area under the total (more rooms have the object line above)
     if (all.rooms <= 1) {
       font(10, false, GREY);
-      doc.text(`(${all.areaSqm.toFixed(2)} ${t('unit.sqm')} ${t('pdf.totalArea')})`, MARGIN, y);
+      doc.text(`(${U.area(all.areaSqm)} ${t('pdf.totalArea')})`, MARGIN, y);
     }
   } else {
     if (lines.length > 0) {

@@ -1,4 +1,15 @@
 import { Point, pxToCm } from './geometry';
+import { drawCm } from './units';
+
+/** Set-out numbers of point lights: gaps between them ('chain') or read off a tape hooked in the corner */
+export type ScaleMode = 'chain' | 'corner';
+export const SCALE_MODE_KEY = 'ceiling_scale_mode';
+export function loadScaleMode(): ScaleMode {
+  try { return localStorage.getItem(SCALE_MODE_KEY) === 'corner' ? 'corner' : 'chain'; } catch { return 'chain'; }
+}
+export function saveScaleMode(mode: ScaleMode): void {
+  try { localStorage.setItem(SCALE_MODE_KEY, mode); } catch { /* storage unavailable */ }
+}
 
 /**
  * Set-out scales for point lights: every light is fixed by its square
@@ -221,7 +232,7 @@ export function chainOrdinates(chain: ScaleChain, active = -1, centre?: number):
   return chain.stops.map((st, i) => {
     const mine = active >= 0 && st.lights.includes(active);
     const snap = st.lights.length > 1 || (centre != null && Math.abs(st.cm - centre) < 0.5);
-    return { from: i, to: i, text: `${st.cm}`, tone: !mine ? 'plain' : snap ? 'snap' : 'active' };
+    return { from: i, to: i, text: drawCm(st.cm), tone: !mine ? 'plain' : snap ? 'snap' : 'active' };
   });
 }
 

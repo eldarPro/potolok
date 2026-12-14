@@ -8,6 +8,7 @@ import {
 import { chevronBackOutline } from 'ionicons/icons';
 import ActionButton from '../../components/ActionButton';
 import PriceInput from '../../components/PriceInput';
+import { unitFactor } from '../../lib/units';
 import { useT } from '../../lib/i18n';
 
 interface PageProps {
@@ -64,10 +65,11 @@ export const TitleField: React.FC<{ value: string; onChange: (v: string) => void
   );
 };
 
-export const PriceField: React.FC<{ label: string; value: number; onChange: (v: number) => void; help?: React.ReactNode }> = ({ label, value, onChange, help }) => (
+/** `dim`: a price per metre (m²) — typed per foot (ft²) by a master in feet, stored per metre */
+export const PriceField: React.FC<{ label: string; value: number; onChange: (v: number) => void; help?: React.ReactNode; dim?: 'm' | 'm2' }> = ({ label, value, onChange, help, dim }) => (
   <IonItem>
     <IonLabel position="stacked">{label}{help}</IonLabel>
-    <PriceInput value={value} onChange={onChange} label={label} />
+    <PriceInput value={value} onChange={onChange} label={label} per={dim ? unitFactor(dim) : 1} />
   </IonItem>
 );
 

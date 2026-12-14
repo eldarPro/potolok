@@ -1,4 +1,6 @@
 import React from 'react';
+import { useUnits } from '../../lib/useUnits';
+import { useMoney } from '../../lib/money';
 import { IonList, IonItem, IonLabel, IonToggle, IonSelect, IonSelectOption } from '@ionic/react';
 import { CatalogItem, FabricFinish } from '../../types';
 import { fabricFinish, takesInsert } from '../../lib/fabric';
@@ -21,6 +23,8 @@ const empty = (): Omit<CatalogItem, 'id'> => ({
 
 const CatalogForm: React.FC<Props> = ({ category }) => {
   const { t } = useT();
+  const money = useMoney();
+  const u = useUnits();
   const fabric = category === 'fabrics';
 
   const { form, set, isNew, error, submit } = useCatalogForm<CatalogItem>({
@@ -37,18 +41,19 @@ const CatalogForm: React.FC<Props> = ({ category }) => {
       : upsertProfile({ ...item, insertGroove: takesInsert(item) }),
   });
 
-  const unit = t(fabric ? 'unit.sqm' : 'unit.m');
+  const unit = fabric ? u.areaU : u.lenU;
+  const dim = fabric ? 'm2' : 'm';
   const corner = fabric ? t('prf.extraCorner') : t('unit.corner');
 
   return (
     <PriceFormPage kind={fabric ? 'fabric' : 'profile'} isNew={isNew} backHref={`/price-list/${category}`} error={error} onSave={submit}>
       <IonList inset className="blue-hero-overlap">
         <TitleField value={form.title} onChange={v => set('title', v)} />
-        <PriceField label={t('prf.client', { unit })} value={form.price} onChange={v => set('price', v)} />
-        <PriceField label={t('prf.client', { unit: corner })} value={form.priceCorner} onChange={v => set('priceCorner', v)}
+        <PriceField dim={dim} label={t('prf.client', { cur: money.sym, unit })} value={form.price} onChange={v => set('price', v)} />
+        <PriceField label={t('prf.client', { cur: money.sym, unit: corner })} value={form.priceCorner} onChange={v => set('priceCorner', v)}
           help={fabric && <HelpHint title={t('help.cornersTitle')}>{t('help.corners')}</HelpHint>} />
-        <PriceField label={t('prf.crew', { unit })} value={form.priceInstall} onChange={v => set('priceInstall', v)} />
-        <PriceField label={t('prf.crew', { unit: corner })} value={form.priceInstallCorner} onChange={v => set('priceInstallCorner', v)} />
+        <PriceField dim={dim} label={t('prf.crew', { cur: money.sym, unit })} value={form.priceInstall} onChange={v => set('priceInstall', v)} />
+        <PriceField label={t('prf.crew', { cur: money.sym, unit: corner })} value={form.priceInstallCorner} onChange={v => set('priceInstallCorner', v)} />
         {fabric ? (
           <IonItem>
             <IonLabel position="stacked">{t('cf.finish')}</IonLabel>

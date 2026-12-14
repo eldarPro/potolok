@@ -1,4 +1,5 @@
 import React from 'react';
+import { useMoney } from '../lib/money';
 import {
   AdvanceFilter, DEFAULT_FILTERS, DrawingFilter, PeriodFilter, ProjectFilters, ProjectSort,
 } from '../lib/projectFilter';
@@ -36,6 +37,7 @@ const parseSum = (s: string) => {
 /** Bottom sheet with the project list filters; changes apply immediately */
 const ProjectFilterSheet: React.FC<Props> = ({ isOpen, filters, found, status, statusCounts, onStatus, onChange, onClose }) => {
   const { t } = useT();
+  const money = useMoney();
   const set = (patch: Partial<ProjectFilters>) => onChange({ ...filters, ...patch });
 
   const chips = <T extends string>(values: T[], current: T, label: (v: T) => React.ReactNode, pick: (v: T) => void) => (
@@ -117,7 +119,7 @@ const ProjectFilterSheet: React.FC<Props> = ({ isOpen, filters, found, status, s
           {sumInput('sumMin', t('pf.from'))}
           <span className="filter-sheet__dash">—</span>
           {sumInput('sumMax', t('pf.to'))}
-          <span className="filter-sheet__unit">₽</span>
+          <span className="filter-sheet__unit">{money.sym}</span>
         </div>
 
         <div className="filter-sheet__group">{t('pf.sort')}</div>

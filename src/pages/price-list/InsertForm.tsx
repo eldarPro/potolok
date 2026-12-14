@@ -1,4 +1,6 @@
 import React from 'react';
+import { useUnits } from '../../lib/useUnits';
+import { useMoney } from '../../lib/money';
 import { IonList, IonItem, IonLabel, IonToggle } from '@ionic/react';
 import { InsertItem } from '../../types';
 import { loadInserts, upsertInsert } from '../../lib/storage';
@@ -14,15 +16,17 @@ const empty = (): Omit<InsertItem, 'id'> => ({
 
 const InsertForm: React.FC = () => {
   const { t } = useT();
+  const money = useMoney();
   const { form, set, isNew, error, submit } = useCatalogForm({ load: loadInserts, save: upsertInsert, empty });
-  const unit = t('unit.m');
+  const u = useUnits();
+  const unit = u.lenU;
 
   return (
     <PriceFormPage kind="insert" isNew={isNew} backHref="/price-list/inserts" error={error} onSave={submit}>
       <IonList inset className="blue-hero-overlap">
         <TitleField value={form.title} onChange={v => set('title', v)} />
-        <PriceField label={t('prf.client', { unit })} value={form.price} onChange={v => set('price', v)} />
-        <PriceField label={t('prf.crew', { unit })} value={form.priceInstall} onChange={v => set('priceInstall', v)} />
+        <PriceField dim="m" label={t('prf.client', { cur: money.sym, unit })} value={form.price} onChange={v => set('price', v)} />
+        <PriceField dim="m" label={t('prf.crew', { cur: money.sym, unit })} value={form.priceInstall} onChange={v => set('priceInstall', v)} />
         <IonItem>
           <IonLabel>{t('cf.color')}</IonLabel>
           <input

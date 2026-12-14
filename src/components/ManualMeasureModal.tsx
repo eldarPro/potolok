@@ -1,4 +1,6 @@
 import React, { useMemo, useState } from 'react';
+import { useUnits } from '../lib/useUnits';
+import { Units, drawCm, lengthInput, parseLength } from '../lib/units';
 import { IonIcon } from '@ionic/react';
 import { chevronBackOutline, closeOutline } from 'ionicons/icons';
 import { polygonArea, polygonPerimeter, pointLabel, signedArea, isSimpleRing } from '../lib/geometry';
@@ -11,7 +13,6 @@ import { useT } from '../lib/i18n';
 import { Room } from '../types';
 import { NumInput, PadAction, useNumPadOpen } from './NumPad';
 import { MeasureSheet, Label, BigButton } from './MeasureSheet';
-import { decimalComma, fmtFixed2, parseDecimal } from '../lib/format';
 
 type Pt = { x: number; y: number };
 type Step = 'pick' | 'custom' | string; // shape picker, wall-by-wall, or template id
@@ -31,8 +32,8 @@ const DIAG = '#F9A825';
 
 
 // outline in cm → «12,00» m² and «14» m
-const fmtArea = (pts: Pt[]) => fmtFixed2(polygonArea(pts) / 1e4);
-const fmtM = (pts: Pt[]) => decimalComma(+(polygonPerimeter(pts) / 100).toFixed(2));
+const fmtArea = (u: Units, pts: Pt[]) => u.area(polygonArea(pts) / 1e4);
+const fmtM = (u: Units, pts: Pt[]) => u.len(polygonPerimeter(pts) / 100);
 
 const ManualMeasureModal: React.FC<Props> = ({ canvasW, canvasH, onApply, onClose }) => {
   const { t, tn } = useT();
@@ -215,8 +216,9 @@ const PlanPreview: React.FC<{
   footer?: React.ReactNode;
 }> = ({ pts: path, closed, labels: rawLabels, ghost: rawGhost, closing: rawClosing, dims: rawDims, letters, height, footer }) => {
   const { t } = useT();
+  const u = useUnits();
   // Sizes come in as bare numbers — show them with units, like on the drawing
-  const cm = (text: string) => (/^\d+$/.test(text) ? `${text} ${t('unit.cm')}` : text);
+  const cm = (text: string) => (/^\d+$/.test(text) ? u.cm(+text) : text);
   const labels = rawLabels.map(l => l && { ...l, text: cm(l.text) });
   const dims = rawDims?.map(d => ({ ...d, text: cm(d.text) }));
   const ghost = rawGhost && { ...rawGhost, text: rawGhost.text && cm(rawGhost.text) };
@@ -407,6 +409,8 @@ const Pill: React.FC<{ x: number; y: number; text: string; bg: string; fg?: stri
 
 const TemplateForm: React.FC<{ tpl: ShapeTemplate; onApply: (pts: Pt[]) => void }> = ({ tpl, onApply }) => {
   const { t } = useT();
+  const u = useUnits();
+  const parseDecimal = (s: string) => parseLength(s, u.prefs);
   const [values, setValues] = useState<Record<string, string>>({});
   const [focus, setFocus] = useState<string | null>(null);
   const [rot, setRot] = useState(0);
@@ -482,7 +486,7 @@ const TemplateForm: React.FC<{ tpl: ShapeTemplate; onApply: (pts: Pt[]) => void 
         })}
         footer={<>
           <span>{shape
-            ? t('meas.areaLine', { area: fmtArea(pts), per: fmtM(pts) })
+            ? t('meas.areaLine', { area: fmtArea(u, pts), per: fmtM(u, pts) })
             : <span style={{ color: '#ff6b66', fontWeight: 700 }}>{t('meas.clash')}</span>}</span>
           <span style={{ display: 'flex', gap: 12 }}>
             <a onClick={() => setRot(r => (r + 1) % 4)} style={{ color: '#64b5f6', fontWeight: 700, cursor: 'pointer' }}>⟳ {t('meas.rotate')}</a>
@@ -499,8 +503,8 @@ const TemplateForm: React.FC<{ tpl: ShapeTemplate; onApply: (pts: Pt[]) => void 
             <WallBadge name={p.name} done={isSet(p.key)} />
             <NumInput
               pinned autoFocus={fi === 0} enterLabel={t('meas.build')} enterDisabled={!filled || !shape}
-              decimal label={`${t('meas.wall', { name: p.name })}${p.hint ? ` · ${p.hint}` : ''}, ${t('unit.cm')}`}
-              value={values[p.key] ?? ''} placeholder={String(blankDef[p.key])}
+              decimal length label={`${t('meas.wall', { name: p.name })}${p.hint ? ` · ${p.hint}` : ''}, ${u.fieldU}`}
+              value={values[p.key] ?? ''} placeholder={lengthInput(blankDef[p.key], u.prefs)}
               onChange={v => setValues(vs => ({ ...vs, [p.key]: v }))}
               onFocus={() => setFocus(p.key)}
               onBlur={() => setFocus(f => (f === p.key ? null : f))}
@@ -511,7 +515,7 @@ const TemplateForm: React.FC<{ tpl: ShapeTemplate; onApply: (pts: Pt[]) => void 
               }}
             />
             <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', fontWeight: 600, textAlign: 'right', lineHeight: 1.15 }}>
-              {p.hint && <>{p.hint}<br /></>}{t('unit.cm')}
+              {p.hint && <>{p.hint}<br /></>}{u.fieldU}
             </span>
           </label>
         ))}
@@ -545,6 +549,9 @@ const SCREEN_ORDER: Direction[] = ['W', 'N', 'S', 'E'];
 
 const StepForm: React.FC<{ onApply: (ring: Pt[]) => void }> = ({ onApply }) => {
   const { t } = useT();
+  const u = useUnits();
+  const parseDecimal = (s: string) => parseLength(s, u.prefs);
+  const input0 = (m: number) => lengthInput(m * 100, u.prefs);
   const screenDir = (d: Direction) => t(`meas.dir.${d}`);
   const [walls, setWalls] = useState<WallEntry[]>([]);
   const [curDir, setCurDir] = useState<Direction>('E');
@@ -567,7 +574,7 @@ const StepForm: React.FC<{ onApply: (ring: Pt[]) => void }> = ({ onApply }) => {
     const last = walls[walls.length - 1];
     setWalls(prev => prev.slice(0, -1));
     setCurDir(last.dir);
-    setInput(String(Math.round(last.lengthM * 100)));
+    setInput(input0(last.lengthM));
     setEditIdx(null);
   };
 
@@ -625,13 +632,13 @@ const StepForm: React.FC<{ onApply: (ring: Pt[]) => void }> = ({ onApply }) => {
       background: 'rgba(255,255,255,0.06)', border: `2px solid ${ACCENT}`,
     }}>
       <NumInput
-        pinned decimal autoFocus={autoFocus} label={label} actions={actions}
+        pinned decimal length autoFocus={autoFocus} label={label} actions={actions}
         value={value} placeholder="0"
         onChange={onChange}
         onEnter={onEnter}
         style={{ flex: 1, width: 0, minWidth: 0, background: 'none', border: 'none', outline: 'none', color: '#fff', fontSize: 24, fontWeight: 800, padding: 0 }}
       />
-      <span style={{ fontSize: 14, color: 'rgba(255,255,255,0.45)', fontWeight: 600 }}>{t('unit.cm')}</span>
+      <span style={{ fontSize: 14, color: 'rgba(255,255,255,0.45)', fontWeight: 600 }}>{u.fieldU}</span>
     </div>
   );
 
@@ -647,7 +654,7 @@ const StepForm: React.FC<{ onApply: (ring: Pt[]) => void }> = ({ onApply }) => {
         closing={editIdx == null && canClose && !meets ? { pts: [end, path[0]], texts: [String(closeLen)] } : undefined}
         footer={<span>
           {n === 0 ? t('meas.startHint')
-            : canClose ? `≈ ${t('meas.areaLine', { area: fmtArea(ring), per: fmtM(ring) })}`
+            : canClose ? `≈ ${t('meas.areaLine', { area: fmtArea(u, ring), per: fmtM(u, ring) })}`
               : t('meas.wallsCount', { n })}
         </span>}
       />
@@ -656,8 +663,8 @@ const StepForm: React.FC<{ onApply: (ring: Pt[]) => void }> = ({ onApply }) => {
         <div style={{ display: 'flex', gap: 6, overflowX: 'auto', marginTop: 10, paddingBottom: 2 }}>
           {walls.map((x, i) => (
             <div key={i} style={chip(editIdx === i)}
-              onClick={() => { setEditIdx(i); setEditVal(String(Math.round(x.lengthM * 100))); }}>
-              <span style={{ color: 'rgba(255,255,255,0.45)', fontWeight: 700 }}>{wallName(i)}</span>{Math.round(x.lengthM * 100)}
+              onClick={() => { setEditIdx(i); setEditVal(input0(x.lengthM)); }}>
+              <span style={{ color: 'rgba(255,255,255,0.45)', fontWeight: 700 }}>{wallName(i)}</span>{drawCm(x.lengthM * 100, u.prefs)}
             </div>
           ))}
           {editIdx == null && (
@@ -669,7 +676,7 @@ const StepForm: React.FC<{ onApply: (ring: Pt[]) => void }> = ({ onApply }) => {
       {editIdx != null ? (
         <>
           <Label style={{ margin: '14px 0 7px' }}>{t('meas.fixLength', { name: wallName(editIdx) })}</Label>
-          {lenField(editVal, setEditVal, saveEdit, true, `${t('meas.fixLength', { name: wallName(editIdx) })}, ${t('unit.cm')}`)}
+          {lenField(editVal, setEditVal, saveEdit, true, `${t('meas.fixLength', { name: wallName(editIdx) })}, ${u.fieldU}`)}
           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
             <GhostButton onClick={() => setEditIdx(null)}>{t('common.cancel')}</GhostButton>
             <BigButton onClick={saveEdit} disabled={!(parseDecimal(editVal) > 0)}>{t('common.save')}</BigButton>
@@ -694,7 +701,7 @@ const StepForm: React.FC<{ onApply: (ring: Pt[]) => void }> = ({ onApply }) => {
             {!padOpen && <GhostButton onClick={undo} disabled={n === 0}>↩ {t('meas.undo')}</GhostButton>}
             <BigButton onClick={() => onApply(ring)} color={GREEN} disabled={!canClose}>
               {t('meas.close')}
-              <Sub>{canClose ? (meets ? t('meas.closedUp') : t('meas.lastWall', { n: closeLen }))
+              <Sub>{canClose ? (meets ? t('meas.closedUp') : t('meas.lastWall', { n: u.cm(closeLen) }))
                 : enough ? t('meas.crosses') : t('meas.needWalls')}</Sub>
             </BigButton>
           </div>

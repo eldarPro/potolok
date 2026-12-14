@@ -1,4 +1,5 @@
 import { Room } from '../types';
+import { unitFactor } from './units';
 import { decimalComma } from './format';
 import { insertLengthM } from './fabric';
 
@@ -46,8 +47,12 @@ export function workshopItems(rooms: Room[]): WorkshopItem[] {
   return [...byKey.values()];
 }
 
-/** "8 шт", "4,5 м" */
+/** "8 шт", "4,5 м", "12,5 м²" — lengths and areas in feet for a master in feet */
 export function fmtItemQty(v: number, unit: string, t: (k: string) => string): string {
-  const u = unit === 'pcs' ? t('unit.pcs') : unit === 'm' ? t('unit.m') : unit;
-  return `${decimalComma(v)} ${u}`;
+  const k = unitFactor(unit);
+  const imp = unitFactor('m') !== 1;
+  const u = unit === 'pcs' ? t('unit.pcs')
+    : unit === 'm' ? t(imp ? 'unit.ft' : 'unit.m')
+    : unit === 'm2' ? t(imp ? 'unit.sqft' : 'unit.sqm') : unit;
+  return `${decimalComma(k === 1 ? v : Math.round(v * k * 10) / 10)} ${u}`;
 }

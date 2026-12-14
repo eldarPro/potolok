@@ -18,5 +18,7 @@ describe('advance', () => {
     const y = new Date().getFullYear();
     expect(fmtAdvanceDate(`${y}-11-03`)).toBe('3 ноября');
     expect(fmtAdvanceDate(`${y}-11-03`, true)).toBe(`3 ноября ${y} г.`);
+    // the app's language, not always Russian (audit P3-01)
+    expect(fmtAdvanceDate(`${y}-11-03`, false, 'en')).toBe('November 3');
   });
 });

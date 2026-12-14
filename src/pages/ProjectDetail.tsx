@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useUnits } from '../lib/useUnits';
+import { useMoney } from '../lib/money';
 import {
   IonPage, IonHeader, IonToolbar, IonContent, IonFooter,
   IonButtons, IonBackButton, IonButton, IonIcon,
@@ -31,11 +33,13 @@ import { useBilling } from '../components/BillingProvider';
 import BottomSheet from '../components/BottomSheet';
 import './ProjectDetail.css';
 import DesktopNav from '../components/DesktopNav';
-import { fmtDec1, fmtNum, fmtRub } from '../lib/format';
+import { fmtDec1, fmtNum } from '../lib/format';
 
 
 const ProjectDetail: React.FC = () => {
   const { t } = useT();
+  const money = useMoney();
+  const u = useUnits();
   const { id } = useParams<{ id: string }>();
   const router = useIonRouter();
   const [project, setProject] = useState<Project | null>(null);
@@ -120,23 +124,23 @@ const ProjectDetail: React.FC = () => {
   const totals = (
     <div className="project-detail-totals">
       <div className="project-detail-totals__stat project-detail-totals__stat--price">
-        <b className={totalPrice > 0 ? '' : 'project-detail-totals__none'}>{totalPrice > 0 ? fmtRub(totalPrice) : '— ₽'}</b>
+        <b className={totalPrice > 0 ? '' : 'project-detail-totals__none'}>{totalPrice > 0 ? money.fmt(totalPrice) : `— ${money.sym}`}</b>
         {left
           ? <small className="project-detail-totals__left">{left}</small>
           : <>
               <small className="project-detail-totals__wide">{t('pd.approxShort')}</small>
               <small className="project-detail-totals__phone">
-                {fmtDec1(totalSqm)} {t('unit.sqm')} · {fmtDec1(totalPerimeterM)} {t('pd.linM')}
+                {u.area1(totalSqm)} · {fmtDec1(u.lenQty(totalPerimeterM))} {u.linU}
               </small>
             </>}
       </div>
       <div className="project-detail-totals__stat project-detail-totals__wide">
-        <b className={totalSqm > 0 ? '' : 'project-detail-totals__none'}>{fmtDec1(totalSqm)}</b>
-        <small>{t('unit.sqm')}</small>
+        <b className={totalSqm > 0 ? '' : 'project-detail-totals__none'}>{fmtDec1(u.areaQty(totalSqm))}</b>
+        <small>{u.areaU}</small>
       </div>
       <div className="project-detail-totals__stat project-detail-totals__wide">
-        <b className={totalPerimeterM > 0 ? '' : 'project-detail-totals__none'}>{fmtDec1(totalPerimeterM)}</b>
-        <small>{t('pd.linM')}</small>
+        <b className={totalPerimeterM > 0 ? '' : 'project-detail-totals__none'}>{fmtDec1(u.lenQty(totalPerimeterM))}</b>
+        <small>{u.linU}</small>
       </div>
       <button
         className="project-detail-totals__workshop"
@@ -273,11 +277,11 @@ const ProjectDetail: React.FC = () => {
                   </div>
                   <div className="room-tile__meta">
                     {drawn
-                      ? [`${fmtDec1(room.areaSqm)} ${t('unit.sqm')}`, room.fabric?.title].filter(Boolean).join(' · ')
+                      ? [u.area1(room.areaSqm), room.fabric?.title].filter(Boolean).join(' · ')
                       : t('pd.noDrawing')}
                   </div>
                   <div className={`room-tile__price${roomPrice > 0 ? '' : ' room-tile__price--none'}`}>
-                    {roomPrice > 0 ? fmtRub(roomPrice) : '—'}
+                    {roomPrice > 0 ? money.fmt(roomPrice) : '—'}
                   </div>
                 </div>
               </div>

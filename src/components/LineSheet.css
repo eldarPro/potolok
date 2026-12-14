@@ -1,0 +1,101 @@
+.line-sheet__title {
+  height: 46px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border: 1.5px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+}
+.line-sheet__title:focus { border-color: var(--color-primary); }
+
+/* adds or takes off: our pad has no minus key */
+.line-sheet__seg {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--color-bg);
+}
+.line-sheet__seg button {
+  flex: 1;
+  height: 36px;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  -webkit-tap-highlight-color: transparent;
+}
+.line-sheet__seg button.on {
+  background: var(--color-surface);
+  color: var(--color-primary);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+}
+.line-sheet--worker .line-sheet__seg button.on { color: var(--color-worker); }
+
+/* the sum, large, as the advance's */
+.line-sheet__amount {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border: 2px solid var(--color-primary);
+  border-radius: 14px;
+}
+.line-sheet--worker .line-sheet__amount { border-color: var(--color-worker); }
+.line-sheet__amount input {
+  max-width: 100%;
+  min-width: 2ch;
+  border: none;
+  outline: none;
+  background: none;
+  text-align: center;
+  font: inherit;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  color: var(--color-text);
+}
+.line-sheet__amount span {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+.line-sheet__amount--minus span:first-child { color: var(--color-success); }
+
+.line-sheet__hint {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  text-align: center;
+  margin-top: -2px;
+}
+
+.line-sheet__footer {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+.line-sheet__delete {
+  flex: 1;
+  padding: 14px;
+  border: none;
+  border-radius: var(--radius-card);
+  background: var(--color-bg);
+  color: var(--color-danger);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+}
+.line-sheet__save {
+  flex: 1.3;
+  padding: 14px;
+}
+.line-sheet--worker .line-sheet__save.action-btn--solid { background: var(--color-worker); }

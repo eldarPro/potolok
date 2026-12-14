@@ -74,3 +74,20 @@
   text-align: center;
   color: var(--color-text-muted);
 }
+
+/* the same list for currencies: a sign instead of a flag, a note under the title */
+.phone-countries__sym {
+  min-width: 36px;
+  text-align: center;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.phone-countries__note {
+  padding: 4px 8px 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--color-text-secondary);
+}

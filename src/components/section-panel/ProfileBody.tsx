@@ -1,22 +1,28 @@
 import React, { useContext, useEffect, useState } from 'react';
+import { useUnits } from '../../lib/useUnits';
+import { lengthInput, parseLength } from '../../lib/units';
+import { useMoney } from '../../lib/money';
 import { IonIcon, IonToggle } from '@ionic/react';
 import { chevronDownOutline, checkmarkOutline, ellipsisVerticalOutline, cutOutline } from 'ionicons/icons';
 import { CatalogItem, InsertItem } from '../../types';
 import { insertLengthM, insertWalls, shortInsertTitle } from '../../lib/fabric';
 import HelpHint from '../HelpHint';
 import { Point, edgeLabel, vertexLabels, nextVertexLabel } from '../../lib/geometry';
-import { reshapedRoom, resizedPoints, wallCm, setWallProfile, setAllProfiles, roundEdge, bendEdge, splitEdge } from '../../lib/roomEdit';
+import { reshapedRoom, resizedPoints, wallCm as wallCmWhole, wallCmFine, setWallProfile, setAllProfiles, roundEdge, bendEdge, splitEdge } from '../../lib/roomEdit';
 import { useT } from '../../lib/i18n';
 import { wallArcIcon, wallLineIcon } from '../../lib/icons';
 import { createPortal } from 'react-dom';
 import { NumInput } from '../NumPad';
-import { fmtRub, fmtFixed2 } from '../../lib/format';
 import { SEARCH_FROM, SectionProps, useSubPage, matches, AddToPriceCtx } from './model';
 import { Empty, Search, usePopoverStyle } from './parts';
 
 // ═══ Profiles: one row per wall — its length and its profile ═══
 export const ProfileBody: React.FC<SectionProps> = ({ room, pricing, profiles, inserts, onChange, focus, onFocus, onPreview, splitWall, onSplitWall, onPreviewRoom, onToast }) => {
   const { t } = useT();
+  const money = useMoney();
+  const u = useUnits();
+  // walls to the mm when sizes are read in mm or inches, else to the cm
+  const wallCm = u.imperial || u.prefs.metric === 'mm' ? wallCmFine : wallCmWhole;
   const [draft, setDraft] = useState<Record<number, string>>({});
   // the wall (or 'all', or a split part) whose profile is being picked — a popover at its button
   type PickTarget = number | 'all' | 'part1' | 'part2';
@@ -33,11 +39,15 @@ export const ProfileBody: React.FC<SectionProps> = ({ room, pricing, profiles, i
   useEffect(() => { setDraft({}); }, [shape]);
 
   const segOf = (i: number) => room.profileSegments?.find(s => s.edgeIndex === i);
+  // a field's text ↔ whole cm (mm), or «6′6¾» in feet; text that is still what was shown means the length itself
+  const wr = (cm: number) => lengthInput(cm, u.prefs);
+  const rd = (raw: string, was?: number) =>
+    u.imperial || u.prefs.metric === 'mm' ? (was != null && raw === wr(was) ? was : parseLength(raw, u.prefs)) : Math.round(parseFloat(raw));
   // Typed lengths go in wall order, each on top of the previous one, so the
   // drawing (and every other field) previews what leaving the field will save.
   let pts: Point[] = room.points;
   for (const [k, raw] of Object.entries(draft).sort((x, y) => +x[0] - +y[0])) {
-    const i = +k, cm = Math.round(parseFloat(raw));
+    const i = +k, cm = rd(raw, wallCm(pts, i));
     if (cm > 0 && cm !== wallCm(pts, i)) pts = resizedPoints(pts, i, cm) ?? pts;
   }
   const dirty = pts !== room.points;
@@ -57,10 +67,10 @@ export const ProfileBody: React.FC<SectionProps> = ({ room, pricing, profiles, i
   useEffect(() => {
     if (splitting == null) return;
     const id = segOf(splitting)?.profileId ?? null;
-    setSplit({ raw: String(Math.round(splitTotal / 2)), first: id, second: id });
+    setSplit({ raw: wr(splitTotal / 2), first: id, second: id });
     setPicking(null);
   }, [splitting]);
-  const splitCm = Math.round(parseFloat(split.raw));
+  const splitCm = rd(split.raw);
   const splitValid = splitting != null && splitCm > 0 && splitCm < splitTotal;
   const splitResult = splitValid ? splitEdge(room, splitting!, splitCm, byId(split.first), byId(split.second)) : null;
   useEffect(() => {
@@ -103,10 +113,10 @@ export const ProfileBody: React.FC<SectionProps> = ({ room, pricing, profiles, i
 
   if (splitNames) {
     const setFrom = (raw: string) => setSplit(x => ({ ...x, raw }));
-    const toRaw = splitCm > 0 && splitCm < splitTotal ? String(splitTotal - splitCm) : '';
+    const toRaw = splitCm > 0 && splitCm < splitTotal ? wr(splitTotal - splitCm) : '';
     const setTo = (raw: string) => {
-      const v = Math.round(parseFloat(raw));
-      setSplit(x => ({ ...x, raw: v > 0 && v < splitTotal ? String(splitTotal - v) : x.raw }));
+      const v = rd(raw);
+      setSplit(x => ({ ...x, raw: v > 0 && v < splitTotal ? wr(splitTotal - v) : x.raw }));
     };
     const frac = splitValid ? splitCm / splitTotal : 0.5;
     const color = (id: string | null) => byId(id)?.color ?? '#ff6b66';
@@ -125,9 +135,9 @@ export const ProfileBody: React.FC<SectionProps> = ({ room, pricing, profiles, i
       <div className="spanel__body">
         <div className="spanel__split-bar" style={{ '--f': `${frac * 100}%`, '--c1': color(split.first), '--c2': color(split.second) } as React.CSSProperties}>
           <input type="range" min={1} max={splitTotal - 1} step={1} value={splitValid ? splitCm : Math.round(splitTotal / 2)}
-            onChange={e => setFrom(e.target.value)} aria-label={t('mat.splitWall')} />
+            onChange={e => setFrom(wr(+e.target.value))} aria-label={t('mat.splitWall')} />
         </div>
-        <div className="spanel__split-ends"><span>{splitNames.la}</span><span>{splitTotal} {t('re.cm')}</span><span>{splitNames.lb}</span></div>
+        <div className="spanel__split-ends"><span>{splitNames.la}</span><span>{u.cm(splitTotal)}</span><span>{splitNames.lb}</span></div>
         <div className="spanel__split-fields">
           {[
             { label: t('split.from', { p: splitNames.la }), value: split.raw, set: setFrom },
@@ -136,8 +146,8 @@ export const ProfileBody: React.FC<SectionProps> = ({ room, pricing, profiles, i
             <label key={f.label} className="spanel__split-field">
               <small>{f.label}</small>
               <span className={`spanel__num${splitValid ? '' : ' spanel__num--bad'}`}>
-                <NumInput label={`${f.label}, ${t('re.cm')}`} value={f.value} onChange={f.set} />
-                <span>{t('re.cm')}</span>
+                <NumInput length label={`${f.label}, ${u.fieldU}`} value={f.value} onChange={f.set} />
+                <span>{u.fieldU}</span>
               </span>
             </label>
           ))}
@@ -165,7 +175,7 @@ export const ProfileBody: React.FC<SectionProps> = ({ room, pricing, profiles, i
         </div>
         {room.points.map((p, i) => {
           const seg = segOf(i);
-          const edited = draft[i] != null && Math.round(parseFloat(draft[i])) !== wallCm(room.points, i);
+          const edited = draft[i] != null && rd(draft[i], wallCm(room.points, i)) !== wallCm(room.points, i);
           return (
             <div key={i} className={`spanel__row spanel__wall${activeWall === i ? ' spanel__row--on' : ''}`}
               onClick={() => onFocus({ kind: 'wall', index: i })}>
@@ -175,13 +185,14 @@ export const ProfileBody: React.FC<SectionProps> = ({ room, pricing, profiles, i
               </span>
               <label className={`spanel__num spanel__num--wall${edited ? ' spanel__num--edited' : ''}`}>
                 <NumInput
-                  label={`${t('mat.wall')} ${edgeLabel(room.points, i).replace(/ /g, '')}, ${t('re.cm')}`}
-                  value={draft[i] ?? String(wallCm(pts, i))}
+                  length
+                  label={`${t('mat.wall')} ${edgeLabel(room.points, i).replace(/ /g, '')}, ${u.fieldU}`}
+                  value={draft[i] ?? wr(wallCm(pts, i))}
                   onChange={v => setDraft(d => ({ ...d, [i]: v }))}
                   onFocus={() => onFocus({ kind: 'wall', index: i })}
                   onBlur={commit}
                 />
-                <span>{t('re.cm')}</span>
+                <span>{u.fieldU}</span>
               </label>
               <button className={`spanel__select${seg ? '' : ' spanel__select--none'}`}
                 onClick={e => { e.stopPropagation(); onFocus({ kind: 'wall', index: i }); openPick(i, e.currentTarget); }}>
@@ -210,10 +221,10 @@ export const ProfileBody: React.FC<SectionProps> = ({ room, pricing, profiles, i
             <div className="spanel__row spanel__insert">
               <span className="spanel__grow">
                 {t('ins.title')}
-                <HelpHint tone="dark" title={`${t('ins.title')} · ${fmtFixed2(m)} ${t('unit.m')}`}>
+                <HelpHint tone="dark" title={`${t('ins.title')} · ${u.qty(m)}`}>
                   <InsertWhy room={room} rate={ins ? rate(ins) : null} />
                 </HelpHint>
-                <small>{m.toFixed(2)} {t('unit.m')}{ins ? ` · ${fmtRub(rate(ins) * m)}` : ''}</small></span>
+                <small>{u.qty(m)}{ins ? ` · ${money.fmt(rate(ins) * m)}` : ''}</small></span>
               {ins && (
                 <button className="spanel__select" onClick={e => setInsertPick(e.currentTarget.getBoundingClientRect())}>
                   <span className="spanel__insert-swatch" style={{ background: ins.color }} />
@@ -269,6 +280,8 @@ export const ProfileBody: React.FC<SectionProps> = ({ room, pricing, profiles, i
 /** Why the insert strip is this many metres: what it is, then wall by wall */
 const InsertWhy: React.FC<{ room: SectionProps['room']; rate: number | null }> = ({ room, rate }) => {
   const { t } = useT();
+  const money = useMoney();
+  const u = useUnits();
   const walls = insertWalls(room);
   const m = insertLengthM(room);
   return (
@@ -279,12 +292,12 @@ const InsertWhy: React.FC<{ room: SectionProps['room']; rate: number | null }> =
           {walls.map(w => (
             <tr key={w.edgeIndex} className={w.takes ? '' : 'ins-why__no'}>
               <td>{edgeLabel(room.points, w.edgeIndex).replace(/ /g, '')} · {w.profileTitle}{w.takes ? '' : ` — ${t('ins.notNeeded')}`}</td>
-              <td>{w.takes ? `${fmtFixed2(w.lengthM)} ${t('unit.m')}` : '—'}</td>
+              <td>{w.takes ? u.len(w.lengthM) : '—'}</td>
             </tr>
           ))}
           <tr className="ins-why__sum">
-            <td>{rate != null ? `${t('sum.total')} · ${fmtRub(rate)} × ${fmtFixed2(m)} ${t('unit.m')}` : t('ins.offNote')}</td>
-            <td>{rate != null ? fmtRub(rate * m) : `${fmtFixed2(m)} ${t('unit.m')}`}</td>
+            <td>{rate != null ? `${t('sum.total')} · ${money.price(u.perLen(rate))} × ${u.qty(m)}` : t('ins.offNote')}</td>
+            <td>{rate != null ? money.fmt(rate * m) : u.qty(m)}</td>
           </tr>
         </tbody>
       </table>
@@ -308,6 +321,8 @@ function ProfilePickMenu<T extends Pickable>({ anchor, title, items: profiles, c
   addTo?: string;
 }) {
   const { t } = useT();
+  const money = useMoney();
+  const u = useUnits();
   const [q, setQ] = useState('');
   const pos = usePopoverStyle(anchor, Math.min(300, window.innerWidth - 16));
   const pick = (p: T | null) => { onClose(); onPick(p); };
@@ -324,7 +339,7 @@ function ProfilePickMenu<T extends Pickable>({ anchor, title, items: profiles, c
             <button key={p.id} className={`spanel-menu__item${p.id === current ? ' spanel-menu__item--on' : ''}`} onClick={() => pick(p)}>
               <span className="spanel-menu__sym"><span className="spanel-menu__line" style={{ background: p.color }} /></span>
               <span className="spanel-menu__label">{p.title}</span>
-              <small className="spanel-menu__price">{fmtRub(price(p))}/{t('unit.m')}</small>
+              <small className="spanel-menu__price">{money.price(u.perLen(price(p)))}/{u.lenU}</small>
               {p.id === current && <IonIcon icon={checkmarkOutline} className="spanel-menu__check" />}
             </button>
           ))}

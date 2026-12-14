@@ -28,7 +28,8 @@ const LightingList: React.FC = () => {
         { label: t('lf.path'), items: items.filter(i => i.placement === 'path') },
       ]}
       card={item => {
-        const unitLabel = t(UNIT_LABEL[item.unit]);
+        const dim = item.unit === 'meter' ? 'm' as const : undefined;
+        const unitLabel = dim ? '{u}' : t(UNIT_LABEL[item.unit]);
         return {
           swatch: (
             <div className="price-item-card__dot price-item-card__tile" style={{ background: item.color, color: tileInk(item.color) }}>
@@ -38,8 +39,8 @@ const LightingList: React.FC = () => {
             </div>
           ),
           tags: <span className="price-item-card__chip">{t(LIGHTING_META[item.type].label)}</span>,
-          client: [{ value: item.price, unit: unitLabel }],
-          worker: [{ value: item.priceInstall, unit: unitLabel }],
+          client: [{ value: item.price, unit: unitLabel, dim }],
+          worker: [{ value: item.priceInstall, unit: unitLabel, dim }],
         };
       }}
     />

@@ -6,15 +6,21 @@ import {
   useIonViewWillEnter, useIonToast,
 } from '@ionic/react';
 import {
-  personOutline, barChartOutline, bookOutline, languageOutline, logOutOutline, cardOutline,
+  personOutline, barChartOutline, bookOutline, languageOutline, resizeOutline, logOutOutline, cardOutline, cloudOutline, trashOutline,
 } from 'ionicons/icons';
 import { useHistory } from 'react-router-dom';
 import { MasterProfile } from '../types';
-import { loadMasterProfile } from '../lib/storage';
+import { loadMasterProfile, saveCurrency } from '../lib/storage';
+import { useMasterCurrency } from '../lib/money';
+import { currencySymbol } from '../lib/format';
+import CurrencySheet from '../components/CurrencySheet';
+import UnitsSheet from '../components/UnitsSheet';
+import { useUnits } from '../lib/useUnits';
 import { useT, LANGS } from '../lib/i18n';
 import { useConfirm, useMenu } from '../components/Dialogs';
 import { useAuth } from '../components/AuthProvider';
-import { accessPatch } from '../lib/auth';
+import { accessPatch, deleteAccount } from '../lib/auth';
+import { useSync } from '../components/SyncProvider';
 import { isPaid, noSubscription, setAutoRenew } from '../lib/billing';
 import { useBilling } from '../components/BillingProvider';
 import { formatE164 } from '../lib/phone';
@@ -29,17 +35,28 @@ const Cabinet: React.FC = () => {
   const [profile, setProfile] = useState<MasterProfile>(loadMasterProfile());
   const menu = useMenu();
   const confirm = useConfirm();
-  const { session, signOut, update } = useAuth();
+  const currency = useMasterCurrency();
+  const [currencyOpen, setCurrencyOpen] = useState(false);
+  const [unitsOpen, setUnitsOpen] = useState(false);
+  const units = useUnits();
+  const { session, signOut, update, forgetDeleted } = useAuth();
+  const sync = useSync();
   const billing = useBilling();
   const locked = billing.locked;
   const paid = isPaid(session);
+  // After the paid time runs out the bank is still asked for a few days: turning
+  // that off has to stay at hand, not hide behind the plans.
+  const renewing = !!session?.autoRenew && !!session.paidUntil;
   const subscriptionMenu = () => {
     if (!session) return;
+    const date = new Date(session.paidUntil!).toLocaleDateString(lang);
     menu({
       title: t('cab.subscription'),
       // the date and renewal moved here from the row, which keeps one short line
-      subtitle: t(session.autoRenew ? 'cab.subUntilRenew' : 'cab.subUntil', { date: new Date(session.paidUntil!).toLocaleDateString(lang) }),
-      items: [{
+      subtitle: paid
+        ? t(session.autoRenew ? 'cab.subUntilRenew' : 'cab.subUntil', { date })
+        : t('cab.subEndedRenew', { date }),
+      items: [...(paid ? [] : [{ label: t('cab.subscribe'), onClick: () => billing.open() }]), {
         label: t(session.autoRenew ? 'cab.renewOff' : 'cab.renewOn'),
         onClick: async () => {
           try {
@@ -52,6 +69,40 @@ const Cabinet: React.FC = () => {
       }],
     });
   };
+  const deleteAsk = async () => {
+    if (!session) return;
+    const ok = await confirm({ title: t('cab.deleteTitle'), message: t('cab.deleteMsg'), confirmText: t('cab.deleteYes'), tone: 'danger', icon: trashOutline });
+    if (!ok) return;
+    try {
+      await deleteAccount(session.token);
+      forgetDeleted();
+    } catch {
+      presentToast({ message: t('cab.deleteFailed'), duration: 3000, color: 'danger', position: 'top' });
+    }
+  };
+  const syncMenu = () => {
+    const items = [{ label: t('sync.now'), onClick: sync.syncNow }];
+    if (sync.status === 'broken') items.unshift({ label: t('sync.restore'), onClick: sync.restoreFromCloud });
+    menu({
+      title: t('sync.title'),
+      subtitle: [
+        syncState(),
+        ...sync.rejected.map(r => t('sync.rejectedItem', { reason: t(r.error === 'too_large' ? 'sync.tooLarge' : 'sync.refused') })),
+      ].join(' · '),
+      items,
+    });
+  };
+  const syncState = () => {
+    if (sync.status === 'broken') return t('sync.broken');
+    if (sync.status === 'upgrade') return t('sync.upgrade');
+    if (sync.rejected.length) return t('sync.rejected', { n: sync.rejected.length });
+    if (sync.status === 'offline') return sync.pending ? t('sync.offlineN', { n: sync.pending }) : t('sync.offline');
+    if (sync.status === 'error') return t('sync.error');
+    if (sync.status === 'syncing') return t('sync.syncing');
+    if (sync.pending) return t('sync.pending', { n: sync.pending });
+    return t('sync.done');
+  };
+  const syncBad = sync.status === 'broken' || sync.status === 'error' || sync.status === 'upgrade' || sync.rejected.length > 0;
   const signOutAsk = async () => {
     const ok = await confirm({ title: t('cab.logoutTitle'), message: t('cab.logoutMsg'), confirmText: t('cab.logout'), tone: 'warning', icon: logOutOutline });
     if (ok) signOut();
@@ -118,9 +169,14 @@ const Cabinet: React.FC = () => {
                 <IonLabel>{t('cab.handbook')}</IonLabel>
               </IonItem>
             )}
-            <IonItem button detail onClick={openLangPicker} lines={session ? 'full' : 'none'}>
+            <IonItem button detail onClick={openLangPicker} lines="full">
               <IonIcon icon={languageOutline} slot="start" className="cabinet-menu-icon" />
               <IonLabel>{t('lang.changeItem')}</IonLabel>
+            </IonItem>
+            <IonItem button detail onClick={() => setUnitsOpen(true)} lines={session ? 'full' : 'none'}>
+              <IonIcon icon={resizeOutline} slot="start" className="cabinet-menu-icon" />
+              <IonLabel>{t('units.title')}</IonLabel>
+              <span slot="end" className="cabinet-row-value">{units.imperial ? 'ft' : units.fieldU} · {currencySymbol(currency)}</span>
             </IonItem>
             {/* unlimited plan: the state only, nothing to buy or renew */}
             {session?.unlimited && session.billingEnabled !== false && (
@@ -132,7 +188,7 @@ const Cabinet: React.FC = () => {
             )}
             {session && !noSubscription(session) && <>
               {/* one line like the other rows: the state on the right, the whole row opens it */}
-              <IonItem button detail onClick={paid ? subscriptionMenu : () => billing.open()} lines="full">
+              <IonItem button detail onClick={paid || renewing ? subscriptionMenu : () => billing.open()} lines="full">
                 <IonIcon icon={cardOutline} slot="start" className="cabinet-menu-icon" />
                 <IonLabel>{t('cab.subscription')}</IonLabel>
                 <span slot="end" className={`cabinet-sub-state cabinet-sub-state--${paid ? 'paid' : locked ? 'none' : 'trial'}`}>
@@ -142,6 +198,20 @@ const Cabinet: React.FC = () => {
                 </span>
               </IonItem>
             </>}
+            {/* what is in the cloud: shown only when signed in to a server */}
+            {sync.status !== 'off' && (
+              <IonItem button detail onClick={syncMenu} lines="full">
+                <IonIcon icon={cloudOutline} slot="start" className="cabinet-menu-icon" />
+                <IonLabel>{t('sync.title')}</IonLabel>
+                <span slot="end" className={`cabinet-sub-state cabinet-sub-state--${syncBad ? 'none' : 'trial'}`}>{syncState()}</span>
+              </IonItem>
+            )}
+            {session && (
+              <IonItem button detail={false} onClick={deleteAsk} lines="full" className="cabinet-logout">
+                <IonIcon icon={trashOutline} slot="start" className="cabinet-menu-icon" />
+                <IonLabel>{t('cab.delete')}</IonLabel>
+              </IonItem>
+            )}
             {/* last row of the same card, in red; signing out still asks first */}
             {session && (
               <IonItem button detail={false} onClick={signOutAsk} lines="none" className="cabinet-logout">
@@ -151,6 +221,18 @@ const Cabinet: React.FC = () => {
             )}
           </IonList>
         </div>
+        <UnitsSheet
+          isOpen={unitsOpen}
+          currency={currency}
+          onCurrency={() => setCurrencyOpen(true)}
+          onClose={() => setUnitsOpen(false)}
+        />
+        <CurrencySheet
+          isOpen={currencyOpen}
+          current={currency}
+          onPick={c => { saveCurrency(c); setCurrencyOpen(false); }}
+          onClose={() => setCurrencyOpen(false)}
+        />
       </IonContent>
     </AdaptivePage>
   );

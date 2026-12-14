@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
+import { useUnits } from '../../lib/useUnits';
+import { useMoney } from '../../lib/money';
 import { IonIcon } from '@ionic/react';
 import { checkmarkOutline } from 'ionicons/icons';
 import { CatalogItem } from '../../types';
 import { useT } from '../../lib/i18n';
-import { fmtRub } from '../../lib/format';
 import { SEARCH_FROM, SectionProps, matches } from './model';
 import { Empty, Search } from './parts';
 
 // ═══ Fabric ═══
 export const FabricBody: React.FC<SectionProps> = ({ room, pricing, fabrics, onChange }) => {
   const { t } = useT();
+  const money = useMoney();
+  const u = useUnits();
   const [q, setQ] = useState('');
   if (fabrics.length === 0) return <div className="spanel__body"><Empty text={t('mat.noFabrics')} addTo="fabrics" /></div>;
   const price = (f: CatalogItem) => pricing?.overrides[f.id]?.price ?? f.price;
@@ -26,7 +29,7 @@ export const FabricBody: React.FC<SectionProps> = ({ room, pricing, fabrics, onC
             <span className="spanel__swatch" style={{ background: f.color }} />
             <span className="spanel__grow">
               {f.title}
-              <small>{fmtRub(price(f))}/{t('unit.sqm')}{room.areaSqm > 0 && ` · ${fmtRub(price(f) * room.areaSqm)}`}</small>
+              <small>{money.price(u.perArea(price(f)))}/{u.areaU}{room.areaSqm > 0 && ` · ${money.fmt(price(f) * room.areaSqm)}`}</small>
             </span>
             {on && <IonIcon icon={checkmarkOutline} className="spanel__check" />}
           </button>

@@ -3,6 +3,9 @@ import { Redirect, Route } from 'react-router-dom';
 import { IonApp, IonRouterOutlet, setupIonicReact } from '@ionic/react';
 import { IonReactRouter } from '@ionic/react-router';
 import { LanguageProvider } from './lib/i18n';
+import { CurrencyScope, MoneyProvider } from './lib/money';
+import { projectCurrency } from './lib/currency';
+import { getProject } from './lib/storage';
 import { DialogProvider } from './components/Dialogs';
 import NumPad from './components/NumPad';
 import AuthProvider from './components/AuthProvider';
@@ -42,8 +45,24 @@ import './theme/responsive.css';
 
 setupIonicReact();
 
+/** A project's screens show money in the project's own currency */
+function inProject<P extends { match: { params: Record<string, string> } }>(Page: React.ComponentType<P>, param: string) {
+  const Scoped: React.FC<P> = props => (
+    <CurrencyScope currency={projectCurrency(getProject(props.match.params[param]))}>
+      <Page {...props} />
+    </CurrencyScope>
+  );
+  return Scoped;
+}
+const ProjectDetailIn = inProject(ProjectDetail, 'id');
+const SummaryIn = inProject(Summary, 'id');
+const ProjectPricesIn = inProject(ProjectPrices, 'id');
+const RoomEditorIn = inProject(RoomEditor, 'projectId');
+const RoomVisualizeIn = inProject(RoomVisualize, 'projectId');
+
 const App: React.FC = () => (
   <LanguageProvider>
+  <MoneyProvider>
   <DialogProvider>
   <IonApp>
     <AuthProvider>
@@ -54,12 +73,12 @@ const App: React.FC = () => (
         <Route exact path="/" render={() => <Redirect to="/tabs/projects" />} />
         <Route path="/tabs" component={Tabs} />
         <Redirect exact from="/new-project" to="/" />
-        <Route exact path="/project/:projectId/room/:roomId" component={RoomEditor} />
-        <Route exact path="/project/:projectId/room/:roomId/visualize" component={RoomVisualize} />
+        <Route exact path="/project/:projectId/room/:roomId" component={RoomEditorIn} />
+        <Route exact path="/project/:projectId/room/:roomId/visualize" component={RoomVisualizeIn} />
         <Route exact path="/fitting/:id" component={FittingVisualize} />
-        <Route exact path="/project/:id/summary" component={Summary} />
-        <Route exact path="/project/:id/prices" component={ProjectPrices} />
-        <Route exact path="/project/:id" component={ProjectDetail} />
+        <Route exact path="/project/:id/summary" component={SummaryIn} />
+        <Route exact path="/project/:id/prices" component={ProjectPricesIn} />
+        <Route exact path="/project/:id" component={ProjectDetailIn} />
 
         <Route exact path="/price-list/fabrics" render={p => <CatalogList {...p} category="fabrics" />} />
         <Route exact path="/price-list/fabrics/new" render={p => <CatalogForm {...p} category="fabrics" />} />
@@ -96,6 +115,7 @@ const App: React.FC = () => (
     <NumPad />
   </IonApp>
   </DialogProvider>
+  </MoneyProvider>
   </LanguageProvider>
 );
 

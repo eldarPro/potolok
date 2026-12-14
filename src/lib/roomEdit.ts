@@ -88,6 +88,8 @@ export function resizedPoints(pts: Point[], edgeIndex: number, newLenCm: number)
 }
 
 export const wallCm = (pts: Point[], i: number) => Math.round(edgeLengthCm(pts, i));
+/** to a millimetre: for a master who reads walls in mm or in fractions of an inch */
+export const wallCmFine = (pts: Point[], i: number) => Math.round(edgeLengthCm(pts, i) * 10) / 10;
 
 /**
  * Wall niches renumbered after corners are added or removed: `mapEdge` gives

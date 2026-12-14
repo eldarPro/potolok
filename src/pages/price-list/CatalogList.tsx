@@ -14,11 +14,13 @@ const CATALOG_META = {
     load: loadFabrics, remove: deleteFabric,
     // a fabric is priced per m², a profile per metre of wall (see pricing.ts)
     perUnit: 'unit.sqm',
+    dim: 'm2',
   },
   profiles: {
     icon: reorderThreeOutline, bg: '#F3E5F5', iconColor: '#8E24AA', titleKey: 'sec.profile', subtitleKey: 'cf.subtitleProfile',
     load: loadProfiles, remove: deleteProfile,
     perUnit: 'unit.m',
+    dim: 'm',
   },
 } as const;
 
@@ -36,11 +38,11 @@ const CatalogList: React.FC<Props> = ({ category }) => {
         swatch: <div className="price-item-card__dot" style={{ background: item.color }} />,
         tags: item.isDefault && <span className="price-item-card__badge">{t('cf.default')}</span>,
         client: [
-          { value: item.price, unit: t(meta.perUnit) },
+          { value: item.price, unit: '{u}', dim: meta.dim },
           { value: item.priceCorner, unit: t('unit.corner') },
         ],
         worker: [
-          { value: item.priceInstall, unit: t(meta.perUnit) },
+          { value: item.priceInstall, unit: '{u}', dim: meta.dim },
           { value: item.priceInstallCorner, unit: t('unit.corner') },
         ],
       })}

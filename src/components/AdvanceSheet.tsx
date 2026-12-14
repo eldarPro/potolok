@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useMoney } from '../lib/money';
 import { IonIcon } from '@ionic/react';
 import { chevronDownOutline } from 'ionicons/icons';
 import { AdvanceMethod, Project } from '../types';
 import { ADVANCE_METHODS, advanceOf, todayIso } from '../lib/advance';
-import { fmtRub } from '../lib/format';
+import { fmtNum } from '../lib/format';
 import { upsertProject } from '../lib/storage';
 import { useT } from '../lib/i18n';
 import { NumInput } from './NumPad';
@@ -11,13 +12,14 @@ import ActionButton from './ActionButton';
 import BottomSheet from './BottomSheet';
 import './AdvanceSheet.css';
 
-/** Chip next to the project status: «Аванс 0 ₽» / «Аванс 5 000 ₽», ▾ like the status pill */
+/** Chip next to the project status: «Аванс 0 ₽» / «Аванс 5 000 ₽» (the project's currency), ▾ like the status pill */
 export const AdvanceChip: React.FC<{ project: Project; onClick: () => void }> = ({ project, onClick }) => {
   const { t } = useT();
+  const money = useMoney();
   const adv = advanceOf(project);
   return (
     <button className={`adv-chip${adv ? '' : ' adv-chip--empty'}`} onClick={onClick}>
-      {t('adv.chip', { v: fmtRub(adv?.amount ?? 0) })}
+      {t('adv.chip', { v: money.fmt(adv?.amount ?? 0) })}
       <IonIcon icon={chevronDownOutline} />
     </button>
   );
@@ -33,11 +35,12 @@ interface Props {
 }
 
 const digits = (s: string) => s.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 7);
-const spaced = (s: string) => (s ? Number(s).toLocaleString('ru') : '');
+const spaced = (s: string) => (s ? fmtNum(Number(s)) : '');
 
 /** Bottom sheet: the advance the client sent — amount, how, when */
 const AdvanceSheet: React.FC<Props> = ({ project, total, isOpen, onClose, onSaved }) => {
   const { t } = useT();
+  const money = useMoney();
   const existing = advanceOf(project);
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<AdvanceMethod>('transfer');
@@ -67,7 +70,7 @@ const AdvanceSheet: React.FC<Props> = ({ project, total, isOpen, onClose, onSave
       <div className="sheet__content numpad-reserve">
         <div className="sheet__title">{t('adv.sheetTitle')}</div>
         <div className="sheet__sub">
-          {total > 0 ? t('adv.sheetSub', { total: fmtRub(total) }) : t('adv.sheetSubEmpty')}
+          {total > 0 ? t('adv.sheetSub', { total: money.fmt(total) }) : t('adv.sheetSubEmpty')}
         </div>
 
         <label className="adv-sheet__amount">
@@ -83,7 +86,7 @@ const AdvanceSheet: React.FC<Props> = ({ project, total, isOpen, onClose, onSave
             actions={[undefined, { label: t('re.done'), primary: true, onClick: () => amountRef.current?.blur() }]}
             style={{ width: `${Math.max(1, spaced(amount).length) + 0.5}ch` }}
           />
-          <span>₽</span>
+          <span>{money.sym}</span>
         </label>
 
         <div className="adv-sheet__label">{t('adv.how')}</div>

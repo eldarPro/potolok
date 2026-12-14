@@ -1,9 +1,9 @@
 import React, { useRef, useState } from 'react';
+import { useMoney } from '../lib/money';
 import { IonIcon } from '@ionic/react';
 import { closeOutline, chevronBackOutline } from 'ionicons/icons';
 import { roomItems, lineTotal } from '../lib/pricing';
 import { useT } from '../lib/i18n';
-import { fmtRub } from '../lib/format';
 import { CountBody } from './section-panel/CountBody';
 import { DiagonalsBody } from './section-panel/DiagonalsBody';
 import { FabricBody } from './section-panel/FabricBody';
@@ -26,6 +26,7 @@ const SWIPE_PX = 30;
 const SectionPanel: React.FC<SectionProps> = props => {
   const { section, room, pricing, expanded, onExpand, onClose } = props;
   const { t } = useT();
+  const money = useMoney();
   const meta = META[section];
   const touchY = useRef<number | null>(null);
   const [sub, setSub] = useState<SubPage | null>(null);
@@ -71,7 +72,7 @@ const SectionPanel: React.FC<SectionProps> = props => {
             {total > 0 && (
               <span className="spanel__total">
                 <small className="spanel__total-label">{t('sum.total')}</small>
-                {fmtRub(total)}
+                {money.fmt(total)}
               </span>
             )}
             <button className="spanel__close" onClick={onClose} aria-label={t('sp.close')}>

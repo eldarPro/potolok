@@ -1,4 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
+import { useUnits } from '../lib/useUnits';
+import { useMoney } from '../lib/money';
 import {
   IonPage, IonHeader, IonToolbar,
   IonButtons, IonBackButton, IonButton, IonIcon,
@@ -9,7 +11,7 @@ import {
   createOutline, sparklesOutline, refreshOutline, trashOutline,
 } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
-import { getProject, upsertProject, withRoom, loadProfiles, loadInserts, loadLightings, loadNiches, loadFabrics, loadAccessories, loadServices, upsertAccessory, upsertService } from '../lib/storage';
+import { getProject, saveRoomInProject, removeRoomFromProject, loadProfiles, loadInserts, loadLightings, loadNiches, loadFabrics, loadAccessories, loadServices, upsertAccessory, upsertService } from '../lib/storage';
 import { syncNicheLights } from '../lib/nicheLight';
 import { uuid } from '../lib/uuid';
 import { Project, Room, CatalogItem, RoomProfileSegment, LightingCatalogItem, RoomLightingPoint, RoomLightingPath, NicheItem, RoomNicheElement, WallPoint, InsideShape, Accessory, AdditionalService, InsertItem } from '../types';
@@ -31,7 +33,7 @@ import { useConfirm, usePrompt } from '../components/Dialogs';
 import './RoomEditor.css';
 import { useWideLayout } from '../components/useWideLayout';
 import { useUndoHistory } from '../components/useUndoHistory';
-import { fmtPrice } from '../lib/format';
+import { APPLIED_EVENT } from '../lib/dataEvents';
 
 /** Small outline of a niche shape for the placing bar */
 const ShapeMark: React.FC<{ shape: InsideShape }> = ({ shape }) => (
@@ -44,6 +46,8 @@ const ShapeMark: React.FC<{ shape: InsideShape }> = ({ shape }) => (
 
 const RoomEditor: React.FC = () => {
   const { t } = useT();
+  const money = useMoney();
+  const u = useUnits();
   const wideLayout = useWideLayout();
   const { projectId, roomId } = useParams<{ projectId: string; roomId: string }>();
   const router = useIonRouter();
@@ -118,10 +122,13 @@ const RoomEditor: React.FC = () => {
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
   const [canvasKey, setCanvasKey] = useState(0);
 
+  /** the project's updatedAt as this screen last read or wrote it: tells a change from another phone */
+  const storedAt = useRef<string | null>(null);
   const load = () => {
     const p = getProject(projectId);
     if (!p) return;
     setProject(p);
+    storedAt.current = p.updatedAt;
     setRoom(p.rooms.find(r => r.id === roomId) ?? null);
     setProfiles(loadProfiles());
     setInserts(loadInserts());
@@ -135,6 +142,31 @@ const RoomEditor: React.FC = () => {
   useEffect(() => {
     load();
     roomHistory.reset();
+  }, [projectId, roomId]);
+
+  // Sync brought changes: the rest of the project is taken at once (saving merges
+  // into it anyway); a change of this very room is the master's call.
+  useEffect(() => {
+    const onApplied = async () => {
+      const p = getProject(projectId);
+      if (!p || p.updatedAt === storedAt.current) return;
+      setProject(p);
+      storedAt.current = p.updatedAt;
+      const theirs = p.rooms.find(r => r.id === roomId) ?? null;
+      if (!theirs || JSON.stringify(theirs) === JSON.stringify(roomRef.current)) return;
+      const take = await confirm({
+        title: t('re.remoteTitle'), message: t('re.remoteMsg'), confirmText: t('re.remoteTake'), tone: 'warning', dark: true,
+      });
+      if (take) { roomHistory.record(roomRef.current ?? theirs); setRoom(theirs); }
+      else if (roomRef.current) {
+        const saved = saveRoomInProject(projectId, roomRef.current);
+        if (saved) { setProject(saved); storedAt.current = saved.updatedAt; }
+      }
+    };
+    window.addEventListener(APPLIED_EVENT, onApplied);
+    return () => window.removeEventListener(APPLIED_EVENT, onApplied);
+    // confirm and t are stable per language; the room is read through roomRef
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, roomId]);
   // The outline can change on another page (diagonals). Coming back, record the
   // shape we had as an undo step so «Отменить» can return to it.
@@ -202,9 +234,8 @@ const RoomEditor: React.FC = () => {
   const handleVertexDragEnd = () => roomHistory.endGesture();
 
   const saveToProject = (r: Room) => {
-    const proj = withRoom(project!, r);
-    setProject(proj);
-    upsertProject(proj);
+    const proj = saveRoomInProject(projectId, r);
+    if (proj) { setProject(proj); storedAt.current = proj.updatedAt; }
   };
 
   const showSnapshot = (r: Room | null) => {
@@ -306,12 +337,7 @@ const RoomEditor: React.FC = () => {
   };
 
   const deleteRoom = () => {
-    const proj = {
-      ...project,
-      rooms: project.rooms.filter(r => r.id !== roomId),
-      updatedAt: new Date().toISOString(),
-    };
-    upsertProject(proj);
+    removeRoomFromProject(projectId, roomId);
     router.push(`/project/${projectId}`, 'back');
   };
 
@@ -528,7 +554,7 @@ const RoomEditor: React.FC = () => {
         {/* which niche is being placed — picked in the panel's «What to add», so just named here */}
         <div className="niche-picked">
           <b>{placingNiche.title}</b>
-          <small>{fmtPrice(placingNiche.price)} ₽/{t('unit.m')}</small>
+          <small>{money.price(u.perLen(placingNiche.price))}/{u.lenU}</small>
           <button className="niche-picked__close" onClick={handleCancelPlacingNiche} aria-label={t('sp.close')}>
             <IonIcon icon={closeOutline} />
           </button>

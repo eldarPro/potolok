@@ -7,12 +7,21 @@ import { uuid } from './uuid';
 // and the workshop order read the copy and need nothing else. Saving it to the price list
 // later keeps that same id, which turns it into an ordinary price-list item.
 
-export const ACCESSORY_UNITS = ['шт', 'м', 'м²', 'компл'];
+/** Units an accessory is counted in, as the master reads them; the first is the default */
+export const ACCESSORY_UNIT_KEYS = ['unit.pcs', 'unit.m', 'unit.sqm', 'unit.set'];
+/** The default where nothing is known of the language (older items were stored in Russian) */
+const FALLBACK_UNIT = 'шт';
+
+/** The unit choices in the app language; an item's own unit stays among them even if it's in another language */
+export const accessoryUnits = (t: (key: string) => string, current?: string): string[] => {
+  const units = ACCESSORY_UNIT_KEYS.map(k => t(k));
+  return current && !units.includes(current) ? [current, ...units] : units;
+};
 
 /** What the master types for an item of their own */
 export interface CustomDraft { title: string; price: number; priceInstall: number; unit: string }
 
-export const emptyDraft = (): CustomDraft => ({ title: '', price: 0, priceInstall: 0, unit: ACCESSORY_UNITS[0] });
+export const emptyDraft = (unit = FALLBACK_UNIT): CustomDraft => ({ title: '', price: 0, priceInstall: 0, unit });
 
 export const newCustomAccessory = (d: CustomDraft, quantity = 1): RoomAccessoryItem => {
   const id = uuid();
@@ -33,13 +42,13 @@ export const editedService = (s: AdditionalService, d: CustomDraft): AdditionalS
 };
 
 export const draftOf = (item: { title: string; price: number; priceInstall: number; unit?: string }): CustomDraft =>
-  ({ title: item.title, price: item.price, priceInstall: item.priceInstall, unit: item.unit || ACCESSORY_UNITS[0] });
+  ({ title: item.title, price: item.price, priceInstall: item.priceInstall, unit: item.unit || FALLBACK_UNIT });
 
 const cleanDraft = (d: CustomDraft): CustomDraft => ({
   title: d.title.trim(),
   price: Math.max(0, d.price),
   priceInstall: Math.max(0, d.priceInstall),
-  unit: d.unit || ACCESSORY_UNITS[0],
+  unit: d.unit || FALLBACK_UNIT,
 });
 
 /** A room's items the price list doesn't have: typed in on the spot, or since deleted from it */

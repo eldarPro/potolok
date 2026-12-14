@@ -1,4 +1,5 @@
 import jsPDF from 'jspdf';
+import { fmtFtIn, loadUnitPrefs, unitsNow } from './units';
 import { MasterProfile, Project, Room, Shrink } from '../types';
 import { loadPdfFonts } from './estimatePdf';
 import { ShrunkRoom, diagonalLabelSpots, fitBox, fmtPct, roomShrink, sameShrink, shrinkRoom, uprightDeg } from './shrink';
@@ -26,6 +27,12 @@ const PT = 0.3528; // mm per pt
 export type Font = (size: number, bold?: boolean, color?: RGB) => void;
 
 /** "7 %" or "по длине 7 %, по ширине 8 %" */
+/** a size in cm as the workshop reads it: bare cm (mm if the master draws in them), or «6' 6 3/4"» for a master in feet (PDF fonts have no ¾) */
+const cmText = (cm: number) => {
+  const p = loadUnitPrefs();
+  return p.system === 'imperial' ? fmtFtIn(cm, p, true) : p.metric === 'mm' ? String(Math.round(cm * 10)) : String(cm);
+};
+
 const shrinkText = (p: { x: number; y: number }, t: T) =>
   p.x === p.y ? `${fmtPct(p.x)} %` : t('ws.axesText', { x: fmtPct(p.x), y: fmtPct(p.y) });
 
@@ -36,7 +43,8 @@ const shrinkText = (p: { x: number; y: number }, t: T) =>
  * measured — and the walls and diagonals as tables. The banner up top says the
  * shrink is already taken off, so the workshop doesn't take it off again.
  */
-export async function buildWorkshopPdf(project: Project, rooms: Room[], order: Shrink, master: MasterProfile, t: T): Promise<jsPDF> {
+export async function buildWorkshopPdf(project: Project, rooms: Room[], order: Shrink, master: MasterProfile, t: T, lang = 'ru'): Promise<jsPDF> {
+  const U = unitsNow(t, true);
   const f = await loadPdfFonts();
   const doc = new jsPDF('p', 'mm', 'a4');
   doc.addFileToVFS('NotoSans-Regular.ttf', f.regular);
@@ -49,7 +57,7 @@ export async function buildWorkshopPdf(project: Project, rooms: Room[], order: S
     doc.setFont('NotoSans', bold ? 'bold' : 'normal');
     doc.setTextColor(...color);
   };
-  const date = new Date().toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric' });
+  const date = new Date().toLocaleDateString(lang, { day: 'numeric', month: 'long', year: 'numeric' });
   const client = [project.clientName, project.address].filter(Boolean).join(' · ');
   const masterLine = [master.name, master.phone].filter(Boolean).join(', ');
 
@@ -81,22 +89,22 @@ export async function buildWorkshopPdf(project: Project, rooms: Room[], order: S
     ? t('ws.bannerTitle', { pct: shrinkText(items[0].sr.pct, t) })
     : t('ws.bannerMixed'), M + 4, y + 5.4);
   font(9, false, AMBER_INK);
-  doc.text(t('ws.bannerText'), M + 4, y + 10);
+  doc.text(t('ws.bannerText', { u: U.fieldU }), M + 4, y + 10);
   y += 19;
 
   if (items.length > 1) {
     // the whole object in the last row: the cut perimeter and area summed
     const all = objectTotals(items.map(x => x.sr));
     y = table(doc, M, y, W - 2 * M,
-      [t('ws.no'), t('ws.room'), t('ws.fabric'), t('ws.shrink'), t('ws.perimCut'), t('ws.areaCut')],
-      items.map(({ room, sr }, i) => [String(i + 1), room.name, room.fabric?.title ?? '—', shrinkText(sr.pct, t), fmtFixed2(sr.perimeterM), fmtFixed2(sr.areaSqm)]),
+      [t('ws.no'), t('ws.room'), t('ws.fabric'), t('ws.shrink'), t('ws.perimCut', { u: U.lenU }), t('ws.areaCut', { u: U.areaU })],
+      items.map(({ room, sr }, i) => [String(i + 1), room.name, room.fabric?.title ?? '—', shrinkText(sr.pct, t), fmtFixed2(U.lenQty(sr.perimeterM)), fmtFixed2(U.areaQty(sr.areaSqm))]),
       [0.05, 0.17, 0.19, 0.31, 0.14, 0.14], ['l', 'l', 'l', 'l', 'r', 'r'], font, [false, false, false, true, true, true],
-      false, ['', t('sum.total'), '', '', fmtFixed2(all.perimeterM), fmtFixed2(all.areaSqm)]);
+      false, ['', t('sum.total'), '', '', fmtFixed2(U.lenQty(all.perimeterM)), fmtFixed2(U.areaQty(all.areaSqm))]);
     // and as measured, the figures the master and the estimate go by
     const real = objectTotals(items.map(x => ({ areaSqm: x.sr.realAreaSqm, perimeterM: x.sr.realPerimeterM })));
     y += 4.6;
     font(9, false, MUTED);
-    doc.text(t('ws.measuredAll', { area: fmtFixed2(real.areaSqm), per: fmtFixed2(real.perimeterM) }), W - M, y, { align: 'right' });
+    doc.text(t('ws.measuredAll', { area: U.area(real.areaSqm), per: U.qty(real.perimeterM) }), W - M, y, { align: 'right' });
     y += 8;
   }
 
@@ -176,8 +184,8 @@ export async function buildWorkshopPdf(project: Project, rooms: Room[], order: S
       x += 5;
     };
     if (room.fabric) fact(t('ws.fabric'), room.fabric.title);
-    fact(t('pdf.area'), `${fmtFixed2(sr.areaSqm)} ${t('unit.sqm')}`, `${t('ws.measured')} ${fmtFixed2(sr.realAreaSqm)} ${t('unit.sqm')}`);
-    fact(t('pdf.perimeter'), `${fmtFixed2(sr.perimeterM)} ${t('unit.m')}`, `${fmtFixed2(sr.realPerimeterM)} ${t('unit.m')}`);
+    fact(t('pdf.area'), U.area(sr.areaSqm), `${t('ws.measured')} ${U.area(sr.realAreaSqm)}`);
+    fact(t('pdf.perimeter'), U.qty(sr.perimeterM), U.qty(sr.realPerimeterM));
     fact(t('pdf.corners'), String(sr.corners.length));
     y += 4;
 
@@ -188,20 +196,20 @@ export async function buildWorkshopPdf(project: Project, rooms: Room[], order: S
     drawRoom(doc, sr, M, y, W - 2 * M, drawH, font, t);
     y += drawH + 4.5;
     font(8.5, false, MUTED);
-    doc.text(t('ws.legend'), M, y);
+    doc.text(t('ws.legend', { u: U.fieldU }), M, y);
     y += 3.5;
 
     // tables
     const colW = (W - 2 * M - 6) / 2;
-    const heads = [t('ws.colReal'), t('ws.colCut')];
+    const heads = [t('ws.colReal', { u: U.fieldU }), t('ws.colCut', { u: U.fieldU })];
     const fr = [0.36, 0.32, 0.32];
     const al: ('l' | 'r')[] = ['l', 'r', 'r'];
     const bold = [false, false, true];
     table(doc, M, y, colW, [t('ws.wall'), ...heads],
-      sr.walls.map(w => [w.arc ? `${w.name} (${t('ws.arc')})` : w.name, String(w.realCm), String(w.cm)]), fr, al, font, bold, true);
+      sr.walls.map(w => [w.arc ? `${w.name} (${t('ws.arc')})` : w.name, cmText(w.realCm), cmText(w.cm)]), fr, al, font, bold, true);
     if (sr.diagonals.length) {
       table(doc, M + colW + 6, y, colW, [t('ws.diagonal'), ...heads],
-        sr.diagonals.map(d => [d.name, String(d.realCm), String(d.cm)]), fr, al, font, bold, true);
+        sr.diagonals.map(d => [d.name, cmText(d.realCm), cmText(d.cm)]), fr, al, font, bold, true);
     }
   });
 
@@ -265,7 +273,7 @@ function drawRoom(doc: jsPDF, sr: ShrunkRoom, bx: number, by: number, bw: number
   diags.forEach(d => doc.line(d.a.x, d.a.y, d.b.x, d.b.y));
   doc.setLineDashPattern([], 0);
   diagonalLabelSpots(diags, 11, 8.5).forEach((s, i) => {
-    const cut = String(diags[i].cm), real = `(${diags[i].real})`;
+    const cut = cmText(diags[i].cm), real = `(${cmText(diags[i].real)})`;
     font(8.5); const w1 = doc.getTextWidth(cut);
     font(7); const w2 = doc.getTextWidth(real);
     const w = Math.max(w1, w2) + 2.6, h = 7.6;
@@ -279,8 +287,8 @@ function drawRoom(doc: jsPDF, sr: ShrunkRoom, bx: number, by: number, bw: number
   sr.walls.forEach(w => {
     const m = T(w.mid);
     const gap = w.arc ? 5.5 : 4.2; // an arc curves away from its chord — keep clear of it
-    font(10, true); centred(doc, String(w.cm), m.x + w.out.x * gap, m.y + w.out.y * gap, 10, w.dir);
-    font(7.5, false, LIGHT); centred(doc, `(${w.realCm})`, m.x + w.out.x * (gap + 3.9), m.y + w.out.y * (gap + 3.9), 7.5, w.dir);
+    font(10, true); centred(doc, cmText(w.cm), m.x + w.out.x * gap, m.y + w.out.y * gap, 10, w.dir);
+    font(7.5, false, LIGHT); centred(doc, `(${cmText(w.realCm)})`, m.x + w.out.x * (gap + 3.9), m.y + w.out.y * (gap + 3.9), 7.5, w.dir);
   });
 
   // corners

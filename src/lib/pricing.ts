@@ -38,6 +38,15 @@ export interface EstimateItem {
   /** base with the project's override applied */
   prices: ItemPrices;
   overridden: boolean;
+  /** the project's own prices for the item, as stored (they apply to every use of it) */
+  override?: PriceOverride;
+  /**
+   * The item was picked at different prices across the project (the price list
+   * changed in between): each use keeps its own, so there is no single base to
+   * compare with. range = the lowest and highest of them.
+   */
+  mixed?: boolean;
+  range?: { min: ItemPrices; max: ItemPrices };
 }
 
 export interface RoomEstimate {
@@ -76,10 +85,29 @@ export const overrideFor = (base: ItemPrices, prices: ItemPrices): PriceOverride
   return Object.keys(o).length ? o : null;
 };
 
-/** Pricing with the item's project price set to `prices` (or cleared when it matches the base again) */
-export const withPrices = (pricing: ProjectPricing, item: EstimateItem, prices: ItemPrices): ProjectPricing => {
+/**
+ * Pricing with the item's project price set to `prices` (or cleared when it matches the base again).
+ * side = the side the master edited; reset = that side goes back to the prices each use was picked at.
+ * An item picked at different prices has no single base: a price the master sets
+ * for it holds for every use even when it equals one of them, and only reset clears it.
+ */
+export const withPrices = (
+  pricing: ProjectPricing, item: EstimateItem, prices: ItemPrices, side?: EstimateSide, reset = false,
+): ProjectPricing => {
   const overrides = { ...pricing.overrides };
-  const o = overrideFor(item.base, prices);
+  let o: PriceOverride | null;
+  if (item.mixed) {
+    o = { ...(item.override ?? {}) };
+    const edited = side ? sideKeys(side) : [];
+    for (const k of PRICE_KEYS) {
+      const differs = item.range ? item.range.min[k] !== item.range.max[k] : false;
+      if (prices[k] !== item.prices[k] || (edited.includes(k) && differs)) o[k] = prices[k];
+    }
+    if (reset && side) for (const k of sideKeys(side)) delete o[k];
+    if (!Object.keys(o).length) o = null;
+  } else {
+    o = overrideFor(item.base, prices);
+  }
   if (o) overrides[item.itemId] = o; else delete overrides[item.itemId];
   return { ...pricing, overrides };
 };
@@ -89,8 +117,9 @@ export const sideKeys = (side: EstimateSide): (keyof ItemPrices)[] =>
   side === 'client' ? ['price', 'priceCorner'] : ['priceInstall', 'priceInstallCorner'];
 
 /** Whether the project changed the prices this side of the estimate is billed at */
-export const changedFor = (item: EstimateItem, side: EstimateSide) =>
-  sideKeys(side).some(k => item.prices[k] !== item.base[k]);
+export const changedFor = (item: EstimateItem, side: EstimateSide) => item.mixed
+  ? sideKeys(side).some(k => item.override?.[k] !== undefined)
+  : sideKeys(side).some(k => item.prices[k] !== item.base[k]);
 
 /** The item's prices with one side back to the price list, the other side kept */
 export const resetSide = (item: EstimateItem, side: EstimateSide): ItemPrices => {
@@ -101,7 +130,7 @@ export const resetSide = (item: EstimateItem, side: EstimateSide): ItemPrices =>
 
 /** Every item of the project with one side back to the price list */
 export const resetSideAll = (pricing: ProjectPricing, items: EstimateItem[], side: EstimateSide): ProjectPricing =>
-  items.filter(i => changedFor(i, side)).reduce((p, i) => withPrices(p, i, resetSide(i, side)), pricing);
+  items.filter(i => changedFor(i, side)).reduce((p, i) => withPrices(p, { ...i, override: p.overrides[i.itemId] }, resetSide(i, side), side, true), pricing);
 
 export const lineTotal = (item: EstimateItem, side: EstimateSide) => side === 'client'
   ? item.prices.price * item.qty + item.prices.priceCorner * item.corners
@@ -146,23 +175,33 @@ export function nicheCost(room: Room, n: RoomNicheElement, pricing?: ProjectPric
   return { parts, total: parts.reduce((s, p) => s + p.qty * p.rate, 0) };
 }
 
-/** Every priced item in a room, grouped per price-list item, in estimate order */
+const priceSig = (p: ItemPrices) => PRICE_KEYS.map(k => p[k]).join('|');
+
+/**
+ * Every priced item in a room, grouped per price-list item and the prices it was
+ * picked at, in estimate order. Two uses of one item picked before and after a
+ * price change are two lines, each at its own price: the order they were added
+ * in never changes the total.
+ */
 export const roomItems = (room: Room, pricing?: ProjectPricing): EstimateItem[] => {
   const items: EstimateItem[] = [];
-  const byId: Record<string, EstimateItem> = {};
+  const byKey: Record<string, EstimateItem> = {};
   const add = (
     itemId: string, kind: ItemKind, title: string, unit: ItemUnit,
     base: Partial<ItemPrices>, qty: number, corners = 0, part?: NichePart,
   ) => {
-    const existing = byId[itemId];
+    const full: ItemPrices = { price: 0, priceCorner: 0, priceInstall: 0, priceInstallCorner: 0 };
+    for (const k of PRICE_KEYS) if (typeof base[k] === 'number' && Number.isFinite(base[k])) full[k] = base[k]!;
+    const key = `${itemId}#${priceSig(full)}`;
+    const existing = byKey[key];
     if (existing) { existing.qty += qty; existing.corners += corners; return; }
-    const full: ItemPrices = { price: 0, priceCorner: 0, priceInstall: 0, priceInstallCorner: 0, ...base };
     const o = pricing?.overrides[itemId];
     const item: EstimateItem = {
       itemId, kind, title, unit, qty, corners, ...(part ? { part } : {}),
       base: full, prices: applyOverride(full, o), overridden: !!o && !!overrideFor(full, applyOverride(full, o)),
+      ...(o ? { override: o } : {}),
     };
-    byId[itemId] = item;
+    byKey[key] = item;
     items.push(item);
   };
 
@@ -204,8 +243,27 @@ export const roomItems = (room: Room, pricing?: ProjectPricing): EstimateItem[] 
 
 const sum = (items: EstimateItem[], side: EstimateSide) => items.reduce((s, i) => s + lineTotal(i, side), 0);
 
+/** Marks the items picked at different prices somewhere in these rooms (see EstimateItem.mixed) */
+function markMixed(rooms: { items: EstimateItem[] }[]): void {
+  const byId = new Map<string, EstimateItem[]>();
+  for (const r of rooms) for (const i of r.items) {
+    const list = byId.get(i.itemId);
+    if (list) list.push(i); else byId.set(i.itemId, [i]);
+  }
+  for (const list of byId.values()) {
+    if (new Set(list.map(i => priceSig(i.base))).size < 2) continue;
+    const min = { ...list[0].base }, max = { ...list[0].base };
+    for (const i of list) for (const k of PRICE_KEYS) {
+      min[k] = Math.min(min[k], i.base[k]);
+      max[k] = Math.max(max[k], i.base[k]);
+    }
+    for (const i of list) { i.mixed = true; i.range = { min, max }; }
+  }
+}
+
 export const roomEstimate = (room: Room, pricing?: ProjectPricing): RoomEstimate => {
   const items = roomItems(room, pricing);
+  markMixed([{ items }]);
   return { room, items, client: sum(items, 'client'), worker: sum(items, 'worker') };
 };
 
@@ -215,6 +273,7 @@ export const calcRoomClientPrice = (room: Room, pricing?: ProjectPricing) => sum
 export const projectEstimate = (project: Project): ProjectEstimate => {
   const pricing = projectPricing(project);
   const rooms = project.rooms.filter(r => r.areaSqm > 0).map(r => roomEstimate(r, pricing));
+  markMixed(rooms);
   const clientSubtotal = rooms.reduce((s, r) => s + r.client, 0);
   const workerSubtotal = rooms.reduce((s, r) => s + r.worker, 0);
   const discount = clientSubtotal * (pricing.discountPct || 0) / 100;
@@ -223,7 +282,10 @@ export const projectEstimate = (project: Project): ProjectEstimate => {
   return { rooms, pricing, clientSubtotal, discount, clientTotal, workerSubtotal, workerTotal };
 };
 
-/** Every distinct item used across the project, quantities summed over rooms */
+/**
+ * Every distinct item used across the project, quantities summed over rooms (for
+ * the project's price editor: one row per price-list item; a mixed one shows its range).
+ */
 export const projectItems = (est: ProjectEstimate): EstimateItem[] => {
   const byId: Record<string, EstimateItem> = {};
   const out: EstimateItem[] = [];

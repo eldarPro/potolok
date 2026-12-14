@@ -15,11 +15,11 @@ export const todayIso = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-/** «3 ноября»; with the year when it isn't this one (or `withYear`) */
-export function fmtAdvanceDate(iso: string, withYear = false): string {
+/** «3 ноября» / «November 3» in the app's language; with the year when it isn't this one (or `withYear`) */
+export function fmtAdvanceDate(iso: string, withYear = false, lang = 'ru'): string {
   const [y, m, d] = iso.split('-').map(Number);
   if (!y || !m || !d) return iso;
   const date = new Date(y, m - 1, d);
   const year = withYear || y !== new Date().getFullYear();
-  return date.toLocaleDateString('ru', { day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}) });
+  return date.toLocaleDateString(lang, { day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}) });
 }

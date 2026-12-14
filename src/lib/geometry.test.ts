@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { polygonDiagonals, Point, dist, countRealCorners, totalFabricCorners, nicheFreeEnds, pathTurns, vertexLabels, nextVertexLabel, edgeLabel, liveCornerAngle, pointInPolygon, signedArea, isSimpleRing } from './geometry';
+import { polygonDiagonals, Point, dist, countRealCorners, totalFabricCorners, nicheFreeEnds, pathTurns, vertexLabels, nextVertexLabel, edgeLabel, liveCornerAngle, pointInPolygon, signedArea, isSimpleRing, fmtCm } from './geometry';
 
 const pts = (arr: [number, number][]): Point[] => arr.map(([x, y]) => ({ x, y }));
 
@@ -241,5 +241,12 @@ describe('isSimpleRing', () => {
   it('rejects walls that cross, touch or fold back', () => {
     expect(isSimpleRing(pts([[0, 0], [400, 300], [400, 0], [0, 300]]))).toBe(false); // bow tie
     expect(isSimpleRing(pts([[0, 0], [400, 0], [200, 0], [200, 300]]))).toBe(false);   // runs back over a wall
+  });
+});
+
+describe('fmtCm', () => {
+  it('rounds and writes the unit it is given', () => {
+    expect(fmtCm(519.6, 'см')).toBe('520 см');
+    expect(fmtCm(519.6, 'cm')).toBe('520 cm');
   });
 });

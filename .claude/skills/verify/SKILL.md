@@ -29,7 +29,9 @@ await page.goto(`${BASE}/project/${projectId}/room/${roomId}`);
 
 Sign-in gate: in dev (no `VITE_AUTH_URL`) the app opens on the welcome slides
 until `ceiling_auth` exists. Seed it together with the data, or go through the
-flow itself: the stub confirms the «call» 5 s after «Продолжить»:
+flow itself: for a +79… number the stub confirms the operator's push 5 s after
+«Продолжить»; «Окно не пришло» → call code `4567`, SMS code `1234` (foreign
+numbers start with the SMS). Full walk: `screenshots/auth-mobile-id/verify.mjs`.
 
 ```js
 localStorage.setItem('ceiling_auth', JSON.stringify({ phone: '+79123456789', token: 'stub',

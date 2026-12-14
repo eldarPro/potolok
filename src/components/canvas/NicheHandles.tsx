@@ -1,4 +1,5 @@
 import React from 'react';
+import { useUnits } from '../../lib/useUnits';
 import Konva from 'konva';
 import { Circle } from 'react-konva';
 import { Point, pxToCm, arcHandlePoint, bulgeFromThreePoints } from '../../lib/geometry';
@@ -41,6 +42,7 @@ const withNiche = (room: Room, id: string, next: Room['selectedNiches'][number])
 /** Ends of the selected wall niche, dragged along its walls. Each settles on a corner of its walls or the nearest 5 cm. */
 export const WallNicheHandles: React.FC<Common & { el: RoomNicheWall; rail: Point[] }> = ({ room, px, drag, onChange, onLabel, el, rail }) => {
   const { t } = useT();
+  const u = useUnits();
   const points = room.points;
   const handle = (which: 'start' | 'end', at: Point) => (
     <Circle
@@ -66,7 +68,7 @@ export const WallNicheHandles: React.FC<Common & { el: RoomNicheWall; rail: Poin
         e.target.position({ x: point.x + nr.x * half, y: point.y + nr.y * half });
         const gap = which === 'start' ? cm : total - cm;
         const lift = 30 * px;
-        onLabel({ at: { x: point.x - nr.x * lift, y: point.y - nr.y * lift }, text: Math.round(gap) === 0 ? t('nc.snapCorner') : `${Math.round(gap)} ${t('re.cm')}` });
+        onLabel({ at: { x: point.x - nr.x * lift, y: point.y - nr.y * lift }, text: Math.round(gap) === 0 ? t('nc.snapCorner') : u.cm(gap) });
         onChange(withNiche(room, el.id, next));
       }}
       onDragEnd={() => { drag.end(); onLabel(null); }}
@@ -110,6 +112,7 @@ export const InsideNicheHandles: React.FC<Omit<Common, 'onLabel'> & { el: RoomNi
 /** Ends of the selected niche across the room, each dragged along its own wall — settling square across from the other end, a corner or 5 cm */
 export const CrossNicheHandles: React.FC<Common & { el: RoomNicheCross; line: [Point, Point] }> = ({ room, px, drag, onChange, onLabel, el, line }) => {
   const { t } = useT();
+  const u = useUnits();
   const points = room.points;
   const handle = (end: 'a' | 'b', at: Point) => (
     <Circle
@@ -130,7 +133,7 @@ export const CrossNicheHandles: React.FC<Common & { el: RoomNicheCross; line: [P
         const nr = inwardNormal(points, w.edge), lift = 30 * px;
         onLabel({
           at: { x: p.x - nr.x * lift, y: p.y - nr.y * lift },
-          text: snap.square ? t('nc.square') : `${Math.round(Math.min(snap.cm, len - snap.cm))} ${t('re.cm')}`,
+          text: snap.square ? t('nc.square') : u.cm(Math.min(snap.cm, len - snap.cm)),
         });
         onChange(withNiche(room, el.id, { ...el, [end]: wp }));
       }}

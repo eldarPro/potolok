@@ -1,13 +1,16 @@
 import React from 'react';
+import { useUnits } from '../../lib/useUnits';
+import { useMoney } from '../../lib/money';
 import { IonIcon } from '@ionic/react';
 import { ellipsisVertical, createOutline, trashOutline } from 'ionicons/icons';
 import { useMenu } from '../../components/Dialogs';
 import { useT } from '../../lib/i18n';
-import { fmtPrice } from '../../lib/format';
 
 export interface PriceLine {
   value: number;
   unit?: string;
+  /** a price per metre (m²): shown per foot (ft²) to a master in feet, `unit` with {u} for the unit */
+  dim?: 'm' | 'm2';
 }
 
 export interface PriceItemCardProps {
@@ -21,17 +24,23 @@ export interface PriceItemCardProps {
   onDelete: () => void;
 }
 
-const PriceColumn: React.FC<{ kind: 'client' | 'worker'; label: string; lines: PriceLine[] }> = ({ kind, label, lines }) => (
+const PriceColumn: React.FC<{ kind: 'client' | 'worker'; label: string; lines: PriceLine[] }> = ({ kind, label, lines }) => {
+  const money = useMoney();
+  const u = useUnits();
+  const shown = (l: PriceLine) => (l.dim === 'm' ? u.perLen(l.value) : l.dim === 'm2' ? u.perArea(l.value) : l.value);
+  const unitOf = (l: PriceLine) => l.dim && l.unit ? l.unit.replace('{u}', l.dim === 'm' ? u.lenU : u.areaU) : l.unit;
+  return (
   <div className={`price-item-card__col price-item-card__col--${kind}`}>
     <span className="price-item-card__col-label">{label}</span>
     {lines.map((l, i) => (
       <div className="price-item-card__line-row" key={i}>
-        <span className="price-item-card__price-val">{fmtPrice(l.value)} ₽</span>
-        {l.unit && <span className="price-item-card__price-unit">{l.unit}</span>}
+        <span className="price-item-card__price-val">{money.price(shown(l))}</span>
+        {l.unit && <span className="price-item-card__price-unit">{unitOf(l)}</span>}
       </div>
     ))}
   </div>
-);
+  );
+};
 
 const PriceItemCard: React.FC<PriceItemCardProps> = ({ title, swatch, tags, client, worker, description, onEdit, onDelete }) => {
   const { t } = useT();

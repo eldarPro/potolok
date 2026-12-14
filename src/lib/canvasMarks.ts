@@ -1,4 +1,5 @@
 // Numbers drawn over the room: sizes of the picked niche, lengths of light
+import { drawCm } from './units';
 // runs, and the set-out chains of point lights. Pure: what to draw and where;
 // CeilingCanvas draws it.
 
@@ -30,7 +31,7 @@ export function chainSizes(points: Point[], edges: number[], from: number, to: n
     const { point, edge } = pointAlongChain(points, edges, (a + b) / 2);
     const nr = inwardNormal(points, edge);
     const off = 22 / scale;
-    out.push({ at: { x: point.x - nr.x * off, y: point.y - nr.y * off }, text: `${Math.round(b - a)}`, main });
+    out.push({ at: { x: point.x - nr.x * off, y: point.y - nr.y * off }, text: drawCm(b - a), main });
   };
   part(0, from, false); part(from, to, true); part(to, total, false);
   return out;
@@ -58,7 +59,7 @@ export function nicheSizePills(room: Room, el: RoomNicheElement | undefined, sca
   }
   if (el?.kind === 'inside') return insideGaps(room, el).map(g => {
     // a short gap: its number sits on the wall, clear of the niche's handles
-    const text = `${Math.round(g.cm)}`;
+    const text = drawCm(g.cm);
     const fits = dist(g.from, g.to) * scale > text.length * 7.5 + 28;
     return { at: fits ? g.mid : g.from, text, main: false };
   });
@@ -69,7 +70,7 @@ export function nicheSizePills(room: Room, el: RoomNicheElement | undefined, sca
     return [
       ...chainSizes(points, [el.a.edge], el.a.cm, el.a.cm, scale),
       ...chainSizes(points, [el.b.edge], el.b.cm, el.b.cm, scale),
-      { at: mid, text: `${Math.round(pxToCm(dist(line[0], line[1])))}`, main: true },
+      { at: mid, text: drawCm(pxToCm(dist(line[0], line[1]))), main: true },
     ];
   }
   return [];
@@ -84,10 +85,10 @@ export interface LightPill { at: Point; text: string; color: string; bold?: bool
 export function lightPills(
   guides: (LightGuide & { centre?: boolean })[], lighting: RoomLightingElement[],
   picked: { light: string | null; group: string | null }, outline: Point[], scale: number,
-  style: { guide: string; unitM: string },
+  style: { guide: string; len: (m: number) => string },
 ): LightPill[] {
   const out: LightPill[] = guides.map(g => ({
-    at: { x: (g.from.x + g.to.x) / 2, y: (g.from.y + g.to.y) / 2 }, text: `${Math.round(g.cm)}`, color: style.guide, bold: true,
+    at: { x: (g.from.x + g.to.x) / 2, y: (g.from.y + g.to.y) / 2 }, text: drawCm(g.cm), color: style.guide, bold: true,
     tone: g.centre ? 'snap' : 'active',
   }));
   for (const e of lighting) {
@@ -101,7 +102,7 @@ export function lightPills(
     const right = { x: a.at.x - a.dir.y * off, y: a.at.y + a.dir.x * off };
     out.push({
       at: pointInPolygon(left, outline) ? left : right,
-      text: `${e.lengthM.toFixed(1)} ${style.unitM}`,
+      text: style.len(e.lengthM),
       color: e.catalogItem.type === 'line' ? '#fff' : lightColor(e.catalogItem.color),
       bold: e.id === picked.light,
     });

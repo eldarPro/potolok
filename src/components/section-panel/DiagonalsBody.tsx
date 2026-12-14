@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { useUnits } from '../../lib/useUnits';
+import { lengthInput, parseLength } from '../../lib/units';
 import { IonIcon } from '@ionic/react';
 import { checkmarkOutline } from 'ionicons/icons';
 import { roomDiagonals, shapeDiagonals, reshapeByDiagonals, diagonalRangeCm, diagonalCm, diagonalKey } from '../../lib/diagonals';
@@ -15,6 +17,7 @@ import { Empty } from './parts';
 // the field (or Enter) saves it as one undo step, like any other change here.
 export const DiagonalsBody: React.FC<SectionProps> = ({ room, onChange, focus, onFocus, onPreview, onClose, afterDraw }) => {
   const { t } = useT();
+  const u = useUnits();
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [driver, setDriver] = useState<string | null>(null);
   const shape = room.points.map(p => `${p.x},${p.y}`).join(';');
@@ -24,7 +27,8 @@ export const DiagonalsBody: React.FC<SectionProps> = ({ room, onChange, focus, o
   const fixing = shapeDiagonals(room.points, driver);
   const targets: Record<string, number> = {};
   for (const [i, j] of fixing) {
-    const cm = Math.round(parseFloat(draft[`${i}-${j}`] ?? ''));
+    const raw = draft[`${i}-${j}`] ?? '';
+    const cm = u.imperial || u.prefs.metric === 'mm' ? parseLength(raw, u.prefs) : Math.round(parseFloat(raw));
     if (cm > 0) targets[`${i}-${j}`] = cm;
   }
   const pts = Object.keys(targets).length > 0 ? reshapeByDiagonals(room.points, fixing, targets) : room.points;
@@ -70,17 +74,18 @@ export const DiagonalsBody: React.FC<SectionProps> = ({ room, onChange, focus, o
               onClick={() => onFocus({ kind: 'diagonal', i: d.i, j: d.j })}>
               <span className="spanel__tag">{d.label}</span>
               <span className="spanel__grow">
-                {bad && range && <small className="spanel__bad">{t('diag.range', { min: range[0], max: range[1] })}</small>}
+                {bad && range && <small className="spanel__bad">{t('diag.range', { min: u.cm(range[0]), max: u.cm(range[1]) })}</small>}
               </span>
               <label className={`spanel__num${bad ? ' spanel__num--bad' : ''}`}>
                 <NumInput
-                  label={`${t('ec.diagonal')} ${d.label}, ${t('re.cm')}`}
-                  value={draft[d.key] ?? String(diagonalCm(pts ?? room.points, d.i, d.j))}
+                  length
+                  label={`${t('ec.diagonal')} ${d.label}, ${u.fieldU}`}
+                  value={draft[d.key] ?? lengthInput(diagonalCm(pts ?? room.points, d.i, d.j), u.prefs)}
                   onChange={v => edit(d.key, v)}
                   onFocus={() => onFocus({ kind: 'diagonal', i: d.i, j: d.j })}
                   onBlur={commit}
                 />
-                <span>{t('re.cm')}</span>
+                <span>{u.fieldU}</span>
               </label>
             </div>
           );

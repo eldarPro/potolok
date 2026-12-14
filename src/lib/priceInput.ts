@@ -4,7 +4,8 @@ import { decimalComma } from './format';
 
 /** «1 500», «12,5», «12.5» → number; blank or junk → 0 */
 export function parsePrice(raw: string): number {
-  const n = Number(raw.replace(/[\s ₽]/g, '').replace(',', '.'));
+  // anything but digits and the decimal mark goes: spaces, a currency sign
+  const n = Number(raw.replace(/[^\d.,-]/g, '').replace(',', '.'));
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
 }
 
@@ -13,7 +14,8 @@ export const priceText = (v: number | undefined) => (v ? decimalComma(v) : '');
 
 /** Keeps only what a price may contain while typing: digits and one decimal separator */
 export function cleanPriceTyping(raw: string): string {
-  const s = raw.replace(/[^\d.,]/g, '').replace('.', ',');
-  const i = s.indexOf(',');
-  return i < 0 ? s : s.slice(0, i + 1) + s.slice(i + 1).replace(/,/g, '').slice(0, 2);
+  const sep = decimalComma('.');
+  const s = raw.replace(/[^\d.,]/g, '').replace(/[.,]/g, sep);
+  const i = s.indexOf(sep);
+  return i < 0 ? s : s.slice(0, i + 1) + s.slice(i + 1).split(sep).join('').slice(0, 2);
 }

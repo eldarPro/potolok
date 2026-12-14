@@ -53,6 +53,31 @@
   gap: 6px;
 }
 
+.npad__fracs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.npad__key.npad__frac {
+  height: 38px;
+  font-size: 19px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.npad__fracs--16 .npad__key.npad__frac {
+  font-size: 15px;
+}
+
+.npad__key.npad__frac--on {
+  background: #1e88e5;
+}
+
+.npad__key.npad__key--ft {
+  font-size: 18px;
+}
+
 .npad__key {
   border: none;
   border-radius: 12px;

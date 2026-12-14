@@ -14,6 +14,10 @@ describe('parsePrice', () => {
     expect(parsePrice('abc')).toBe(0);
     expect(parsePrice('-5')).toBe(0);
   });
+  it('drops a currency sign', () => {
+    expect(parsePrice('12,5 €')).toBe(12.5);
+    expect(parsePrice('$1500')).toBe(1500);
+  });
 });
 
 describe('priceText', () => {

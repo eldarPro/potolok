@@ -1,9 +1,9 @@
 import React, { useContext, useEffect, useState } from 'react';
+import { useMoney } from '../../lib/money';
 import { IonIcon } from '@ionic/react';
 import { closeOutline, searchOutline, addOutline } from 'ionicons/icons';
 import { useT } from '../../lib/i18n';
 import { createPortal } from 'react-dom';
-import { fmtRub } from '../../lib/format';
 import { SEARCH_FROM, AddToPriceCtx, matches, AddChoice, PICK_MENU_MAX_H } from './model';
 
 /** `addTo` — price-list category: shows a button straight to a new item form; saving it returns here */
@@ -117,13 +117,16 @@ export const AddRow: React.FC<{ label: string; choices: AddChoice[] }> = ({ labe
 export const ItemRow: React.FC<{
   sym: React.ReactNode; title: string; sub: string; sum: number; on?: boolean;
   onTap?: () => void; children: React.ReactNode;
-}> = ({ sym, title, sub, sum, on, onTap, children }) => (
+}> = ({ sym, title, sub, sum, on, onTap, children }) => {
+  const money = useMoney();
+  return (
   <div className={`spanel__row spanel__row--has${on ? ' spanel__row--on' : ''}`}>
     <span className="spanel__sym">{sym}</span>
     {onTap
       ? <button className="spanel__grow spanel__plain" onClick={onTap}>{title}<small>{sub}</small></button>
       : <span className="spanel__grow">{title}<small>{sub}</small></span>}
-    {sum > 0 && <span className="spanel__sum">{fmtRub(sum)}</span>}
+    {sum > 0 && <span className="spanel__sum">{money.fmt(sum)}</span>}
     {children}
   </div>
-);
+  );
+};

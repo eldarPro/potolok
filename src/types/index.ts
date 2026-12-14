@@ -360,6 +360,8 @@ export interface Project {
   entrance?: string;
   floor?: string;
   intercom?: string;
+  /** ISO 4217 code the project is priced in; missing on older projects = the master's currency */
+  currency?: string;
 }
 
 export interface MasterProfile {

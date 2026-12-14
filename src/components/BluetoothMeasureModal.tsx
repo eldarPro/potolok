@@ -1,10 +1,12 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useUnits } from '../lib/useUnits';
 import { IonIcon, useIonToast } from '@ionic/react';
 import { closeOutline, bluetoothOutline } from 'ionicons/icons';
 import { BleDistometer, scanDistometers, stopScan, connectDistometer } from '../lib/bluetooth';
 import { Direction, WallEntry, DIR_LABEL, turnRight, turnLeft, buildPolygon, mToPx, centredOnCanvas } from '../lib/walls';
 import { outlineRoom } from '../lib/roomEdit';
 import { useT } from '../lib/i18n';
+import { decimalComma } from '../lib/format';
 import { Room } from '../types';
 import { MeasureSheet, Label, BigButton } from './MeasureSheet';
 
@@ -408,7 +410,9 @@ const RectMeasure: React.FC<{
 }> = ({ width, height, pending, onAccept, onRetake, onApply, onBack }) => {
   const { t } = useT();
   const step = width === null ? 0 : height === null ? 1 : 2;
-  const m = t('unit.m');
+  const u = useUnits();
+  // a laser reading in metres: three decimals, or feet and inches
+  const len = (v: number, d = 3) => (u.imperial ? u.len(v) : `${decimalComma(v.toFixed(d))} ${t('unit.m')}`);
 
   return (
     <div>
@@ -425,7 +429,7 @@ const RectMeasure: React.FC<{
             }}>
               <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.35)', textTransform: 'uppercase', letterSpacing: 0.5 }}>{label}</div>
               <div style={{ fontSize: 18, fontWeight: 700, color: done ? '#fff' : 'rgba(255,255,255,0.2)', marginTop: 4 }}>
-                {done ? `${val!.toFixed(3)} ${m}` : '—'}
+                {done ? len(val!) : '—'}
               </div>
             </div>
           );
@@ -439,12 +443,12 @@ const RectMeasure: React.FC<{
           {/* Width arrow */}
           <line x1={20} y1={8} x2={160} y2={8} stroke={step === 0 ? '#F9A825' : (width !== null ? '#1E88E5' : 'rgba(255,255,255,0.2)')} strokeWidth={1.5} markerEnd="url(#arr)" />
           <text x={90} y={5} textAnchor="middle" fontSize={9} fill={step === 0 ? '#F9A825' : 'rgba(255,255,255,0.4)'}>
-            {width !== null ? `${width.toFixed(2)} ${m}` : step === 0 ? `← ${t('bt.measureIt')} →` : ''}
+            {width !== null ? len(width, 2) : step === 0 ? `← ${t('bt.measureIt')} →` : ''}
           </text>
           {/* Height arrow */}
           <line x1={172} y1={15} x2={172} y2={105} stroke={step === 1 ? '#F9A825' : (height !== null ? '#1E88E5' : 'rgba(255,255,255,0.2)')} strokeWidth={1.5} />
           <text x={178} y={62} textAnchor="middle" fontSize={9} fill={step === 1 ? '#F9A825' : 'rgba(255,255,255,0.4)'} transform="rotate(90,178,62)">
-            {height !== null ? `${height.toFixed(2)} ${m}` : step === 1 ? `← ${t('bt.measureIt')} →` : ''}
+            {height !== null ? len(height, 2) : step === 1 ? `← ${t('bt.measureIt')} →` : ''}
           </text>
           <defs>
             <marker id="arr" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
@@ -464,7 +468,7 @@ const RectMeasure: React.FC<{
             {t('bt.got')}
           </div>
           <div style={{ fontSize: 28, fontWeight: 800, color: '#F9A825', marginBottom: 12 }}>
-            {pending.toFixed(3)} {m}
+            {len(pending)}
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
             <button
@@ -525,7 +529,9 @@ const PolyMeasure: React.FC<{
   onApply: () => void; onBack: () => void;
 }> = ({ walls, curDir, pending, canClose, onAcceptWall, onTurnLeft, onTurnRight, onUndo, onApply, onBack }) => {
   const { t, tn } = useT();
-  const m = t('unit.m');
+  const u = useUnits();
+  // a laser reading in metres: three decimals, or feet and inches
+  const len = (v: number, d = 3) => (u.imperial ? u.len(v) : `${decimalComma(v.toFixed(d))} ${t('unit.m')}`);
 
   return (
     <div>
@@ -550,7 +556,7 @@ const PolyMeasure: React.FC<{
               }}>
                 <span style={{ color: 'rgba(255,255,255,0.35)', minWidth: 20 }}>{i + 1}</span>
                 <span style={{ fontSize: 16, minWidth: 24 }}>{DIR_LABEL[w.dir]}</span>
-                <span style={{ color: '#fff', fontWeight: 600 }}>{w.lengthM.toFixed(3)} {m}</span>
+                <span style={{ color: '#fff', fontWeight: 600 }}>{len(w.lengthM)}</span>
                 <span style={{ color: 'rgba(255,255,255,0.3)', fontSize: 11, textTransform: 'uppercase' }}>
                   {t(`bt.dir.${w.dir}`)}
                 </span>
@@ -590,7 +596,7 @@ const PolyMeasure: React.FC<{
         }}>
           <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginBottom: 4 }}>{t('bt.gotShort')}</div>
           <div style={{ fontSize: 28, fontWeight: 800, color: '#F9A825', marginBottom: 10 }}>
-            {pending.toFixed(3)} {m}
+            {len(pending)}
           </div>
           <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginBottom: 8 }}>
             {t('bt.direction', { dir: `${DIR_LABEL[curDir]} ${t(`bt.dir.${curDir}`)}` })}

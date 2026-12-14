@@ -386,9 +386,9 @@ export function edgeLengthCm(pts: Point[], edgeIndex: number): number {
 }
 
 
-/** Format centimeters nicely */
-export function fmtCm(cm: number): string {
-  return Math.round(cm) + ' см';
+/** «520 см», «520 cm» — whole centimetres with the unit the app language writes (t('unit.cm')) */
+export function fmtCm(cm: number, unit: string): string {
+  return `${Math.round(cm)} ${unit}`;
 }
 
 function crossZ(o: Point, a: Point, b: Point): number {

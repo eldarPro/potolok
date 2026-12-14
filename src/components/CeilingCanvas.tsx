@@ -1,10 +1,11 @@
 import React, { useRef, useState, useEffect, useMemo } from 'react';
+import { useUnits } from '../lib/useUnits';
 import { IonIcon } from '@ionic/react';
 import { arrowUndoOutline, arrowRedoOutline, resizeOutline, scanOutline, createOutline, shapesOutline, bluetoothOutline, chevronForwardOutline, sunnyOutline, locateOutline } from 'ionicons/icons';
 import { Stage, Layer, Line, Circle, Text, Group, Rect, Wedge, Arc, Image as KImage } from 'react-konva';
 import Konva from 'konva';
 import {
-  Point, dist, pxToCm, fmtCm, vertexLabels,
+  Point, dist, pxToCm, vertexLabels,
   pointInPolygon, GRID_SIZE,
   edgeLen, arcHandlePoint, bulgeFromThreePoints, edgeWouldCrossRoom, sampleArc, tessellateRoom, liveCornerAngle, cornerWedge,
   nicheFreeEnds, distToSegment,
@@ -27,9 +28,10 @@ import { useCanvasView } from './useCanvasView';
 import { capBar, insideGaps, nicheSizePills, lightPills as lightPillsOf, setOutChains } from '../lib/canvasMarks';
 import { useT } from '../lib/i18n';
 import { pointLightGuides, lightWallGuides } from '../lib/lightGuides';
-import { pickFrame, snapLight, frameCentre, ScaleFrame, SnapKind } from '../lib/lightScales';
+import { pickFrame, snapLight, frameCentre, ScaleFrame, SnapKind, loadScaleMode, saveScaleMode } from '../lib/lightScales';
 import { GLOW, BARE_TRACK, trackSpotAim, bareTracks, CHANDELIER_ARMS } from '../lib/lightGlow';
 import { hexRgb } from '../lib/fabric';
+import { fmtDec1 } from '../lib/format';
 import { PointLightMark, PathLightMark, markUnit, GlowTint, PointGlow, PathGlow, GlowPointMark, GlowPathMark, ChandelierGlow, TrackBeam } from './LightMarks';
 import { useCeilingVisual } from './useCeilingVisual';
 import './CeilingCanvas.css';
@@ -141,8 +143,6 @@ type Tool = 'draw' | 'move';
 
 /** Colours of a set-out number: on the scale, of the light in hand, lined up */
 const TONE = { plain: SCALE, active: SEL, snap: SCALE_SNAP } as const;
-/** Where the master's choice of set-out numbers (gaps or from the corner) is kept */
-const SCALE_MODE_KEY = 'ceiling_scale_mode';
 /** Strokes of the set-out chains: the line, the dashes from the lights, the ticks */
 const CHAIN = { plain: '#aab2d8', ext: 'rgba(170,178,216,0.5)', tick: '#eef0fa', active: SEL, snap: SCALE_SNAP } as const;
 
@@ -246,6 +246,7 @@ const CeilingCanvas: React.FC<Props> = ({
   // Where the next tap would put an end of a niche across the room
   const [crossHover, setCrossHover] = useState<{ at: Point; square: boolean } | null>(null);
   const { t } = useT();
+  const u = useUnits();
   const selectedDiag = selection?.kind === 'diagonal' ? selection : null;
   const fabricSelected = selection?.kind === 'fabric';
   // Where the current pointer gesture started and whether it has turned into
@@ -288,11 +289,8 @@ const CeilingCanvas: React.FC<Props> = ({
   // A point light under the finger: a new one being placed (id null) or a
   // placed one being moved — where it would land, and what it lined up with
   // Set-out numbers as gaps between ticks, or read off a tape hooked in the corner — the master's pick, kept on the device
-  const [fromCorner, setFromCorner] = useState(() => { try { return localStorage.getItem(SCALE_MODE_KEY) === 'corner'; } catch { return false; } });
-  const toggleFromCorner = () => setFromCorner(on => {
-    try { localStorage.setItem(SCALE_MODE_KEY, on ? 'chain' : 'corner'); } catch { /* storage unavailable */ }
-    return !on;
-  });
+  const [fromCorner, setFromCorner] = useState(() => loadScaleMode() === 'corner');
+  const toggleFromCorner = () => setFromCorner(on => { saveScaleMode(on ? 'chain' : 'corner'); return !on; });
   const [lightDrag, setLightDrag] = useState<{ id: string | null; at: Point; u: SnapKind; v: SnapKind } | null>(null);
 
   // Re-sync whenever the outline itself changes — not just its point count or
@@ -864,7 +862,7 @@ const CeilingCanvas: React.FC<Props> = ({
   const wallTexts = points.map((a, i) => {
     if (!closed && i === points.length - 1) return null;
     const b = points[(i + 1) % points.length];
-    return { text: fmtCm(pxToCm(edgeLen(a, b, a.bulge))), midWorld: arcHandlePoint(a, b, a.bulge) };
+    return { text: u.cm(pxToCm(edgeLen(a, b, a.bulge))), midWorld: arcHandlePoint(a, b, a.bulge) };
   });
   const wallsIn = wallTexts.map(w => w && { text: w.text, mid: worldToScreen(w.midWorld) });
   const labelLayout = layoutLabels(screenPts, closed, wallsIn);
@@ -979,7 +977,7 @@ const CeilingCanvas: React.FC<Props> = ({
   // Labels: set-out numbers of the selected light, and each picked light run's length
   const lightPills = showDiagonals || !isClosed ? [] : lightPillsOf(
     lightGuides, room.lighting ?? [], { light: selectedLighting, group: selectedGroup }, roomOutline, viewport.scale,
-    { guide: SEL, unitM: t('unit.m') });
+    { guide: SEL, len: m => (u.imperial ? u.len(m) : `${fmtDec1(m)} ${u.lenU}`) });
 
   // Set-out chains of point lights along two walls (lib/canvasMarks)
   const scaleView = !scaleFrame || showDiagonals || visualOn || !isClosed
@@ -1173,7 +1171,7 @@ const CeilingCanvas: React.FC<Props> = ({
                   y={(previewLine[0].y + previewLine[1].y) / 2}
                   offsetY={16 * px}
                   rotation={-rotation.angle}
-                  text={fmtCm(pxToCm(dist(previewLine[0], previewLine[1])))}
+                  text={u.cm(pxToCm(dist(previewLine[0], previewLine[1])))}
                   fontSize={12 * px}
                   fontStyle="bold"
                   fill={nearStart ? '#2dd36f' : '#fff'}
@@ -1219,7 +1217,7 @@ const CeilingCanvas: React.FC<Props> = ({
                     <Text
                       x={(a.x + b.x) / 2} y={(a.y + b.y) / 2} rotation={upright} scaleX={px} scaleY={px}
                       width={w} height={h} offsetX={w / 2} offsetY={h + 3} align="center" verticalAlign="bottom"
-                      text={fmtCm(pxToCm(dist(a, b)))} fontSize={LABEL.font} fontStyle="bold" fill={SEL}
+                      text={u.cm(pxToCm(dist(a, b)))} fontSize={LABEL.font} fontStyle="bold" fill={SEL}
                       shadowColor="rgba(0,0,0,0.9)" shadowBlur={4}
                       listening={false}
                     />
@@ -1536,7 +1534,7 @@ const CeilingCanvas: React.FC<Props> = ({
                   <Text
                     x={(seg[0].x + seg[1].x) / 2} y={(seg[0].y + seg[1].y) / 2} offsetY={16 * px}
                     rotation={-rotation.angle}
-                    text={fmtCm(pxToCm(dist(seg[0], seg[1])))}
+                    text={u.cm(pxToCm(dist(seg[0], seg[1])))}
                     fontSize={12 * px} fontStyle="bold" fill="#fff"
                     shadowColor="rgba(0,0,0,0.9)" shadowBlur={4} shadowOffsetX={1} shadowOffsetY={1}
                     listening={false}
