@@ -170,9 +170,6 @@
 }
 
 .cabinet-footer__delete {
-  display: flex;
-  align-items: center;
-  gap: 6px;
   margin-top: 8px;
   font-family: inherit;
 }

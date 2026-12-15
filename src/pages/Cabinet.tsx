@@ -225,7 +225,7 @@ const Cabinet: React.FC = () => {
             <a href={links.home} target="_blank" rel="noopener noreferrer">{t('cab.site', { host: siteHost })}</a>
             {session && (
               <button type="button" className="cabinet-footer__delete" onClick={deleteAsk}>
-                <IonIcon icon={trashOutline} />{t('cab.delete')}
+                {t('cab.delete')}
               </button>
             )}
           </nav>
